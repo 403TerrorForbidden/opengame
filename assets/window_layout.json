@@ -1,0 +1,14 @@
+{
+  "window": {
+    "x": 640,
+    "y": 340,
+    "zoom": 1.05,
+    "stretch_x": 0.76
+  },
+  "character": {
+    "x": 640,
+    "target_y": 330,
+    "hidden_y": -250,
+    "scale": 0.68
+  }
+}

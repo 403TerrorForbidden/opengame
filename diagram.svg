@@ -1,0 +1,371 @@
+<svg class="dark " xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1069.9 974" width="1069.9" height="974" id="ma5816c__root" data-diagram-type="ascii">
+  <style data-mercat-style="universal">.mercat text{font-family:'Google Sans',Roboto,Arial,sans-serif;fill:var(--m-text);dominant-baseline:central}.mercat .m-edge .m-path{fill:none;stroke:var(--m-line);stroke-width:1.5px}.mercat .m-note .m-label{fill:var(--m-note-text)}.mercat .t-label{font-size:13px;font-weight:500}</style>
+  <style data-mercat-style="theme-light">#ma5816c__root{--m-text:#1f1f1f;--m-line:#545454;--m-note-text:#1f1f1f}</style>
+  <style data-mercat-style="theme-dark">#ma5816c__root.dark{--m-text:#e3e3e3;--m-line:#bfbfbf;--m-note-text:#e3e3e3}</style>
+  <style data-mercat-style="type">#ma5816c__root .arrow-line,#ma5816c__root .bus-line{fill:none;stroke:var(--m-line);stroke-width:1.5px;stroke-linecap:round;stroke-linejoin:round}#ma5816c__root .annotation-text{fill:var(--m-text);font-size:13px;font-weight:500;white-space:pre}</style>
+  <style data-mercat-style="diagram">#ma5816c__root text{font-family:Google Sans Mono, Roboto Mono, monospace}</style>
+  <g class="mercat mercat-ascii">
+    <defs>
+      <marker id="ma5816c__mk-arrow" refX="9.45" refY="3.4" markerWidth="10.8" markerHeight="6.8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+        <path d="M 0 0 L 10.8 3.4 L 0 6.8 Z" class="m-marker" fill="var(--m-line)" stroke="none"/>
+      </marker>
+    </defs>
+    <g class="m-edge" id="ma5816c__edge__pt__a1__0" data-role="connector">
+      <line x1="19.25" y1="69" x2="36.25" y2="69" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a3__0" data-role="connector">
+      <line x1="53.25" y1="91" x2="70.25" y2="91" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a5__0" data-role="connector">
+      <line x1="53.25" y1="113" x2="70.25" y2="113" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a7__0" data-role="connector">
+      <line x1="53.25" y1="135" x2="70.25" y2="135" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a9__0" data-role="connector">
+      <line x1="53.25" y1="157" x2="70.25" y2="157" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a11__0" data-role="connector">
+      <line x1="53.25" y1="179" x2="70.25" y2="179" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a13__0" data-role="connector">
+      <line x1="53.25" y1="201" x2="70.25" y2="201" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a15__0" data-role="connector">
+      <line x1="19.25" y1="245" x2="36.25" y2="245" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a17__0" data-role="connector">
+      <line x1="53.25" y1="267" x2="70.25" y2="267" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a19__0" data-role="connector">
+      <line x1="53.25" y1="289" x2="70.25" y2="289" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a21__0" data-role="connector">
+      <line x1="53.25" y1="311" x2="70.25" y2="311" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a23__0" data-role="connector">
+      <line x1="53.25" y1="333" x2="70.25" y2="333" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a25__0" data-role="connector">
+      <line x1="53.25" y1="355" x2="70.25" y2="355" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a27__0" data-role="connector">
+      <line x1="19.25" y1="399" x2="36.25" y2="399" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a29__0" data-role="connector">
+      <line x1="53.25" y1="421" x2="70.25" y2="421" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a31__0" data-role="connector">
+      <line x1="53.25" y1="443" x2="70.25" y2="443" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a33__0" data-role="connector">
+      <line x1="53.25" y1="465" x2="70.25" y2="465" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a35__0" data-role="connector">
+      <line x1="19.25" y1="509" x2="36.25" y2="509" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a37__0" data-role="connector">
+      <line x1="53.25" y1="531" x2="70.25" y2="531" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__a38__a39__0" data-role="connector">
+      <line x1="627" y1="531" x2="642.65" y2="531" class="m-path arrow-line" marker-end="url(#ma5816c__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__a39__a40__0" data-role="connector">
+      <line x1="797" y1="531" x2="812.65" y2="531" class="m-path arrow-line" marker-end="url(#ma5816c__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__a40__a41__0" data-role="connector">
+      <line x1="958.5" y1="531" x2="974.15" y2="531" class="m-path arrow-line" marker-end="url(#ma5816c__mk-arrow)"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a42__0" data-role="connector">
+      <line x1="53.25" y1="553" x2="70.25" y2="553" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a44__0" data-role="connector">
+      <line x1="53.25" y1="575" x2="70.25" y2="575" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a46__0" data-role="connector">
+      <line x1="53.25" y1="597" x2="70.25" y2="597" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a48__0" data-role="connector">
+      <line x1="19.25" y1="641" x2="36.25" y2="641" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a50__0" data-role="connector">
+      <line x1="53.25" y1="663" x2="70.25" y2="663" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a51__0" data-role="connector">
+      <line x1="87.25" y1="685" x2="104.25" y2="685" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a53__0" data-role="connector">
+      <line x1="87.25" y1="707" x2="104.25" y2="707" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a55__0" data-role="connector">
+      <line x1="87.25" y1="729" x2="104.25" y2="729" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a57__0" data-role="connector">
+      <line x1="53.25" y1="751" x2="70.25" y2="751" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a59__0" data-role="connector">
+      <line x1="19.25" y1="795" x2="36.25" y2="795" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a61__0" data-role="connector">
+      <line x1="53.25" y1="817" x2="70.25" y2="817" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a63__0" data-role="connector">
+      <line x1="53.25" y1="839" x2="70.25" y2="839" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a65__0" data-role="connector">
+      <line x1="53.25" y1="861" x2="70.25" y2="861" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a67__0" data-role="connector">
+      <line x1="53.25" y1="883" x2="70.25" y2="883" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a69__0" data-role="connector">
+      <line x1="19.25" y1="927" x2="36.25" y2="927" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__a71__0" data-role="connector">
+      <line x1="19.25" y1="949" x2="36.25" y2="949" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__0" data-role="connector">
+      <line x1="19.25" y1="47" x2="19.25" y2="949" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__1" data-role="connector">
+      <line x1="53.25" y1="91" x2="53.25" y2="201" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__2" data-role="connector">
+      <line x1="53.25" y1="267" x2="53.25" y2="355" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__3" data-role="connector">
+      <line x1="53.25" y1="421" x2="53.25" y2="465" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__4" data-role="connector">
+      <line x1="53.25" y1="531" x2="53.25" y2="597" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__5" data-role="connector">
+      <line x1="53.25" y1="663" x2="53.25" y2="751" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__6" data-role="connector">
+      <line x1="53.25" y1="817" x2="53.25" y2="883" class="m-path bus-line"/>
+    </g>
+    <g class="m-edge" id="ma5816c__edge__pt__pt__7" data-role="connector">
+      <line x1="87.25" y1="685" x2="87.25" y2="729" class="m-path bus-line"/>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a0" data-role="annotation">
+      <text x="15" y="25" class="m-label t-label annotation-text" text-anchor="start">kolobok_detective/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a1" data-role="annotation">
+      <text x="49" y="69" class="m-label t-label annotation-text" text-anchor="start">assets/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a2" data-role="annotation">
+      <text x="329.5" y="69" class="m-label t-label annotation-text" text-anchor="start"># Все графические ассеты и сохранённые сцены</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a3" data-role="annotation">
+      <text x="83" y="91" class="m-label t-label annotation-text" text-anchor="start">game_ready/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a4" data-role="annotation">
+      <text x="329.5" y="91" class="m-label t-label annotation-text" text-anchor="start"># 11 папок персонажей со спрайтами эмоций</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a5" data-role="annotation">
+      <text x="83" y="113" class="m-label t-label annotation-text" text-anchor="start">desk_ready/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a6" data-role="annotation">
+      <text x="329.5" y="113" class="m-label t-label annotation-text" text-anchor="start"># Стилизованные PNG стола, предметов, окна, суда и map_final.png</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a7" data-role="annotation">
+      <text x="83" y="135" class="m-label t-label annotation-text" text-anchor="start">window_layout.json</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a8" data-role="annotation">
+      <text x="329.5" y="135" class="m-label t-label annotation-text" text-anchor="start"># Подобранные координаты окошка и персонажа</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a9" data-role="annotation">
+      <text x="83" y="157" class="m-label t-label annotation-text" text-anchor="start">desk_layout.json</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a10" data-role="annotation">
+      <text x="329.5" y="157" class="m-label t-label annotation-text" text-anchor="start"># Раскладка стола (desk, revolver, book, map, phone)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a11" data-role="annotation">
+      <text x="83" y="179" class="m-label t-label annotation-text" text-anchor="start">court_layout.json</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a12" data-role="annotation">
+      <text x="329.5" y="179" class="m-label t-label annotation-text" text-anchor="start"># Симметричная расстановка 11 жителей в зале суда</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a13" data-role="annotation">
+      <text x="83" y="201" class="m-label t-label annotation-text" text-anchor="start">village_map.json</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a14" data-role="annotation">
+      <text x="329.5" y="201" class="m-label t-label annotation-text" text-anchor="start"># Топографическая карта: Ратуша + 4 луча + 11 изб + точки фракций</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a15" data-role="annotation">
+      <text x="49" y="245" class="m-label t-label annotation-text" text-anchor="start">core/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a16" data-role="annotation">
+      <text x="329.5" y="245" class="m-label t-label annotation-text" text-anchor="start"># 1. ЯДРО ИГРЫ (Чистый Python, 0 импортов arcade/json)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a17" data-role="annotation">
+      <text x="83" y="267" class="m-label t-label annotation-text" text-anchor="start">event_bus.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a18" data-role="annotation">
+      <text x="329.5" y="267" class="m-label t-label annotation-text" text-anchor="start"># Лёгкая шина событий (UI подписывается на изменения)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a19" data-role="annotation">
+      <text x="83" y="289" class="m-label t-label annotation-text" text-anchor="start">entities.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a20" data-role="annotation">
+      <text x="329.5" y="289" class="m-label t-label annotation-text" text-anchor="start"># Сущности: Character, Detective, Clue, Sighting (свидетельство), Note, GameState</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a21" data-role="annotation">
+      <text x="83" y="311" class="m-label t-label annotation-text" text-anchor="start">rules.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a22" data-role="annotation">
+      <text x="329.5" y="311" class="m-label t-label annotation-text" text-anchor="start"># Математика статов, приоритеты прикрытия, дипломатия улик, репутация деревни</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a23" data-role="annotation">
+      <text x="83" y="333" class="m-label t-label annotation-text" text-anchor="start">night_sim.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a24" data-role="annotation">
+      <text x="329.5" y="333" class="m-label t-label annotation-text" text-anchor="start"># Ночной симулятор: маршруты по 4 лучам (Половина I и II), свидетели, обыски, засады следаков</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a25" data-role="annotation">
+      <text x="83" y="355" class="m-label t-label annotation-text" text-anchor="start">generator.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a26" data-role="annotation">
+      <text x="329.5" y="355" class="m-label t-label annotation-text" text-anchor="start"># Генерация новой партии: статы, роли Слоя 1/2, 50% Псих, граф отношений, стартовые улики</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a27" data-role="annotation">
+      <text x="49" y="399" class="m-label t-label annotation-text" text-anchor="start">data/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a28" data-role="annotation">
+      <text x="329.5" y="399" class="m-label t-label annotation-text" text-anchor="start"># 2. СЛОЙ ДАННЫХ (Репозитории и фоновая загрузка)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a29" data-role="annotation">
+      <text x="83" y="421" class="m-label t-label annotation-text" text-anchor="start">asset_loader.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a30" data-role="annotation">
+      <text x="329.5" y="421" class="m-label t-label annotation-text" text-anchor="start"># Асинхронный предзагрузчик текстур через ThreadPoolExecutor</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a31" data-role="annotation">
+      <text x="83" y="443" class="m-label t-label annotation-text" text-anchor="start">repositories.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a32" data-role="annotation">
+      <text x="329.5" y="443" class="m-label t-label annotation-text" text-anchor="start"># Чтение JSON-раскладок (стол, окно, суд, карта)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a33" data-role="annotation">
+      <text x="83" y="465" class="m-label t-label annotation-text" text-anchor="start">dialogue_db.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a34" data-role="annotation">
+      <text x="329.5" y="465" class="m-label t-label annotation-text" text-anchor="start"># Шаблоны реплик, оговорок культистов, анонимных записок и реакций на тактики</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a35" data-role="annotation">
+      <text x="49" y="509" class="m-label t-label annotation-text" text-anchor="start">controllers/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a36" data-role="annotation">
+      <text x="329.5" y="509" class="m-label t-label annotation-text" text-anchor="start"># 3. КОНТРОЛЛЕРЫ (Связывают Ядро, Данные и Экран)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a37" data-role="annotation">
+      <text x="83" y="531" class="m-label t-label annotation-text" text-anchor="start">game_flow_ctrl.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a38" data-role="annotation">
+      <text x="329.5" y="531" class="m-label t-label annotation-text" text-anchor="start"># Управление сутками: Утро (Совет)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a39" data-role="annotation">
+      <text x="652.5" y="531" class="m-label t-label annotation-text" text-anchor="start">День (6 вызовов)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a40" data-role="annotation">
+      <text x="822.5" y="531" class="m-label t-label annotation-text" text-anchor="start">Вечер (Приказы)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a41" data-role="annotation">
+      <text x="984" y="531" class="m-label t-label annotation-text" text-anchor="start">Ночь</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a42" data-role="annotation">
+      <text x="83" y="553" class="m-label t-label annotation-text" text-anchor="start">interrogation_ctrl.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a43" data-role="annotation">
+      <text x="329.5" y="553" class="m-label t-label annotation-text" text-anchor="start"># Допрос в окошке: 7 тактик (водка, флирт, сила, шантаж, блеф, отдать улику, КПЗ/выстрел)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a44" data-role="annotation">
+      <text x="83" y="575" class="m-label t-label annotation-text" text-anchor="start">desk_ctrl.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a45" data-role="annotation">
+      <text x="329.5" y="575" class="m-label t-label annotation-text" text-anchor="start"># Клики по предметам на столе (карта со справками, досье-книга, телефон, револьвер)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a46" data-role="annotation">
+      <text x="83" y="597" class="m-label t-label annotation-text" text-anchor="start">evening_ctrl.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a47" data-role="annotation">
+      <text x="329.5" y="597" class="m-label t-label annotation-text" text-anchor="start"># Вечерние действия: анонимная записка, магазин, сеновал, приказы следакам</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a48" data-role="annotation">
+      <text x="49" y="641" class="m-label t-label annotation-text" text-anchor="start">ui/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a49" data-role="annotation">
+      <text x="329.5" y="641" class="m-label t-label annotation-text" text-anchor="start"># 4. ПРЕДСТАВЛЕНИЕ (Python Arcade, быстрые SpriteList и arcade.Text)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a50" data-role="annotation">
+      <text x="83" y="663" class="m-label t-label annotation-text" text-anchor="start">views/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a51" data-role="annotation">
+      <text x="117" y="685" class="m-label t-label annotation-text" text-anchor="start">court_view.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a52" data-role="annotation">
+      <text x="329.5" y="685" class="m-label t-label annotation-text" text-anchor="start"># Утренний Совет Деревни (изгнание при 2/3 поддержки, лишение голоса уликой)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a53" data-role="annotation">
+      <text x="117" y="707" class="m-label t-label annotation-text" text-anchor="start">duty_view.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a54" data-role="annotation">
+      <text x="329.5" y="707" class="m-label t-label annotation-text" text-anchor="start"># Дневная дежурная часть (окошко с выездом снизу + стол с кликабельными вещами)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a55" data-role="annotation">
+      <text x="117" y="729" class="m-label t-label annotation-text" text-anchor="start">evening_view.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a56" data-role="annotation">
+      <text x="329.5" y="729" class="m-label t-label annotation-text" text-anchor="start"># Вечерний экран планирования (записка, магазин, сеновал, назначение 2 следаков)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a57" data-role="annotation">
+      <text x="83" y="751" class="m-label t-label annotation-text" text-anchor="start">overlays.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a58" data-role="annotation">
+      <text x="329.5" y="751" class="m-label t-label annotation-text" text-anchor="start"># Всплывающие окна: интерактивная карта посёлка, блокнот-досье, коммутатор телефона</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a59" data-role="annotation">
+      <text x="49" y="795" class="m-label t-label annotation-text" text-anchor="start">dev_tools/</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a60" data-role="annotation">
+      <text x="329.5" y="795" class="m-label t-label annotation-text" text-anchor="start"># Твои готовые редакторы (не участвуют в запуске игры)</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a61" data-role="annotation">
+      <text x="83" y="817" class="m-label t-label annotation-text" text-anchor="start">3_editor_v2.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a62" data-role="annotation">
+      <text x="329.5" y="817" class="m-label t-label annotation-text" text-anchor="start"># Редактор морфинга лиц</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a63" data-role="annotation">
+      <text x="83" y="839" class="m-label t-label annotation-text" text-anchor="start">5_desk_layout_editor.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a64" data-role="annotation">
+      <text x="329.5" y="839" class="m-label t-label annotation-text" text-anchor="start"># Редактор раскладки стола</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a65" data-role="annotation">
+      <text x="83" y="861" class="m-label t-label annotation-text" text-anchor="start">6_courtroom_editor.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a66" data-role="annotation">
+      <text x="329.5" y="861" class="m-label t-label annotation-text" text-anchor="start"># Редактор зала суда</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a67" data-role="annotation">
+      <text x="83" y="883" class="m-label t-label annotation-text" text-anchor="start">7_map_editor.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a68" data-role="annotation">
+      <text x="329.5" y="883" class="m-label t-label annotation-text" text-anchor="start"># Редактор карты «Ратуша и 4 луча»</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a69" data-role="annotation">
+      <text x="49" y="927" class="m-label t-label annotation-text" text-anchor="start">LICENSE</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a70" data-role="annotation">
+      <text x="329.5" y="927" class="m-label t-label annotation-text" text-anchor="start"># GNU AGPLv3</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a71" data-role="annotation">
+      <text x="49" y="949" class="m-label t-label annotation-text" text-anchor="start">main.py</text>
+    </g>
+    <g class="m-node m-note" id="ma5816c__note__a72" data-role="annotation">
+      <text x="329.5" y="949" class="m-label t-label annotation-text" text-anchor="start"># Точка входа (инициализация шины, загрузка ассетов, запуск окна)</text>
+    </g>
+  </g>
+</svg>

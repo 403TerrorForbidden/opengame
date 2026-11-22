@@ -17,7 +17,7 @@ from ui.widgets import TypewriterDialogueBox
 
 
 class DutyView(arcade.View):
-    """Тонкий координатор дневной дежурной части: окошко, стол, выдвижной ящик улик и звук"""
+    """Дневная дежурная часть: окошко, стол, выдвижной ящик улик, опросы и беседы по душам."""
 
     def __init__(
         self, bus: EventBus, state: GameState, repo: SceneRepository,
@@ -49,16 +49,21 @@ class DutyView(arcade.View):
         rev_tex = loader.get_texture("desk_ready/gun.png") or loader.get_texture("desk_ready/revolver.png")
         self.revolver_fx = FirstPersonRevolverEffect(rev_tex, SCREEN_WIDTH, SCREEN_HEIGHT)
 
-        d_cfg = self.scene.win_cfg.get("dialogue_box", {"x": 235, "y": 10, "w": 810, "h": 110})
-        self.dialogue_box = TypewriterDialogueBox(
-            float(d_cfg["x"]), float(d_cfg["y"]), float(d_cfg["w"]), float(d_cfg["h"])
-        )
+        d_cfg = self.scene.win_cfg.get("dialogue_box", {"x": 236, "y": 8, "w": 808, "h": 152})
+        dx = max(236.0, float(d_cfg.get("x", 236)))
+        dy = float(d_cfg.get("y", 8))
+        dw = min(808.0, max(760.0, float(d_cfg.get("w", 808))))
+        dh = max(148.0, float(d_cfg.get("h", 152)))
+        self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh)
         self.active_overlay = None
         self._bindings: list[tuple[str, callable]] = []
 
-    # --- Управление подписками --------------------------------------------------
     def on_show_view(self) -> None:
         self._subscribe_events()
+        if self.state.last_night_findings:
+            self.hud.show_toast(
+                f"Оперативники доставили новых улик: {len(self.state.last_night_findings)} (см. ящик [S])"
+            )
 
     def on_hide_view(self) -> None:
         self._unsubscribe_events()
@@ -74,6 +79,7 @@ class DutyView(arcade.View):
             ("OPEN_OVERLAY", self._on_open_overlay),
             ("SYSTEM_MSG", self._on_system_msg),
             ("CONTRADICTION_FOUND", self._on_contradiction),
+            ("INCIDENT_RESOLVED", self._on_incident_resolved),
         ]
         self._bindings = bindings
         for name, handler in bindings:
@@ -84,10 +90,10 @@ class DutyView(arcade.View):
             self.bus.unsubscribe(name, handler)
         self._bindings.clear()
 
-    # --- Обработчики событий ---------------------------------------------------
     def _on_visitor_called(self, ev) -> None:
         self.scene.show_visitor(ev.payload["char_id"], ev.payload.get("emotion", "neutral"))
         self.dialogue_box.set_dialogue(ev.payload["name"], ev.payload["text"])
+        self.hud.set_active_incident(ev.payload.get("incident"))
         self._set_camera_to_desk(False)
 
     def _on_show_dialogue(self, ev) -> None:
@@ -99,6 +105,10 @@ class DutyView(arcade.View):
 
     def _on_visitor_dismissed(self, _ev) -> None:
         self.scene.hide_visitor()
+        self.hud.set_active_incident(None)
+
+    def _on_incident_resolved(self, _ev) -> None:
+        self.hud.set_active_incident(None)
 
     def _on_system_msg(self, ev) -> None:
         self.hud.show_toast(ev.payload.get("text", ""))
@@ -118,7 +128,7 @@ class DutyView(arcade.View):
 
     def _on_contradiction(self, _ev) -> None:
         self.drawer.rebuild_clues()
-        self.hud.show_toast("ПРОТИВОРЕЧИЕ! Новая улика добавлена в выдвижной ящик.")
+        self.hud.show_toast("ПРОТИВОРЕЧИЕ! Новая запись добавлена в выдвижной ящик.")
 
     def _on_open_overlay(self, ev) -> None:
         ov = ev.payload.get("overlay")
@@ -132,7 +142,6 @@ class DutyView(arcade.View):
         elif ov == "phone":
             self.active_overlay = DayPhoneOverlay(self.state, self.inter_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
 
-    # --- Камера/обновление -----------------------------------------------------
     def _set_camera_to_desk(self, to_desk: bool) -> None:
         self.looking_at_desk = to_desk
         self.target_cam_y = self.scene.desk_offset_y if to_desk else 0.0
@@ -174,6 +183,12 @@ class DutyView(arcade.View):
         if self.hud.clue_picker_open:
             for b in self.hud.clue_picker_btns:
                 if b.contains(x, y):
+                    if b.action_id == "page_prev":
+                        self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page - 1)
+                        return
+                    if b.action_id == "page_next":
+                        self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page + 1)
+                        return
                     self.hud.clue_picker_open = False
                     if b.action_id != "cancel":
                         mode, cid = b.action_id.split(":", 1)
@@ -184,6 +199,21 @@ class DutyView(arcade.View):
                         self.drawer.rebuild_clues()
                     return
             return
+
+        if not self.looking_at_desk and self.hud.active_incident:
+            if self.hud.inc_accept_btn.contains(x, y):
+                self.inter_ctrl.resolve_current_incident(True)
+                return
+            if self.hud.inc_reject_btn.contains(x, y):
+                self.inter_ctrl.resolve_current_incident(False)
+                return
+
+        if not self.looking_at_desk and (
+            self.dialogue_box.x <= x <= self.dialogue_box.x + self.dialogue_box.w
+            and self.dialogue_box.y <= y <= self.dialogue_box.y + self.dialogue_box.h
+        ):
+            if self.dialogue_box.skip_animation():
+                return
 
         if self.hud.toggle_cam_btn.contains(x, y):
             self._set_camera_to_desk(not self.looking_at_desk)
@@ -212,6 +242,8 @@ class DutyView(arcade.View):
             self.hud.show_toast("Сначала наберите до 6 свидетелей по Телефону на столе!")
         elif act == "ask_self":
             self.inter_ctrl.ask_about_self()
+        elif act == "talk_soul":
+            self.inter_ctrl.talk_heart_to_heart()
         elif act == "ask_h1":
             self.inter_ctrl.ask_night_whereabouts(1)
         elif act == "ask_h2":
@@ -219,9 +251,9 @@ class DutyView(arcade.View):
         elif act == "ask_sightings":
             self.inter_ctrl.ask_about_sightings()
         elif act == "show_clue":
-            self.hud.open_clue_picker(mode="inspect")
+            self.hud.open_clue_picker(mode="inspect", page=0)
         elif act == "blackmail":
-            self.hud.open_clue_picker(mode="blackmail")
+            self.hud.open_clue_picker(mode="blackmail", page=0)
         elif act == "gift":
             self.inter_ctrl.apply_tactic("gift", extra=next(iter(self.state.gifts), None))
         elif act == "kpz":
@@ -233,6 +265,8 @@ class DutyView(arcade.View):
         if key == arcade.key.ESCAPE:
             self.active_overlay = None
             self.hud.clue_picker_open = False
+        elif key in (arcade.key.SPACE, arcade.key.ENTER) and not self.looking_at_desk and not self.active_overlay:
+            self.dialogue_box.skip_animation()
         elif key in (arcade.key.DOWN, arcade.key.S):
             self._set_camera_to_desk(True)
         elif key in (arcade.key.UP, arcade.key.W):

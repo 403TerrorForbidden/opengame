@@ -12,96 +12,125 @@ from core.entities import (
     GameState,
     Sighting,
     StatementFact,
+    WindowIncident,
 )
-from contextlib import closing
 
 
 class DatabaseManager:
-    """Управление SQLite базой данных (сохранения, достижения, статистика)"""
+    """Управление SQLite базой данных (сохранения с гарантированным commit, достижения, статистика)."""
 
     def __init__(self, db_path: Path):
         self.db_path = db_path
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_tables()
 
-    def _connect(self):
+    def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path))
         conn.row_factory = sqlite3.Row
-        return closing(conn)
-
+        return conn
 
     def _init_tables(self) -> None:
-        with self._connect() as conn:
-            conn.executescript("""
-                CREATE TABLE IF NOT EXISTS saves (
-                    slot_id INTEGER PRIMARY KEY,
-                    updated_at TEXT NOT NULL,
-                    day INTEGER NOT NULL,
-                    phase TEXT NOT NULL,
-                    state_json TEXT NOT NULL
-                );
+        conn = self._connect()
+        try:
+            with conn:
+                conn.executescript("""
+                    CREATE TABLE IF NOT EXISTS saves (
+                        slot_id INTEGER PRIMARY KEY,
+                        updated_at TEXT NOT NULL,
+                        day INTEGER NOT NULL,
+                        phase TEXT NOT NULL,
+                        state_json TEXT NOT NULL
+                    );
 
-                CREATE TABLE IF NOT EXISTS achievements (
-                    code TEXT PRIMARY KEY,
-                    title TEXT NOT NULL,
-                    description TEXT NOT NULL,
-                    unlocked_at TEXT NOT NULL
-                );
+                    CREATE TABLE IF NOT EXISTS achievements (
+                        code TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        unlocked_at TEXT NOT NULL
+                    );
 
-                CREATE TABLE IF NOT EXISTS match_history (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    finished_at TEXT NOT NULL,
-                    days_survived INTEGER NOT NULL,
-                    ending_code TEXT NOT NULL,
-                    cultists_eliminated INTEGER NOT NULL
-                );
-            """)
+                    CREATE TABLE IF NOT EXISTS match_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        finished_at TEXT NOT NULL,
+                        days_survived INTEGER NOT NULL,
+                        ending_code TEXT NOT NULL,
+                        cultists_eliminated INTEGER NOT NULL
+                    );
+                """)
+        finally:
+            conn.close()
 
     def save_game(self, state: GameState, slot_id: int = 1) -> None:
         raw = asdict(state)
         raw["proven_cult_ids"] = list(state.proven_cult_ids)
+        raw["contradiction_targets"] = list(state.contradiction_targets)
+        raw["revealed_sins"] = list(state.revealed_sins)
         raw["achievements_unlocked"] = list(state.achievements_unlocked)
         payload = json.dumps(raw, ensure_ascii=False)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-        with self._connect() as conn:
-            conn.execute(
-                """
-                INSERT INTO saves (slot_id, updated_at, day, phase, state_json)
-                VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(slot_id) DO UPDATE SET
-                    updated_at=excluded.updated_at,
-                    day=excluded.day,
-                    phase=excluded.phase,
-                    state_json=excluded.state_json
-                """,
-                (slot_id, now, state.day, state.phase, payload),
-            )
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT INTO saves (slot_id, updated_at, day, phase, state_json)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(slot_id) DO UPDATE SET
+                        updated_at=excluded.updated_at,
+                        day=excluded.day,
+                        phase=excluded.phase,
+                        state_json=excluded.state_json
+                    """,
+                    (slot_id, now, state.day, state.phase, payload),
+                )
+        finally:
+            conn.close()
+
     def load_game(self, slot_id: int = 1) -> Optional[GameState]:
-        with self._connect() as conn:
+        conn = self._connect()
+        try:
             row = conn.execute("SELECT state_json FROM saves WHERE slot_id = ?", (slot_id,)).fetchone()
+        finally:
+            conn.close()
+
         if not row:
             return None
 
         data = json.loads(row["state_json"])
         state = GameState(
             day=data["day"],
-            max_days=data["max_days"],
             phase=data["phase"],
-            calls_left_today=data["calls_left_today"],
+            calls_left_today=data.get("calls_left_today", 6),
+            call_queue=data.get("call_queue", []),
+            visitor_actions_left=data.get("visitor_actions_left", 3),
             vodka=data["vodka"],
             bullets=data["bullets"],
             gifts=data.get("gifts", []),
             ritual_progress=data["ritual_progress"],
-            ritual_max=data["ritual_max"],
+            ritual_max=data.get("ritual_max", 100),
             village_anger=data["village_anger"],
             council_exile_used=data["council_exile_used"],
             revolver_drawn=data.get("revolver_drawn", False),
+            hayloft_visited_tonight=data.get("hayloft_visited_tonight", False),
+            ammo_bought_tonight=data.get("ammo_bought_tonight", False),
+            psycho_contact_unlocked=data.get("psycho_contact_unlocked", False),
             proven_cult_ids=set(data.get("proven_cult_ids", [])),
+            contradiction_targets=set(data.get("contradiction_targets", [])),
+            revealed_sins=set(data.get("revealed_sins", [])),
+            unjustified_victims=data.get("unjustified_victims", []),
+            gromov_chapter=data.get("gromov_chapter", 1),
+            gromov_notes=data.get("gromov_notes", []),
+            council_feedback=data.get("council_feedback", ""),
             ending_code=data.get("ending_code"),
+            ending_summary=data.get("ending_summary", ""),
             achievements_unlocked=set(data.get("achievements_unlocked", [])),
             night_log=data.get("night_log", []),
+            last_night_findings=data.get("last_night_findings", []),
         )
+
+        for inc_dict in data.get("daily_incidents", []):
+            state.daily_incidents.append(WindowIncident(**inc_dict))
 
         if data.get("active_note"):
             state.active_note = AnonymousNote(**data["active_note"])
@@ -126,22 +155,33 @@ class DatabaseManager:
             ch_dict["strength_range"] = tuple(ch_dict["strength_range"])
             ch_dict["home_clues"] = [Clue(**c) for c in ch_dict.get("home_clues", [])]
             ch_dict["known_sightings"] = [Sighting(**s) for s in ch_dict.get("known_sightings", [])]
+            if "last_night_schedule" in ch_dict and isinstance(ch_dict["last_night_schedule"], dict):
+                ch_dict["last_night_schedule"] = {
+                    int(k): tuple(v) for k, v in ch_dict["last_night_schedule"].items()
+                }
             state.characters[ch_id] = Character(**ch_dict)
 
         return state
 
     def unlock_achievement(self, code: str, title: str, description: str) -> None:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        with self._connect() as conn:
-            conn.execute(
-                "INSERT OR IGNORE INTO achievements (code, title, description, unlocked_at) VALUES (?, ?, ?, ?)",
-                (code, title, description, now),
-            )
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT OR IGNORE INTO achievements (code, title, description, unlocked_at) VALUES (?, ?, ?, ?)",
+                    (code, title, description, now),
+                )
+        finally:
+            conn.close()
 
     def get_achievements(self) -> List[Dict[str, str]]:
-        with self._connect() as conn:
+        conn = self._connect()
+        try:
             rows = conn.execute("SELECT * FROM achievements ORDER BY unlocked_at DESC").fetchall()
-        return [dict(r) for r in rows]
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()
 
     def record_match(self, state: GameState) -> None:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -149,8 +189,25 @@ class DatabaseManager:
             1 for c in state.characters.values()
             if c.layer2_faction == "cult" and (not c.alive or c.exiled)
         )
-        with self._connect() as conn:
-            conn.execute(
-                "INSERT INTO match_history (finished_at, days_survived, ending_code, cultists_eliminated) VALUES (?, ?, ?, ?)",
-                (now, state.day, state.ending_code or "unknown", eliminated),
-            )
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO match_history (finished_at, days_survived, ending_code, cultists_eliminated) VALUES (?, ?, ?, ?)",
+                    (now, state.day, state.ending_code or "unknown", eliminated),
+                )
+        finally:
+            conn.close()
+
+    def record_ending(self, ending_code: str, day: int, summary: str) -> None:
+        """Совместимый хелпер записи финала в match_history."""
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO match_history (finished_at, days_survived, ending_code, cultists_eliminated) VALUES (?, ?, ?, ?)",
+                    (now, day, ending_code, 0),
+                )
+        finally:
+            conn.close()

@@ -10,7 +10,7 @@ class GameEvent:
 
 
 class EventBus:
-    """Лёгкая шина событий (Publish/Subscribe) для связи ядра и интерфейса"""
+    """Лёгкая шина событий (Publish/Subscribe) для связи ядра и интерфейса."""
 
     def __init__(self):
         self._subscribers: Dict[str, List[Callable[[GameEvent], None]]] = defaultdict(list)

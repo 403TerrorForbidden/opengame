@@ -5,7 +5,7 @@ from core.entities import Clue
 
 
 class SceneRepository:
-    """Единый слой доступа к JSON-конфигурациям и путям ассетов"""
+    """Единый слой доступа к JSON-конфигурациям и путям ассетов."""
 
     def __init__(self, root_dir: Path):
         self.root_dir = root_dir
@@ -29,6 +29,9 @@ class SceneRepository:
         path = self.asset_dir / filename
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+
+    def get_font_dir(self) -> Path:
+        return self.asset_dir / "fonts"
 
     def get_desk_layout(self) -> Dict[str, dict]:
         return self._read_json("desk_layout.json", {})
@@ -73,7 +76,7 @@ class SceneRepository:
         )
 
     def get_clue_texture_rel_path(self, clue: Clue) -> str:
-        """Возвращает картинку вещдока без выдачи факта подброса"""
+        """Возвращает картинку вещдока без выдачи факта подброса."""
         cid = clue.clue_id.lower()
         if "tail_" in cid or "contradiction_" in cid:
             return "desk_ready/clue_report.png"

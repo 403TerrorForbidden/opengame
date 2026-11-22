@@ -1,30 +1,12 @@
 import random
 from typing import Dict, List
 from core.entities import Character, DetectiveAgent, GameState, ROSTER_BLUEPRINTS, Sighting, StatementFact
-from core.rules import clamp
+from core.night_sim import generate_daily_incidents
+from data.dialogue_db import GROMOV_CHAPTERS
 
 
-# ----------------------------------------------------------------------------
-# Пул faction-специфичных ролей и секретов. Используется после рандомизации
-# layer1 — чтобы bio и secret соответствовали выпавшей фракции.
-# ----------------------------------------------------------------------------
-_MOON_ROLES = ["Перевозчик", "Травник-варщик", "Громила клана", "Сбытчик", "Проводник"]
-_INTEL_ROLES = ["Связной кружка", "Хранитель книг", "Лекарь кружка", "Эксперт-архивист", "Делопроизводитель"]
-
-_MOON_SECRETS = [
-    "Хранит в подполе общую кассу клана и долговые расписки.",
-    "Сбывает первач в райцентр через проводников.",
-    "Держит в сене фляги с двойным первачом.",
-    "Знает все точки перегонки в округе и молчит.",
-    "Подкупает кладовщика, чтобы списывать зерно на перегон.",
-]
-_INTEL_SECRETS = [
-    "Выносит медицинский спирт из медпункта для посиделок.",
-    "Хранит в переплёте книг поддельные документы.",
-    "Проводит ночные опыты со спорыньёй в архиве.",
-    "Ведёт подпольный кружок в старом читальном зале.",
-    "Переписывает метрические книги, чтобы скрыть чужие грехи.",
-]
+_MOON_ROLES = ["Перевозчик", "Травник-варщик", "Сбытчик", "Связной", "Сторож"]
+_INTEL_ROLES = ["Связной кружка", "Хранитель книг", "Лекарь кружка", "Архивист", "Читатель"]
 
 
 def _assign_house_locations(chars: Dict[str, Character], map_objects: List[dict]) -> None:
@@ -35,13 +17,16 @@ def _assign_house_locations(chars: Dict[str, Character], map_objects: List[dict]
             h = houses[idx]
             ch.house_ray = int(h.get("ray", (idx % 3) + 1))
             ch.house_label = str(h.get("label", f"Изба №{idx + 1}"))
+            ch.house_x = float(h.get("x", 240 + (idx % 4) * 200))
+            ch.house_y = float(h.get("y", 200 + (idx // 4) * 160))
         else:
             ch.house_ray = (idx % 3) + 1
             ch.house_label = f"Изба №{idx + 1}"
+            ch.house_x = 240.0 + (idx % 4) * 200.0
+            ch.house_y = 200.0 + (idx // 4) * 160.0
 
 
 def _roll_psychotypes(chars: Dict[str, Character]) -> None:
-    """Разыгрывает психотип. is_faction_leader и layer1_role назначаются позже."""
     for ch in chars.values():
         ch.bravery = random.randint(*ch.bravery_range)
         ch.resilience = random.randint(*ch.resilience_range)
@@ -52,18 +37,11 @@ def _roll_psychotypes(chars: Dict[str, Character]) -> None:
         ch.is_faction_leader = False
 
 
-# ----------------------------------------------------------------------------
-# Layer 1 — взвешенная рандомизация. Председатель всегда гражданский.
-# Главы двух кланов выбираются по «соответствию личности», остальные —
-# с вероятностью 55% гражданские, иначе — в более подходящий клан.
-# ----------------------------------------------------------------------------
 def _moon_fit(c: Character) -> float:
-    # Самогонщик: жадность, стойкость, сила; не слишком книжный.
     return c.greed * 1.5 + c.resilience * 1.0 + c.strength * 0.7 - c.intelligence * 0.3 + 4.0
 
 
 def _intel_fit(c: Character) -> float:
-    # Интеллигент: ум, не-жадность, стойкость.
     return c.intelligence * 1.7 + (10 - c.greed) * 0.6 + c.resilience * 0.4 + 4.0
 
 
@@ -83,27 +61,28 @@ def _weighted_pick(pool: List[Character], weight_fn, exclude: set) -> Character 
 
 
 def _assign_layer1_factions(chars: Dict[str, Character]) -> None:
-    """Взвешенная рандомизация layer1 с сохранением фиксированных ролей."""
+    """Рандомизация layer1 без перезаписи личной биографии и бытовых грехов."""
     chairman = chars.get("chairman")
     if chairman:
         chairman.layer1_faction = "civilian"
         chairman.layer1_role = "Глава поселения"
 
     candidates = [c for c in chars.values() if c.char_id != "chairman"]
-
-    used: set = set()
+    used: set[str] = set()
 
     moon_leader = _weighted_pick(candidates, _moon_fit, used)
-    used.add(moon_leader.char_id)
-    moon_leader.layer1_faction = "moonshiners"
-    moon_leader.layer1_role = "Глава самогонщиков"
-    moon_leader.is_faction_leader = True
+    if moon_leader:
+        used.add(moon_leader.char_id)
+        moon_leader.layer1_faction = "moonshiners"
+        moon_leader.layer1_role = "Глава самогонщиков"
+        moon_leader.is_faction_leader = True
 
     intel_leader = _weighted_pick(candidates, _intel_fit, used)
-    used.add(intel_leader.char_id)
-    intel_leader.layer1_faction = "intelligentsia"
-    intel_leader.layer1_role = "Глава интеллигенции"
-    intel_leader.is_faction_leader = True
+    if intel_leader:
+        used.add(intel_leader.char_id)
+        intel_leader.layer1_faction = "intelligentsia"
+        intel_leader.layer1_role = "Глава кружка"
+        intel_leader.is_faction_leader = True
 
     for c in candidates:
         if c.char_id in used:
@@ -120,21 +99,9 @@ def _assign_layer1_factions(chars: Dict[str, Character]) -> None:
             c.layer1_faction = "intelligentsia"
             c.layer1_role = random.choice(_INTEL_ROLES)
 
-    # Подгоняем секреты под выпавшую фракцию (кроме тех, кого позже сделают культистами).
-    for c in candidates:
-        if c.layer1_faction == "moonshiners":
-            c.secret = random.choice(_MOON_SECRETS)
-        elif c.layer1_faction == "intelligentsia":
-            c.secret = random.choice(_INTEL_SECRETS)
-        # civilian — оставляем оригинальный секрет.
 
-
-# ----------------------------------------------------------------------------
-# Layer 2 — культ. Пул кандидатов — все кроме председателя (он публичная фигура,
-# которую нельзя сделать культистом без сюжетного конфликта).
-# ----------------------------------------------------------------------------
 def _assign_layer2_roles(chars: Dict[str, Character]) -> None:
-    # Председатель не может быть культистом — слишком заметен.
+    """Назначает 3 культистов и с 50% шансом Психа — без спойлеров в personal secret."""
     candidates = [cid for cid in chars.keys() if cid != "chairman"]
     random.shuffle(candidates)
 
@@ -145,31 +112,28 @@ def _assign_layer2_roles(chars: Dict[str, Character]) -> None:
     leader = chars[leader_id]
     leader.layer2_faction = "cult"
     leader.layer2_role = "Глава Культа"
-    leader.is_faction_leader = True  # не снимаем — если он был лидером клана, остаётся тоже
+    leader.is_faction_leader = True
     leader.intelligence = 10
     leader.resilience = 10
     leader.bravery = max(leader.bravery, 8)
-    leader.secret = f"{leader.name} — тайный Верховный Пекарь Культа Колобка."
 
     junior = chars[junior_id]
     junior.layer2_faction = "cult"
     junior.layer2_role = "Младший брат"
-    junior.secret = f"{junior.name} — Младший брат культа, носит хворост к тайной печи в лесу."
 
     brother = chars[brother_id]
     brother.layer2_faction = "cult"
     brother.layer2_role = "Брат Колобок"
-    brother.secret = f"{brother.name} — Брат Колобок, готовит муку и закваску для обряда."
 
+    # Ровно 50% шанс появления Психа, как и задумано
     psycho_id: str | None = None
     if random.random() < 0.50 and candidates:
         psycho_id = candidates.pop(0)
         psycho = chars[psycho_id]
         psycho.layer2_faction = "psycho"
-        psycho.layer2_role = "Псих-параноик"
+        psycho.layer2_role = "Псих-одиночка"
         psycho.bravery = max(psycho.bravery, 8)
         psycho.strength = max(psycho.strength, 7)
-        psycho.secret = f"{psycho.name} прячет под половицей обрез и ждёт приказа «очистить» деревню."
 
     cult_ids = {leader_id, junior_id, brother_id}
     for cid, ch in chars.items():
@@ -180,7 +144,6 @@ def _assign_layer2_roles(chars: Dict[str, Character]) -> None:
 
 
 def _assign_social_ties(chars: Dict[str, Character]) -> None:
-    """Строго ОДНА пара любви, ОДНА пара друзей и ОДНА пара врагов."""
     females = [c for c in chars.values() if c.gender == "F"]
     males = [c for c in chars.values() if c.gender == "M"]
     random.shuffle(females)
@@ -215,7 +178,6 @@ def _assign_social_ties(chars: Dict[str, Character]) -> None:
 
 
 def _seed_zero_night(state: GameState) -> None:
-    """Нулевая ночь: чтобы к 1-му утру были зацепки."""
     dir_map = {1: "на запад", 2: "на север", 3: "на восток"}
     cult_walkers = [
         c for c in state.characters.values()
@@ -233,7 +195,7 @@ def _seed_zero_night(state: GameState) -> None:
             day=0,
             half=2,
             ray=w.house_ray,
-            location_label=f"проходил мимо дома ({obs.house_label}) {d_str}",
+            location_label=f"проходил мимо двора ({obs.house_label}) {d_str}",
         )
         obs.known_sightings.append(sight)
         state.facts.append(
@@ -245,15 +207,20 @@ def _seed_zero_night(state: GameState) -> None:
                 half=2,
                 ray=w.house_ray,
                 location_type="sighting",
-                summary=f"[Запись пропавшего дежурного] В ночь пропажи {w.name} был замечен {d_str} от {obs.house_label}",
+                summary=f"[Запись л-та Громова] В ночь пропажи {w.name} замечен(а) {d_str} от {obs.house_label}",
             )
         )
 
+    ch1 = GROMOV_CHAPTERS[1]
+    state.gromov_chapter = 1
+    state.gromov_notes = [f"{ch1['title']}: {ch1['note']}"]
+
     state.night_log = [
-        "Прошлый участковый не вернулся с ночного обхода лесной просеки.",
-        "На столе найден обрывок его рапорта о подозрительном движении ночью.",
-        "Жители взволнованы — открывайте дежурное окно и начинайте опрос.",
+        "Участковый лейтенант Пётр Громов не вернулся с ночного обхода лесной просеки.",
+        "На столе остался обрывок его рапорта о пропаже семенного зерна и странных сходах в лесу.",
+        "Жители напуганы и сторонятся чужих глаз — открывайте окошко и начинайте опрос.",
     ]
+    generate_daily_incidents(state)
 
 
 def create_new_game(map_objects: List[dict] | None = None) -> GameState:
@@ -268,6 +235,7 @@ def create_new_game(map_objects: List[dict] | None = None) -> GameState:
             layer1_role=bp["layer1_role"],
             bio=bp["bio"],
             secret=bp["secret"],
+            home_locative=bp["home_locative"],
             bravery_range=bp["bravery"],
             resilience_range=bp["resilience"],
             intel_range=bp["intel"],

@@ -1,17 +1,18 @@
 import arcade
 from controllers.game_flow_ctrl import GameFlowController
-from core.entities import GameState
+from core.entities import Clue, GameState
+from core.event_bus import EventBus
 from core.rules import check_council_standing
 from data.asset_loader import AsyncAssetLoader
 from data.repositories import SceneRepository
-from ui.widgets import UIButton
+from ui.widgets import FONT_BODY, FONT_CONDENSED, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, UIButton, draw_dossier_panel
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 
 
 class CourtView(arcade.View):
-    """Утренний Совет Деревни в зале суда — без раскрытия цифр отношений"""
+    """Утренний Совет Деревни в зале суда: выбор конкретной улики и явная реакция зала."""
 
     def __init__(
         self,
@@ -19,12 +20,14 @@ class CourtView(arcade.View):
         repo: SceneRepository,
         loader: AsyncAssetLoader,
         flow_ctrl: GameFlowController,
+        bus: EventBus | None = None,
     ):
         super().__init__()
         self.state = state
         self.repo = repo
         self.loader = loader
         self.flow_ctrl = flow_ctrl
+        self.bus = bus or flow_ctrl.bus
 
         self.bg_list = arcade.SpriteList()
         bg_tex = self.loader.get_texture("desk_ready/court_bg.png")
@@ -35,34 +38,58 @@ class CourtView(arcade.View):
             bg.center_x = SCREEN_WIDTH // 2
             bg.center_y = SCREEN_HEIGHT // 2
             self.bg_list.append(bg)
-        else:
-            # Fallback: тёмный зал с символической трибуной, чтобы не падать
-            print("[CourtView] Не найден court_bg.png — используется fallback-фон.")
 
         self.char_sprites = arcade.SpriteList()
         self.resident_slots: list[tuple[str, arcade.Sprite]] = []
         self._build_court_residents()
 
         self.selected_char_id: str | None = None
-        self.header_text = arcade.Text("", 20, SCREEN_HEIGHT - 28, (245, 220, 155), 12, bold=True)
-        self.standing_text = arcade.Text("", 20, SCREEN_HEIGHT - 54, (215, 210, 195), 11)
-        self.log_text = arcade.Text("", 24, 95, (235, 225, 200), 10, width=780, multiline=True)
-        self.sel_text = arcade.Text("Кликните по жителю на трибуне для выбора цели", 24, 155, (255, 205, 110), 11, bold=True)
+        self.clue_picker_open = False
+        self.clue_picker_btns: list[UIButton] = []
+
+        self.header_text = arcade.Text("", 22, SCREEN_HEIGHT - 26, PALETTE["paper"], 14, bold=True, font_name=FONT_CONDENSED)
+        self.standing_text = arcade.Text("", 22, SCREEN_HEIGHT - 54, PALETTE["paper_dark"], 12, font_name=FONT_BODY)
+        self.log_text = arcade.Text("", 24, 128, PALETTE["paper"], 12, width=785, multiline=True, anchor_y="top", font_name=FONT_BODY)
+        self.sel_text = arcade.Text("Кликните по жителю на трибуне для выбора цели", 24, 166, PALETTE["amber_dial"], 13, bold=True, font_name=FONT_HEADER)
+        self.feedback_text = arcade.Text(state.council_feedback, SCREEN_WIDTH // 2, SCREEN_HEIGHT - 102, PALETTE["amber_dial"], 14, anchor_x="center", bold=True, font_name=FONT_HEADER)
 
         self.exile_btn = UIButton(
-            840, 130, 410, 40, "Изгнать решением Совета (2/3 поддержки)", "exile",
-            bg_color=(148, 44, 36), text_color=(245, 235, 220)
+            830, 134, 424, 40, "Изгнать решением Совета (2/3 поддержки)", "exile",
+            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS
         )
-        self.present_clue_btn = UIButton(840, 80, 410, 40, "Предъявить прямую улику (лишить голоса)", "clue")
+        self.present_clue_btn = UIButton(
+            830, 82, 424, 40, "Предъявить прямую улику (лишить голоса)", "clue", font_size=12, font_name=FONT_SANS
+        )
         self.to_duty_btn = UIButton(
-            840, 24, 410, 44, "Открыть дежурное окошко (День) →", "start_day",
-            bg_color=(45, 95, 62), text_color=(245, 235, 220)
+            830, 24, 424, 44, "Открыть дежурное окошко (День) →", "start_day",
+            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_SANS
         )
+        self._bindings: list[tuple[str, callable]] = []
+
+    def on_show_view(self) -> None:
+        self._bindings = [
+            ("COUNCIL_CLUE_PRESENTED", self._on_council_verdict),
+            ("COUNCIL_CLUE_REJECTED", self._on_council_verdict),
+            ("RESIDENT_EXILED", self._on_exiled),
+        ]
+        for ev_name, fn in self._bindings:
+            self.bus.subscribe(ev_name, fn)
+
+    def on_hide_view(self) -> None:
+        for ev_name, fn in self._bindings:
+            self.bus.unsubscribe(ev_name, fn)
+        self._bindings.clear()
+
+    def _on_council_verdict(self, ev) -> None:
+        self.feedback_text.text = ev.payload.get("message", self.state.council_feedback)
+        self.feedback_text.color = PALETTE["stamp_red"] if ev.name == "COUNCIL_CLUE_REJECTED" else PALETTE["amber_dial"]
+
+    def _on_exiled(self, _ev) -> None:
+        self.feedback_text.text = self.state.council_feedback
 
     def _build_court_residents(self) -> None:
         layout = self.repo.get_court_layout()
         if not layout:
-            print("[CourtView] court_layout.json пуст или не найден — трибуна пуста.")
             return
 
         def _z_key(kv):
@@ -76,21 +103,15 @@ class CourtView(arcade.View):
         for slot_key, cfg in ordered_slots:
             if not isinstance(cfg, dict):
                 continue
-
             folder_name = cfg.get("name", slot_key)
             ch = self.state.characters.get(folder_name)
-
-            # Если персонаж явно указан в конфиге, но мёртв/изгнан — слот остаётся пустым.
             if ch is not None and not (ch.alive and not ch.exiled):
                 continue
-
-            # Если имя не указано (или такого персонажа нет) — берём первого неиспользованного живого.
             if ch is None:
                 candidates = [c for c in living_chars if c.char_id not in used_ids]
                 if not candidates:
                     break
                 ch = candidates[0]
-
             if ch.char_id in used_ids:
                 continue
 
@@ -101,7 +122,6 @@ class CourtView(arcade.View):
                 brightness=float(cfg.get("brightness", 1.0)),
             )
             if not tex:
-                print(f"[CourtView] Не найден спрайт neutral.png для '{ch.char_id}' — пропуск слота.")
                 used_ids.add(ch.char_id)
                 continue
 
@@ -113,12 +133,39 @@ class CourtView(arcade.View):
             self.resident_slots.append((ch.char_id, sp))
             used_ids.add(ch.char_id)
 
+    def _open_clue_choice(self, matching: list[Clue]) -> None:
+        self.clue_picker_btns.clear()
+        self.clue_picker_open = True
+        for i, cl in enumerate(matching[:6]):
+            ver = " [ПОДЛИННИК]" if cl.verified_by_archivist is True else (" [ФАЛЬШИВКА]" if cl.verified_by_archivist is False else "")
+            y = SCREEN_HEIGHT - 240 - i * 48
+            self.clue_picker_btns.append(
+                UIButton(240, y, 800, 40, f"{cl.title}{ver}", f"present:{cl.clue_id}", font_size=12, font_name=FONT_SANS)
+            )
+        self.clue_picker_btns.append(
+            UIButton(SCREEN_WIDTH // 2 - 90, SCREEN_HEIGHT - 240 - len(matching[:6]) * 48, 180, 38, "Отмена", "cancel", bg_color=PALETTE["red_dim"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS)
+        )
+
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
+        if self.clue_picker_open:
+            for b in self.clue_picker_btns:
+                b.on_mouse_motion(x, y)
+            return
         self.exile_btn.on_mouse_motion(x, y)
         self.present_clue_btn.on_mouse_motion(x, y)
         self.to_duty_btn.on_mouse_motion(x, y)
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
+        if self.clue_picker_open:
+            for b in self.clue_picker_btns:
+                if b.contains(x, y):
+                    self.clue_picker_open = False
+                    if b.action_id.startswith("present:"):
+                        _, cid = b.action_id.split(":", 1)
+                        self.flow_ctrl.present_cult_clue_to_council(cid)
+                    return
+            return
+
         if self.to_duty_btn.contains(x, y):
             self.flow_ctrl.proceed_to_day_duty()
             return
@@ -132,22 +179,25 @@ class CourtView(arcade.View):
             return
 
         if self.present_clue_btn.contains(x, y) and self.selected_char_id:
-            clue = next(
-                (
-                    c for c in self.state.clues.values()
-                    if c.discovered_by_player and c.category == "explicit_cult" and c.target_id == self.selected_char_id
-                ),
-                None,
-            )
-            if clue:
-                self.flow_ctrl.present_cult_clue_to_council(clue.clue_id)
+            matching = [
+                c for c in self.state.clues.values()
+                if c.discovered_by_player and c.category == "explicit_cult" and c.target_id == self.selected_char_id
+            ]
+            if not matching:
+                self.feedback_text.text = "На этого жителя нет найденной прямой улики культа!"
+                self.feedback_text.color = PALETTE["amber_dial"]
+            elif len(matching) == 1:
+                self.flow_ctrl.present_cult_clue_to_council(matching[0].clue_id)
+            else:
+                self._open_clue_choice(matching)
             return
 
         for cid, sp in reversed(self.resident_slots):
             if sp.collides_with_point((x, y)):
                 self.selected_char_id = cid
                 ch = self.state.characters[cid]
-                self.sel_text.text = f"Выбран на трибуне: {ch.name} ({ch.profession}) | {ch.house_label}"
+                proven_tag = " [УЛИЧЁН СОВЕТОМ]" if cid in self.state.proven_cult_ids else ""
+                self.sel_text.text = f"Выбран на трибуне: {ch.name} ({ch.profession}) | {ch.house_label}{proven_tag}"
                 return
 
     def on_draw(self) -> None:
@@ -162,29 +212,42 @@ class CourtView(arcade.View):
         if self.selected_char_id:
             for cid, sp in self.resident_slots:
                 if cid == self.selected_char_id:
-                    arcade.draw_lrbt_rectangle_outline(sp.left, sp.right, sp.bottom, sp.top, (220, 175, 85), 3)
+                    arcade.draw_lrbt_rectangle_outline(sp.left, sp.right, sp.bottom, sp.top, PALETTE["gold"], 3)
 
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 70, SCREEN_HEIGHT, (26, 20, 15, 240))
+        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 72, SCREEN_HEIGHT, (*PALETTE["panel_dark"], 242))
         standing = check_council_standing(self.state)
         self.header_text.text = (
-            f"УТРЕННИЙ СОВЕТ ДЕРЕВНИ — СМЕНА {self.state.day}/{self.state.max_days} | "
+            f"УТРЕННИЙ СОВЕТ ДЕРЕВНИ — СМЕНА {self.state.day}  |  "
             f"Настроение в посёлке: {'напряжённое' if self.state.village_anger >= 30 else 'спокойное'}"
         )
         self.standing_text.text = (
-            f"Явка на совете: {standing['total']} жит. (порог большинства 2/3 — {standing['needed']} чел.)"
+            f"Явка на Совете: {standing['total']} жит.  |  Порог большинства (2/3): {standing['needed']} чел."
         )
         self.header_text.draw()
         self.standing_text.draw()
 
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, 185, (26, 20, 15, 240))
-        arcade.draw_line(0, 185, SCREEN_WIDTH, 185, (135, 42, 34), 2)
+        if self.feedback_text.text:
+            arcade.draw_lrbt_rectangle_filled(120, SCREEN_WIDTH - 120, SCREEN_HEIGHT - 120, SCREEN_HEIGHT - 84, (*PALETTE["panel_dark"], 232))
+            arcade.draw_lrbt_rectangle_outline(120, SCREEN_WIDTH - 120, SCREEN_HEIGHT - 120, SCREEN_HEIGHT - 84, PALETTE["red_dim"], 2)
+            self.feedback_text.draw()
+
+        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, 194, (*PALETTE["panel_dark"], 244))
+        arcade.draw_line(0, 194, SCREEN_WIDTH, 194, PALETTE["red_dim"], 2)
         self.sel_text.draw()
-        self.log_text.text = "Сводка ночи: " + (
-            " | ".join(self.state.night_log[:3]) if self.state.night_log else "Первое утро смены."
-        )
+        if self.state.last_night_findings:
+            self.log_text.text = "Находки оперативников: " + " | ".join(self.state.last_night_findings[:2])
+        else:
+            self.log_text.text = "Сводка ночи: " + (
+                " | ".join(self.state.night_log[:2]) if self.state.night_log else "Первое утро смены."
+            )
         self.log_text.draw()
 
-        self.exile_btn.visible = standing["can_exile"]
+        self.exile_btn.visible = bool(standing["can_exile"])
         self.exile_btn.draw()
         self.present_clue_btn.draw()
         self.to_duty_btn.draw()
+
+        if self.clue_picker_open:
+            draw_dossier_panel(210, 180, SCREEN_WIDTH - 420, SCREEN_HEIGHT - 360, title_bar=True)
+            for b in self.clue_picker_btns:
+                b.draw()

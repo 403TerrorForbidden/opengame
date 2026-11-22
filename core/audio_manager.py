@@ -8,12 +8,11 @@ class AudioManager:
     def __init__(self, asset_dir: Path):
         self.audio_dir = asset_dir / "audio"
         self._cache: dict[str, arcade.Sound | None] = {}
-        self._active_player = None            # одноразовые звуки
-        self._active_music_player = None      # фоновые лупы
+        self._active_player = None
+        self._active_music_player = None
         self._active_music_name: str | None = None
-        self._synth = None                    # ленивая инициализация
+        self._synth = None
 
-    # ------------------------------------------------------------- lifecycle
     def _get_synth(self):
         if self._synth is None:
             try:
@@ -28,7 +27,6 @@ class AudioManager:
         if name in self._cache:
             return self._cache[name]
 
-        # 1) файл из assets/audio/
         if self.audio_dir.exists():
             for ext in (".mp3", ".ogg", ".wav"):
                 cand = self.audio_dir / f"{name}{ext}"
@@ -41,7 +39,6 @@ class AudioManager:
                         print(f"[AudioManager] Не удалось загрузить {cand}: {exc}")
                         break
 
-        # 2) процедурный синтез
         synth = self._get_synth()
         if synth:
             snd = None
@@ -62,10 +59,7 @@ class AudioManager:
         self._cache[name] = None
         return None
 
-    # ----------------------------------------------------------------- public
     def play_once(self, name: str, volume: float = 0.55) -> None:
-        """Одноразовый звук (заставка, событие). Останавливает предыдущий одноразовый,
-        но фоновую музыку не трогает."""
         snd = self._get_sound(name)
         if not snd:
             return
@@ -76,7 +70,6 @@ class AudioManager:
             print(f"[AudioManager] play_once({name}): {exc}")
 
     def play_sfx(self, sfx_name: str, volume: float = 0.6) -> None:
-        """Короткие звуки действий (gunshot, drawer, typewriter) — параллельно музыке."""
         snd = self._get_sound(sfx_name)
         if snd:
             try:
@@ -85,17 +78,12 @@ class AudioManager:
                 print(f"[AudioManager] play_sfx({sfx_name}): {exc}")
 
     def play_music(self, track_name: str, volume: float = 0.45) -> None:
-        """Фоновая музыка. intro_sad — один раз, day_ambient/night_ambient — лупом.
-        Если тот же трек уже играет — не перезапускаем."""
         if self._active_music_name == track_name and self._active_music_player is not None:
             return
-
         self.stop_music()
-
         snd = self._get_sound(track_name)
         if not snd:
             return
-
         is_loop = track_name in ("day_ambient", "night_ambient")
         try:
             self._active_music_player = arcade.play_sound(snd, volume=volume, loop=is_loop)
@@ -106,7 +94,6 @@ class AudioManager:
             self._active_music_name = None
 
     def stop_current(self) -> None:
-        """Останавливает ВСЁ: и одноразовые, и фоновую музыку."""
         self._stop_active_player()
         self.stop_music()
 

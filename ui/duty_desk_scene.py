@@ -7,7 +7,7 @@ SCREEN_HEIGHT = 720
 
 
 class DutyDeskScene:
-    """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола"""
+    """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола."""
 
     def __init__(self, repo: SceneRepository, loader: AsyncAssetLoader):
         self.repo = repo

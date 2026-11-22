@@ -3,18 +3,28 @@ from controllers.desk_and_evening_ctrl import DeskAndEveningController
 from controllers.game_flow_ctrl import GameFlowController
 from core.audio_manager import AudioManager
 from core.entities import GameState
-from core.rules import get_living_residents
+from core.rules import get_living_residents, get_ritual_stage_info
 from data.asset_loader import AsyncAssetLoader
-from ui.overlays import NokiaNightPhoneOverlay
+from ui.overlays import RadioSwitchboardOverlay
 from ui.views.hayloft_view import HayloftView
-from ui.widgets import UIButton
+from ui.widgets import (
+    FONT_BODY,
+    FONT_CONDENSED,
+    FONT_HEADER,
+    FONT_MONO,
+    FONT_SANS,
+    PALETTE,
+    UIButton,
+    draw_dossier_panel,
+    draw_ledger_panel,
+)
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 
 
 class EveningView(arcade.View):
-    """Вечернее планирование: сеновал (1 раз за ночь), телефон 'Нокиа', сельпо и киллер"""
+    """Вечерний кабинет дежурного: строгая форма № 4-ОВД с таблицей жителей, приказами, сельпо и сеновалом."""
 
     def __init__(
         self,
@@ -32,70 +42,234 @@ class EveningView(arcade.View):
         self.ev_ctrl = ev_ctrl
 
         self.audio.play_music("night_ambient", volume=0.4)
+        self.lamp_tex = loader.get_lamp_vignette_texture(SCREEN_WIDTH, SCREEN_HEIGHT)
 
-        self.living_ids = [c.char_id for c in get_living_residents(self.state)]
-        self.target_idx = 0
-        self.nokia_overlay: NokiaNightPhoneOverlay | None = None
+        self.selected_cid: str | None = None
+        self.radio_overlay: RadioSwitchboardOverlay | None = None
 
-        self.title_text = arcade.Text(
-            f"ВЕЧЕР СМЕНЫ {self.state.day} — ПЛАНИРОВАНИЕ НОЧИ", 30, SCREEN_HEIGHT - 36, (232, 214, 178), 14, bold=True
+        self.top_bar_text = arcade.Text(
+            "", 28, SCREEN_HEIGHT - 22, PALETTE["paper"], 12,
+            anchor_y="center", bold=True, font_name=FONT_SANS,
         )
-        self.note_text = arcade.Text("", 30, SCREEN_HEIGHT - 84, (235, 220, 190), 11, width=1200, multiline=True)
-        self.target_text = arcade.Text("", 30, SCREEN_HEIGHT - 145, (235, 195, 115), 12, bold=True)
-        self.status_text = arcade.Text("", 30, 85, (240, 200, 115), 11, bold=True)
+        self.note_header = arcade.Text(
+            "ВХОДЯЩЕЕ ДОНЕСЕНИЕ (АНОНИМНАЯ ЗАПИСКА)",
+            42, 650, PALETTE["amber_dial"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+        )
+        self.note_text = arcade.Text(
+            "", 42, 626, PALETTE["paper"], 12,
+            width=1190, multiline=True, anchor_y="top", font_name=FONT_BODY,
+        )
 
-        self.buttons = [
-            UIButton(30, SCREEN_HEIGHT - 195, 50, 34, "<", "prev_t"),
-            UIButton(90, SCREEN_HEIGHT - 195, 50, 34, ">", "next_t"),
-            UIButton(30, 420, 420, 46, "Открыть телефон NOKIA (Приказы следакам)", "open_nokia", bg_color=(45, 78, 52), text_color=(235, 245, 225), font_size=11),
-            UIButton(30, 360, 420, 40, "Сходить на сеновал с выбранной целью", "hayloft", font_size=10),
-            UIButton(30, 310, 420, 40, "Заказать ночное устранение (Псих-киллер)", "psycho_kill", bg_color=(148, 44, 36), text_color=(245, 235, 220), font_size=10),
-            UIButton(500, 420, 420, 40, "Сельпо: Обменять водку на Книгу", "shop_book", font_size=10),
-            UIButton(500, 370, 420, 40, "Сельпо: Обменять водку на Тушёнку", "shop_stew", font_size=10),
-            UIButton(500, 320, 420, 40, "Сельпо: Обменять водку на Патроны (+2)", "shop_ammo", font_size=10),
-            UIButton(SCREEN_WIDTH - 340, 24, 310, 46, "Начать ночь и симуляцию →", "start_night", bg_color=(45, 95, 62), text_color=(245, 235, 220)),
+        self.roster_header = arcade.Text(
+            "СПИСОК ЖИТЕЛЕЙ (КЛИК — ВЫБОР)",
+            42, 555, PALETTE["red_dim"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+        )
+        self.ops_header = arcade.Text(
+            "ОПЕРАТИВНЫЕ МЕРОПРИЯТИЯ",
+            510, 555, PALETTE["red_dim"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+        )
+        self.shop_header = arcade.Text(
+            "СЕЛЬПО // НАКЛАДНАЯ",
+            950, 555, PALETTE["red_dim"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+        )
+
+        self.target_title = arcade.Text(
+            "", 512, 520, PALETTE["ink"], 14, bold=True, font_name=FONT_HEADER,
+        )
+        self.target_meta = arcade.Text(
+            "", 512, 494, PALETTE["ink_soft"], 12, width=392, multiline=True, anchor_y="top", font_name=FONT_BODY,
+        )
+        self.orders_summary = arcade.Text(
+            "", 512, 392, PALETTE["ink"], 11, width=392, multiline=True, anchor_y="top", font_name=FONT_SANS,
+        )
+
+        self.inventory_text = arcade.Text(
+            "", 952, 520, PALETTE["ink"], 12, width=284, multiline=True, anchor_y="top", font_name=FONT_BODY,
+        )
+        self.status_text = arcade.Text(
+            "", 952, 224, PALETTE["red_dim"], 12, width=284, multiline=True, anchor_y="top", bold=True, font_name=FONT_BODY,
+        )
+        self.footer_hint = arcade.Text(
+            "Выберите жителя в таблице слева, распределите ночные наряды по рации и завершите смену.",
+            28, 46, PALETTE["paper_dark"], 12, anchor_y="center", font_name=FONT_BODY,
+        )
+
+        self.roster_buttons: list[UIButton] = []
+        self.psycho_btn = UIButton(
+            512, 144, 392, 38, "Тайное поручение контакту (1 водка)", "psycho_kill",
+            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS,
+        )
+        self.hayloft_btn = UIButton(
+            512, 194, 392, 38, "Встреча на сеновале с выбранной", "hayloft",
+            bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"], font_size=12, font_name=FONT_SANS,
+        )
+        self.action_buttons = [
+            UIButton(
+                512, 246, 392, 42, "Радиостанция «Лён-В» (Приказы)", "open_radio",
+                bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS,
+            ),
+            self.hayloft_btn,
+            self.psycho_btn,
+            UIButton(952, 360, 284, 38, "Книга (1 водка)", "shop_book", font_size=12, font_name=FONT_SANS),
+            UIButton(952, 312, 284, 38, "Тушёнка (1 водка)", "shop_stew", font_size=12, font_name=FONT_SANS),
+            UIButton(952, 264, 284, 38, "1 Патрон (2 водки · 1/вечер)", "shop_ammo", font_size=12, font_name=FONT_SANS),
+            UIButton(
+                SCREEN_WIDTH - 374, 24, 346, 44, "Завершить вечер и начать ночь →", "start_night",
+                bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_SANS,
+            ),
         ]
+        self._rebuild_view_state()
 
     def _current_target(self):
-        if not self.living_ids:
-            return None
-        cid = self.living_ids[self.target_idx % len(self.living_ids)]
-        return self.state.characters.get(cid)
+        if self.selected_cid and self.selected_cid in self.state.characters:
+            ch = self.state.characters[self.selected_cid]
+            if ch.alive and not ch.exiled:
+                return ch
+        living = get_living_residents(self.state)
+        if living:
+            self.selected_cid = living[0].char_id
+            return living[0]
+        return None
+
+    def _rebuild_view_state(self) -> None:
+        _, stage_name = get_ritual_stage_info(self.state.ritual_progress)
+        self.top_bar_text.text = (
+            f"ВЕЧЕР СМЕНЫ {self.state.day}  │  ОБРЯД: {self.state.ritual_progress}% ({stage_name.upper()})  │  "
+            f"ВОДКА: {self.state.vodka}  │  ПАТРОНЫ: {self.state.bullets}  │  ПОДАРКИ: {len(self.state.gifts)}"
+        )
+
+        if self.state.active_note:
+            mark = " [ИСПОЛНЕНО]" if self.state.active_note.completed else " [ЖДЁТ ИСПОЛНЕНИЯ]"
+            self.note_text.text = f"{self.state.active_note.text}{mark}"
+        else:
+            self.note_text.text = "Входящих анонимных записок под дверью дежурной части сегодня не обнаружено."
+
+        living = get_living_residents(self.state)
+        if not self.selected_cid or not any(c.char_id == self.selected_cid for c in living):
+            self.selected_cid = living[0].char_id if living else None
+
+        self.roster_buttons.clear()
+        for idx, c in enumerate(living[:11]):
+            tags = []
+            if c.has_key:
+                tags.append("КЛ")
+            if c.in_kpz:
+                tags.append("КПЗ")
+            if c.flirt_count >= 3 and c.player_relation >= 60:
+                tags.append("СЕН")
+            if c.psycho_revealed:
+                tags.append("СВЯЗЬ")
+            tag_str = f" [{','.join(tags)}]" if tags else ""
+            is_sel = (c.char_id == self.selected_cid)
+            bg = PALETTE["baize"] if is_sel else PALETTE["paper_dark"]
+            hov = PALETTE["baize_hover"] if is_sel else PALETTE["paper"]
+            fg = PALETTE["paper"] if is_sel else PALETTE["ink"]
+            self.roster_buttons.append(
+                UIButton(
+                    38, 498 - idx * 37, 432, 33, f"{c.name}{tag_str}", f"sel:{c.char_id}",
+                    bg_color=bg, hover_color=hov, text_color=fg, font_size=12,
+                    font_name=FONT_SANS, align_left=True, bold=is_sel,
+                )
+            )
+
+        t = self._current_target()
+        if t:
+            key_info = "Запасной ключ на руках (тихий обыск)" if t.has_key else "Ключа нет (обыск вызовет тревогу)"
+            rel_txt = (
+                "Доверяет" if t.player_relation >= 45
+                else ("Расположен" if t.player_relation >= 20
+                      else ("Настороже" if t.player_relation >= -10 else "Враждебен"))
+            )
+            self.target_title.text = f"{t.name} — {t.profession}"
+            self.target_meta.text = (
+                f"Адрес: {t.house_label}\n"
+                f"Доступ: {key_info}\n"
+                f"Отношение: {rel_txt} ({t.player_relation:+d})"
+            )
+            self.hayloft_btn.visible = (t.gender == "F")
+            if t.gender == "F":
+                ready = (t.flirt_count >= 3 and t.player_relation >= 60)
+                self.hayloft_btn.set_label(
+                    "На сеновал с выбранной (готова)" if ready else f"Сеновал (симпатия {t.flirt_count}/3, дов. {t.player_relation}/60)"
+                )
+        else:
+            self.target_title.text = "Нет доступных жителей"
+            self.target_meta.text = ""
+            self.hayloft_btn.visible = False
+
+        self.psycho_btn.visible = self.state.psycho_contact_unlocked
+
+        # Сводка назначенных ночных приказов оперативникам
+        order_lines = ["НОЧНЫЕ ПРИКАЗЫ НАРЯДУ:"]
+        for aid, short_name in (("veteran", "Ветеран"), ("rookie", "Стажёр")):
+            ag = self.state.detectives.get(aid)
+            if not ag or not ag.alive:
+                order_lines.append(f"• {short_name}: выбыл из строя")
+                continue
+            parts = []
+            for h in (1, 2):
+                o = ag.orders.get(h)
+                if o and o.get("target_id") in self.state.characters:
+                    t_name = self.state.characters[o["target_id"]].name.split()[-1]
+                    act_lbl = "Обыск" if o["action"] == "search" else "Слежка"
+                    parts.append(f"{h}п:{act_lbl}({t_name})")
+                else:
+                    parts.append(f"{h}п:—")
+            order_lines.append(f"• {short_name}: {' | '.join(parts)}")
+        self.orders_summary.text = "\n".join(order_lines)
+
+        books = sum(1 for g in self.state.gifts if g == "Книга")
+        stews = sum(1 for g in self.state.gifts if g == "Тушёнка")
+        ammo_note = "куплен (лимит)" if self.state.ammo_bought_tonight else "доступно 1 шт."
+        self.inventory_text.text = (
+            f"Водка в сейфе:  {self.state.vodka} бут.\n"
+            f"Патроны (наган): {self.state.bullets} шт.\n"
+            f"Подарки: Книга ({books}), Тушёнка ({stews})\n"
+            f"Блат-патрон:    {ammo_note}"
+        )
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
-        if self.nokia_overlay:
-            self.nokia_overlay.on_mouse_motion(x, y)
+        if self.radio_overlay:
+            self.radio_overlay.on_mouse_motion(x, y)
             return
-        for b in self.buttons:
+        for b in self.roster_buttons:
+            b.on_mouse_motion(x, y)
+        for b in self.action_buttons:
             b.on_mouse_motion(x, y)
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
-        if self.nokia_overlay:
-            if self.nokia_overlay.on_mouse_press(x, y):
-                self.nokia_overlay = None
+        if self.radio_overlay:
+            if self.radio_overlay.on_mouse_press(x, y):
+                self.radio_overlay = None
+                self._rebuild_view_state()
             return
-        for b in self.buttons:
+        for b in self.roster_buttons:
+            if b.contains(x, y):
+                self.selected_cid = b.action_id.split(":", 1)[1]
+                self.status_text.text = ""
+                self._rebuild_view_state()
+                return
+        for b in self.action_buttons:
             if b.contains(x, y):
                 self._handle_action(b.action_id)
                 return
 
     def _handle_action(self, act: str) -> None:
         target = self._current_target()
-        if act == "prev_t" and self.living_ids:
-            self.target_idx = (self.target_idx - 1) % len(self.living_ids)
-        elif act == "next_t" and self.living_ids:
-            self.target_idx = (self.target_idx + 1) % len(self.living_ids)
-        elif act == "open_nokia":
-            self.nokia_overlay = NokiaNightPhoneOverlay(self.state, self.ev_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
+        if act == "open_radio":
+            self.radio_overlay = RadioSwitchboardOverlay(self.state, self.ev_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
         elif act == "shop_book":
-            ok = self.ev_ctrl.buy_in_shop("Книга")
-            self.status_text.text = "Куплена подарочная книга в сельпо." if ok else "Нет водки для обмена в сельпо!"
+            _, msg = self.ev_ctrl.buy_in_shop_detailed("Книга")
+            self.status_text.text = msg
+            self._rebuild_view_state()
         elif act == "shop_stew":
-            ok = self.ev_ctrl.buy_in_shop("Тушёнка")
-            self.status_text.text = "Куплена банка тушёнки в сельпо." if ok else "Нет водки для обмена в сельпо!"
+            _, msg = self.ev_ctrl.buy_in_shop_detailed("Тушёнка")
+            self.status_text.text = msg
+            self._rebuild_view_state()
         elif act == "shop_ammo":
-            ok = self.ev_ctrl.buy_in_shop("Патроны")
-            self.status_text.text = "Получено +2 патрона к револьверу." if ok else "Нет водки для обмена!"
+            _, msg = self.ev_ctrl.buy_in_shop_detailed("Патроны")
+            self.status_text.text = msg
+            self._rebuild_view_state()
         elif act == "hayloft" and target:
             if self.state.hayloft_visited_tonight:
                 self.status_text.text = "За одну ночь на два сеновала не успеешь — скоро рассвет!"
@@ -107,40 +281,53 @@ class EveningView(arcade.View):
                     HayloftView(target.name, scene_text, self.loader, self.audio, lambda: self.window.show_view(self))
                 )
             else:
-                self.status_text.text = "Жительница ещё не готова к тайной встрече (нужно 3 успешных флирта)."
+                self.status_text.text = "Жительница ещё не готова (нужно 3 флирта и доверие >= 60)."
         elif act == "psycho_kill" and target:
-            ok = self.ev_ctrl.hire_psycho_killer(target.char_id)
+            ok, msg = self.ev_ctrl.hire_psycho_killer(target.char_id)
+            self.status_text.text = msg
             if ok:
-                self.living_ids = [c.char_id for c in get_living_residents(self.state)]
-                self.status_text.text = f"Верный сообщник тайно устранил {target.name} в сумерках!"
-            else:
-                self.status_text.text = "В деревне нет человека, готового пойти на убийство ради вас."
+                self.selected_cid = None
+                self._rebuild_view_state()
         elif act == "start_night":
             self.ev_ctrl.check_anonymous_note_completion()
             self.flow_ctrl.run_night_and_next_morning()
 
     def on_key_press(self, key: int, modifiers: int) -> None:
-        if key == arcade.key.ESCAPE and self.nokia_overlay:
-            self.nokia_overlay = None
+        if key == arcade.key.ESCAPE and self.radio_overlay:
+            self.radio_overlay = None
+            self._rebuild_view_state()
 
     def on_draw(self) -> None:
         self.clear()
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT, (26, 20, 15))
-        self.title_text.draw()
+        arcade.draw_texture_rect(self.lamp_tex, arcade.XYWH(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, SCREEN_WIDTH, SCREEN_HEIGHT))
 
-        note_str = self.state.active_note.text if self.state.active_note else "Сегодня анонимных записок под дверь не подбрасывали."
-        self.note_text.text = note_str
+        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 44, SCREEN_HEIGHT, (18, 19, 17, 245))
+        arcade.draw_line(0, SCREEN_HEIGHT - 44, SCREEN_WIDTH, SCREEN_HEIGHT - 44, PALETTE["red_dim"], 1)
+        self.top_bar_text.draw()
+
+        draw_ledger_panel(28, 584, 1224, 80, title_bar=True)
+        self.note_header.draw()
         self.note_text.draw()
 
-        t = self._current_target()
-        if t:
-            key_info = "Есть ключ (тихий обыск)" if t.has_key else "Нет ключа (будет взлом!)"
-            self.target_text.text = f"Выбранный житель: {t.name} | {t.house_label} | {key_info}"
-        self.target_text.draw()
-        self.status_text.draw()
+        draw_dossier_panel(28, 92, 452, 478, title_bar=True)
+        draw_dossier_panel(496, 92, 424, 478, title_bar=True)
+        draw_dossier_panel(936, 92, 316, 478, title_bar=True)
 
-        for b in self.buttons:
+        self.roster_header.draw()
+        self.ops_header.draw()
+        self.shop_header.draw()
+
+        self.target_title.draw()
+        self.target_meta.draw()
+        self.orders_summary.draw()
+        self.inventory_text.draw()
+        self.status_text.draw()
+        self.footer_hint.draw()
+
+        for b in self.roster_buttons:
+            b.draw()
+        for b in self.action_buttons:
             b.draw()
 
-        if self.nokia_overlay:
-            self.nokia_overlay.draw()
+        if self.radio_overlay:
+            self.radio_overlay.draw()

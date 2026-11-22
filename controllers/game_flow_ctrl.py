@@ -9,7 +9,7 @@ from data.repositories import SceneRepository
 
 
 class GameFlowController:
-    """Смены фаз: intro → morning_report → morning_council → day_duty → evening → ending."""
+    """Смены фаз без искусственного 5-дневного лимита: intro → morning_report → morning_council → day_duty → evening → ending."""
 
     def __init__(self, bus: EventBus, repo: SceneRepository, db: DatabaseManager):
         self.bus = bus
@@ -77,14 +77,16 @@ class GameFlowController:
             self.state.village_anger = min(100, self.state.village_anger + 25)
             self.state.unjustified_victims.append(target.name)
             shift_faction_relation(self.state, target.layer1_faction, -15)
+            self.state.council_feedback = f"Решением Совета изгнан(а) {target.name}. В деревне шепчутся, что ошибка дорого обойдётся."
+        else:
+            self.state.council_feedback = f"Решением Совета сектант {target.name} выдворен(а) за околицу под конвоем."
 
-        self._check_win_loss_conditions()
-        self.bus.publish("RESIDENT_EXILED", target_id=target_id)
+        if not self._check_win_loss_conditions():
+            self.bus.publish("RESIDENT_EXILED", target_id=target_id)
         return True
 
     def present_cult_clue_to_council(self, clue_id: str) -> bool:
-        """Предъявление улики Совету. Возвращает True если сработало.
-        Публикует COUNCIL_CLUE_REJECTED при подделке / COUNCIL_CLUE_PRESENTED при успехе."""
+        """Предъявление улики Совету. Публикует COUNCIL_CLUE_REJECTED при подделке / COUNCIL_CLUE_PRESENTED при успехе."""
         if not self.state:
             return False
         clue = self.state.clues.get(clue_id)
@@ -95,17 +97,21 @@ class GameFlowController:
         if not target:
             return False
 
-        # Если улика — подделка (is_planted) или уже проверена архивариусом как FAKE,
-        # Совет видит фальшивку, доверие к дежурному падает.
-        is_fake = clue.is_planted or clue.verified_by_archivist is False
+        is_fake = clue.is_planted or (clue.verified_by_archivist is False)
         if is_fake:
-            self.state.village_anger = min(100, self.state.village_anger + 12)
+            self.state.village_anger = min(100, self.state.village_anger + 15)
+            for c in get_living_residents(self.state):
+                c.player_relation = clamp(c.player_relation - 10)
+            msg = f"ФАЛЬШИВКА! Совет распознал подделку против {target.name} — доверие к следствию резко упало."
+            self.state.council_feedback = msg
             self.bus.publish(
                 "COUNCIL_CLUE_REJECTED",
                 target_id=target.char_id,
                 clue_id=clue_id,
                 target_name=target.name,
+                message=msg,
             )
+            self._check_win_loss_conditions()
             return False
 
         self.state.proven_cult_ids.add(target.char_id)
@@ -114,11 +120,14 @@ class GameFlowController:
             if c.char_id != target.char_id and c.layer2_faction != "cult":
                 c.player_relation = clamp(c.player_relation + 12)
 
+        msg = f"УЛИКА ПРИНЯТА СОВЕТОМ! {target.name} лишён(а) доверия односельчан."
+        self.state.council_feedback = msg
         self.bus.publish(
             "COUNCIL_CLUE_PRESENTED",
             target_id=target.char_id,
             clue_id=clue_id,
             target_name=target.name,
+            message=msg,
         )
         return True
 
@@ -148,16 +157,27 @@ class GameFlowController:
         cult_alive = [c for c in living if c.layer2_faction == "cult"]
 
         if len(cult_alive) == 0:
-            self._finish_game(
-                "victory_cult_destroyed",
-                "Все трое фанатиков Культа Колобка обезврежены! Тайная печь в лесу потушена.",
-            )
+            if len(self.state.unjustified_victims) >= 2:
+                self._finish_game(
+                    "victory_bloody_purge",
+                    "Ячейка Культа уничтожена, но ценой бессудных расправ. Районная комиссия возбудила дело о превышении полномочий.",
+                )
+            elif self.state.ritual_progress < 75 and len(self.state.unjustified_victims) == 0:
+                self._finish_game(
+                    "victory_cult_destroyed_gromov_saved",
+                    "Все трое фанатиков обезврежены! Тайная печь на просеке потушена, а лейтенант Пётр Громов найден живым в погребе при мельнице.",
+                )
+            else:
+                self._finish_game(
+                    "victory_cult_destroyed",
+                    "Все трое фанатиков Культа Колобка обезврежены! Тайная печь в лесу потушена, а последний рапорт Громова спас посёлок.",
+                )
             return True
 
         if self.state.ritual_progress >= self.state.ritual_max:
             self._finish_game(
                 "defeat_ritual_complete",
-                "Культ Колобка завершил обряд Первого Хлеба. Посёлок «Заря-12» погрузился во тьму.",
+                "Культ Колобка завершил обряд Первого Хлеба до наступления морозов. Посёлок «Заря-12» погрузился во тьму.",
             )
             return True
 
@@ -168,13 +188,6 @@ class GameFlowController:
             )
             return True
 
-        if self.state.day > self.state.max_days:
-            self._finish_game(
-                "defeat_time_expired",
-                "Пять суток истекли, а сектанты так и остались на свободе.",
-            )
-            return True
-
         return False
 
     def _finish_game(self, ending_code: str, summary: str) -> None:
@@ -182,12 +195,19 @@ class GameFlowController:
             return
         self.state.phase = "ending"
         self.state.ending_code = ending_code
-        self.db.record_ending(ending_code, self.state.day, summary)
+        self.state.ending_summary = summary
+        self.db.record_match(self.state)
         if ending_code.startswith("victory"):
             self.db.unlock_achievement(
                 "cult_breaker",
-                "Гроза Колобка",
-                "Разоблачил всех трёх культистов совхоза «Заря-12».",
+                "Дело № 14/86 закрыто",
+                "Разоблачил всех трёх участников Культа Колобка в совхозе «Заря-12».",
             )
+            if ending_code == "victory_cult_destroyed_gromov_saved":
+                self.db.unlock_achievement(
+                    "gromov_rescued",
+                    "Своих не бросаем",
+                    "Спас лейтенанта Петра Громова без единой бессудной жертвы.",
+                )
         self.db.save_game(self.state)
         self.bus.publish("GAME_ENDED", ending_code=ending_code, summary=summary)

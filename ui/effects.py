@@ -5,7 +5,7 @@ from arcade.particles import Emitter, EmitBurst, FadeParticle
 
 
 class PhysicalShell:
-    """Физическое тело стреляной гильзы с гравитацией и упругим отскоком"""
+    """Физическое тело стреляной гильзы с гравитацией и упругим отскоком."""
 
     def __init__(self, x: float, y: float, floor_y: float):
         self.x = x
@@ -40,7 +40,7 @@ class PhysicalShell:
 
 
 class FirstPersonRevolverEffect:
-    """Револьвер от 1-го лица: дрожь руки, отдача, плотный пороховой дым (Emitter) и физика гильз"""
+    """Револьвер от 1-го лица: дрожь руки, отдача, плотный пороховой дым и физика гильз."""
 
     def __init__(self, texture: arcade.Texture | None, screen_w: int, screen_h: int):
         self.screen_w = screen_w

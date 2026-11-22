@@ -15,20 +15,23 @@ from ui.views.evening_view import EveningView
 from ui.views.intro_view import IntroCutsceneView
 from ui.views.menu_and_ending_view import EndingView, StartMenuView
 from ui.views.morning_report_view import MorningReportView
+from ui.widgets import register_soviet_fonts
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
-SCREEN_TITLE = "Свидетели Колобка — Совхоз «Заря-12»"
+SCREEN_TITLE = "Свидетели Колобка — Совхоз «Заря-12» (1986)"
 
 
 class DetectiveGameWindow(arcade.Window):
-    """Главное окно: связывает шину событий, контроллеры и экраны без бизнес-логики"""
+    """Главное окно: связывает шину событий, шрифты, контроллеры и экраны."""
 
     def __init__(self):
         super().__init__(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_TITLE)
         self.root_dir = Path(__file__).resolve().parent
         self.bus = EventBus()
         self.repo = SceneRepository(self.root_dir)
+        register_soviet_fonts(self.repo.get_font_dir())
+
         self.db = DatabaseManager(self.root_dir / "data" / "game.db")
         self.loader = AsyncAssetLoader(self.repo.asset_dir)
         self.loader.queue_all_assets()
@@ -45,7 +48,7 @@ class DetectiveGameWindow(arcade.Window):
 
     def open_main_menu(self) -> None:
         self.audio.stop_current()
-        self.show_view(StartMenuView(self.flow_ctrl, self.db, self._on_session_ready))
+        self.show_view(StartMenuView(self.flow_ctrl, self.db, self._on_session_ready, loader=self.loader))
 
     def _on_session_ready(self, state: GameState) -> None:
         self.inter_ctrl = InterrogationController(self.bus, state)
@@ -54,8 +57,6 @@ class DetectiveGameWindow(arcade.Window):
         self._switch_to_phase(state.phase)
 
     def _preload_court_textures(self, state: GameState) -> None:
-        """Заранее готовим кроп/флип/яркость трибуны в фоновом потоке,
-        чтобы переход в зал Совета не подвисал на PIL."""
         try:
             layout = self.repo.get_court_layout()
             if layout:
@@ -69,7 +70,7 @@ class DetectiveGameWindow(arcade.Window):
     def _on_game_ended(self, _ev) -> None:
         self.audio.stop_current()
         if self.flow_ctrl.state:
-            self.show_view(EndingView(self.flow_ctrl.state, self.open_main_menu))
+            self.show_view(EndingView(self.flow_ctrl.state, self.open_main_menu, loader=self.loader))
 
     def _switch_to_phase(self, phase: str) -> None:
         state = self.flow_ctrl.state
@@ -85,7 +86,7 @@ class DetectiveGameWindow(arcade.Window):
         elif phase == "morning_report":
             self.show_view(MorningReportView(state, self.audio, self.flow_ctrl.finish_morning_report))
         elif phase == "morning_council":
-            self.show_view(CourtView(state, self.repo, self.loader, self.flow_ctrl))
+            self.show_view(CourtView(state, self.repo, self.loader, self.flow_ctrl, bus=self.bus))
         elif phase == "day_duty":
             self.show_view(
                 DutyView(
@@ -97,7 +98,7 @@ class DetectiveGameWindow(arcade.Window):
             self.show_view(EveningView(state, self.loader, self.audio, self.flow_ctrl, self.desk_ctrl))
         elif phase == "ending":
             self.audio.stop_current()
-            self.show_view(EndingView(state, self.open_main_menu))
+            self.show_view(EndingView(state, self.open_main_menu, loader=self.loader))
 
     def on_close(self) -> None:
         self.audio.shutdown()

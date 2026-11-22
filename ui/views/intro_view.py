@@ -1,7 +1,7 @@
 import arcade
 from core.audio_manager import AudioManager
 from data.asset_loader import AsyncAssetLoader
-from ui.widgets import UIButton
+from ui.widgets import FONT_BODY, FONT_CONDENSED, FONT_MONO, FONT_SANS, PALETTE, UIButton
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
@@ -10,32 +10,32 @@ INTRO_SLIDES = [
     {
         "file": "desk_ready/intro_1.png",
         "fallback": "raw_props/intro_1.jpg",
-        "title": "ОСЕНЬ 1986 ГОДА. СОВХОЗ «ЗАРЯ-12»",
-        "text": "Затяжные дожди размыли единственную дорогу до райцентра.\nОтдалённый таёжный посёлок оказался отрезан от большой земли.",
+        "title": "ОКТЯБРЬ 1986 ГОДА. СОВХОЗ «ЗАРЯ-12»",
+        "text": "Затяжные дожди размыли единственную гать до райцентра.\nОтдалённый таёжный посёлок оказался отрезан от большой земли.",
     },
     {
         "file": "desk_ready/intro_2.png",
         "fallback": "raw_props/intro_2.jpg",
-        "title": "ПУСТАЯ УЛИЦА И ПОСТ МИЛИЦИИ",
-        "text": "Три дня назад участковый ушёл в ночной обход и не вернулся.\nМестные шепчутся, но в глаза смотреть боятся.",
+        "title": "ПРОПАВШИЙ УЧАСТКОВЫЙ",
+        "text": "Три дня назад лейтенант Пётр Громов ушёл в ночной обход и не вернулся.\nМестные прячут глаза, но вполголоса твердят о зловещей старой мельнице.",
     },
     {
         "file": "desk_ready/intro_3.png",
         "fallback": "raw_props/intro_3.jpg",
-        "title": "ДЫМ НАД ТЁМНОЙ ЧАЩЕЙ",
-        "text": "Каждую ночь из глубины тайги поднимается странный дым,\nа в деревне говорят о тайном обряде «Первого Хлеба».",
+        "title": "ПЕПЕЛ ПЕРВОГО ХЛЕБА",
+        "text": "Каждую ночь над тайгой поднимается горький сладковатый дым.\nТрое сектантов готовят древний обряд — пока их печь не разгорелась в полную силу.",
     },
     {
         "file": "desk_ready/intro_4.png",
         "fallback": "raw_props/intro_4.jpg",
-        "title": "ВАША СМЕНА НАЧИНАЕТСЯ",
-        "text": "На столе лежит табельный наган, потёртый журнал и обрывок рапорта.\nУ вас есть пять суток, чтобы разоблачить Культ Колобка.",
+        "title": "ДЕЛО № 14/86 ПРИНЯТО К ПРОИЗВОДСТВУ",
+        "text": "На столе лежит табельный наган, потёртый журнал и обрывок рапорта Громова.\nРаспознайте трёх сектантов и завоюйте доверие села, пока обряд не достиг 100%.",
     },
 ]
 
 
 class IntroCutsceneView(arcade.View):
-    """Сюжетная заставка: 4 слайда с плавным проявлением и однократным звуком при старте"""
+    """Сюжетная заставка: 4 слайда без устаревшего упоминания о 5 сутках."""
 
     def __init__(self, loader: AsyncAssetLoader, audio: AudioManager, on_finish):
         super().__init__()
@@ -52,18 +52,19 @@ class IntroCutsceneView(arcade.View):
         self.bg_sprite: arcade.Sprite | None = None
 
         self.title_txt = arcade.Text(
-            "", SCREEN_WIDTH // 2, 185, (235, 190, 105), 16, anchor_x="center", bold=True
+            "", SCREEN_WIDTH // 2, 192, PALETTE["amber_dial"], 18, anchor_x="center", bold=True, font_name=FONT_CONDENSED
         )
         self.body_txt = arcade.Text(
-            "", SCREEN_WIDTH // 2, 135, (238, 230, 215), 12, width=920, multiline=True, anchor_x="center", align="center"
+            "", SCREEN_WIDTH // 2, 162, PALETTE["paper"], 14, width=940, multiline=True,
+            anchor_x="center", anchor_y="top", align="center", font_name=FONT_BODY
         )
         self.hint_txt = arcade.Text(
             "Кликните мышью или нажмите ПРОБЕЛ для следующего кадра...",
-            SCREEN_WIDTH // 2, 34, (175, 165, 148), 10, anchor_x="center"
+            SCREEN_WIDTH // 2, 32, PALETTE["paper_dark"], 12, anchor_x="center", font_name=FONT_MONO
         )
         self.skip_btn = UIButton(
-            SCREEN_WIDTH - 190, SCREEN_HEIGHT - 54, 165, 34, "Пропустить →", "skip",
-            bg_color=(52, 44, 36), hover_color=(78, 66, 54), text_color=(220, 210, 190), font_size=10
+            SCREEN_WIDTH - 195, SCREEN_HEIGHT - 56, 170, 36, "Пропустить →", "skip",
+            bg_color=PALETTE["bakelite"], hover_color=PALETTE["panel_dark"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS
         )
         self._load_slide(0)
 
@@ -133,11 +134,11 @@ class IntroCutsceneView(arcade.View):
             self.bg_list.draw()
 
         a = int(self.alpha)
-        arcade.draw_lrbt_rectangle_filled(140, SCREEN_WIDTH - 140, 68, 215, (14, 11, 9, min(230, a)))
-        arcade.draw_lrbt_rectangle_outline(140, SCREEN_WIDTH - 140, 68, 215, (125, 100, 68, a), 2)
+        arcade.draw_lrbt_rectangle_filled(140, SCREEN_WIDTH - 140, 68, 218, (14, 11, 9, min(232, a)))
+        arcade.draw_lrbt_rectangle_outline(140, SCREEN_WIDTH - 140, 68, 218, (165, 130, 80, a), 2)
 
-        self.title_txt.color = (235, 190, 105, a)
-        self.body_txt.color = (238, 230, 215, a)
+        self.title_txt.color = (*PALETTE["amber_dial"], a)
+        self.body_txt.color = (*PALETTE["paper"], a)
         self.title_txt.draw()
         self.body_txt.draw()
 

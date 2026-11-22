@@ -1,13 +1,13 @@
 from typing import Optional
-from core.entities import GameState
+from core.entities import Clue, GameState
 from core.event_bus import EventBus
-from core.rules import check_facts_contradiction, clamp, shift_faction_relation
+from core.rules import check_facts_contradiction, shift_faction_relation
 from data.db_manager import DatabaseManager
 from data.dialogue_db import HAYLOFT_ATMOSPHERE, HAYLOFT_SCENES
 
 
 class DeskAndEveningController:
-    """Управляет столом дежурного, сверкой блокнота, сеновалом, наградой за записку и киллером"""
+    """Управляет столом дежурного, сверкой блокнота, сеновалом, анонимкой и Психом."""
 
     def __init__(self, bus: EventBus, state: GameState, db: DatabaseManager):
         self.bus = bus
@@ -36,16 +36,17 @@ class DeskAndEveningController:
             subj = self.state.characters.get(f1.subject_id)
             if not subj:
                 return False
-            clue_id = f"contradiction_{subj.char_id}_d{self.state.day}"
+            self.state.contradiction_targets.add(subj.char_id)
+            clue_id = f"contradiction_{subj.char_id}_d{self.state.day}_h{f1.half}"
             if clue_id not in self.state.clues:
-                from core.entities import Clue
-                cat = "explicit_cult" if subj.layer2_faction == "cult" else "clan_secret"
+                # НЕ спойлерим фракцию/культ в категории улики! Выдаём нейтральный рапорт противоречия.
                 self.state.clues[clue_id] = Clue(
                     clue_id=clue_id,
                     target_id=subj.char_id,
-                    category=cat,
-                    title=f"Ложное алиби: {subj.name}",
-                    description=f"Пойман на лжи: «{f1.summary}» против «{f2.summary}».",
+                    category="contradiction",
+                    title=f"Противоречие в показаниях: {subj.name}",
+                    description=f"Нестыковка: «{f1.summary}» против «{f2.summary}».",
+                    inspect_detail="Предъявите рапорт на допросе или шантажируйте жителя, чтобы узнать, что он скрывает.",
                     discovered_by_player=True,
                 )
             self.bus.publish("CONTRADICTION_FOUND", subject_id=subj.char_id, clue_id=clue_id)
@@ -65,23 +66,35 @@ class DeskAndEveningController:
         return True
 
     def buy_in_shop(self, item_name: str) -> bool:
-        if self.state.vodka <= 0:
-            return False
-        self.state.vodka -= 1
+        ok, _ = self.buy_in_shop_detailed(item_name)
+        return ok
+
+    def buy_in_shop_detailed(self, item_name: str) -> tuple[bool, str]:
         if item_name == "Патроны":
-            self.state.bullets += 2
-        else:
-            self.state.gifts.append(item_name)
+            if self.state.ammo_bought_tonight:
+                return False, "За вечер по блату можно достать только 1 патрон!"
+            if self.state.vodka < 2:
+                return False, "Для обмена на 1 патрон требуется 2 бутылки водки!"
+            self.state.vodka -= 2
+            self.state.bullets += 1
+            self.state.ammo_bought_tonight = True
+            self.bus.publish("SHOP_PURCHASED", item=item_name, vodka_left=self.state.vodka)
+            return True, f"Раздобыт +1 патрон к нагану (всего: {self.state.bullets})."
+
+        if self.state.vodka <= 0:
+            return False, "Нет водки для обмена в сельпо!"
+        self.state.vodka -= 1
+        self.state.gifts.append(item_name)
         self.bus.publish("SHOP_PURCHASED", item=item_name, vodka_left=self.state.vodka)
-        return True
+        return True, f"Приобретено в сельпо: {item_name}."
 
     def go_to_hayloft(self, target_id: str) -> Optional[str]:
-        """Возвращает текст атмосферной сцены на сеновале + раскрытый секрет, или None если недоступно"""
         target = self.state.characters.get(target_id)
         if not target or not target.alive or target.gender != "F":
             return None
-        if target.flirt_count >= 3 and target.player_relation >= 70:
+        if target.flirt_count >= 3 and target.player_relation >= 60:
             target.player_relation = 100
+            target.has_key = True
             self.state.achievements_unlocked.add("hayloft_romance")
             self.db.unlock_achievement(
                 "hayloft_romance",
@@ -92,16 +105,18 @@ class DeskAndEveningController:
                 target.char_id, "Тёплая ночь на сеновале под звёздным небом совхоза..."
             )
 
-            # Избранница либо намекает на культиста, либо — атмосферная реплика.
-            # Никаких «своих тривиальных секретов» (про собак, молоко и т.п.).
             cultist = next(
-                (c for c in self.state.characters.values() if c.alive and c.layer2_faction == "cult"),
+                (
+                    c for c in self.state.characters.values()
+                    if c.alive and not c.exiled and c.layer2_faction == "cult" and c.char_id != target.char_id
+                ),
                 None,
             )
             if cultist:
                 secret_tip = (
-                    f"«Берегись, милый... Я видела, как {cultist.name} ночью "
-                    f"прятал ритуальную утварь в лесу!»"
+                    f"«Берегись, милый... Мне показалось, что {cultist.name} в последнее время "
+                    f"по ночам пробирается к лесной просеке. Проверь, ради меня...»\n"
+                    f"(Она также сунула тебе в карман запасной ключ от своей избы.)"
                 )
             else:
                 secret_tip = HAYLOFT_ATMOSPHERE[self.state.day % len(HAYLOFT_ATMOSPHERE)]
@@ -111,22 +126,41 @@ class DeskAndEveningController:
             return full_scene
         return None
 
-    def hire_psycho_killer(self, target_id: str) -> bool:
+    def hire_psycho_killer(self, target_id: str) -> tuple[bool, str]:
+        if not self.state.psycho_contact_unlocked:
+            return False, "Вы ещё не нашли в посёлке человека, готового пойти на тайное убийство."
+        if self.state.vodka <= 0:
+            return False, "Нужна 1 бутылка водки, чтобы закрепить уговор."
         target = self.state.characters.get(target_id)
         if not target or not target.alive or target.exiled:
-            return False
+            return False, "Цель недоступна."
         killer = next(
             (c for c in self.state.characters.values() if c.can_be_hired_as_killer() and c.char_id != target_id),
             None,
         )
         if not killer:
-            return False
+            return False, "Ваш контакт сейчас недоступен (погиб, в КПЗ или отвернулся от вас)."
+
+        self.state.vodka -= 1
         target.alive = False
+        if target.layer2_faction != "cult":
+            self.state.village_anger = min(100, self.state.village_anger + 15)
+            self.state.unjustified_victims.append(target.name)
+            self.state.night_log.insert(
+                0,
+                f"ТРЕВОГА: В сумерках в проулке найдено тело {target.name}. По деревне поползли страшные слухи.",
+            )
+        else:
+            self.state.night_log.insert(
+                0,
+                f"Ночной инцидент: {target.name} найден(а) мёртвым(ой) у лесной тропы. Кто-то сработал жёстко и тихо.",
+            )
+
         self.bus.publish("PSYCHO_ASSASSINATION", killer_name=killer.name, target_name=target.name)
-        return True
+        self.bus.publish("CULTIST_ELIMINATED", char_id=target.char_id, was_cult=(target.layer2_faction == "cult"))
+        return True, f"Тайный союзник устранил {target.name} в сумерках."
 
     def check_anonymous_note_completion(self) -> Optional[str]:
-        """Проверяет выполнение анонимной записки, начисляет награду и возвращает текст благодарности"""
         note = self.state.active_note
         if not note or note.completed:
             return None

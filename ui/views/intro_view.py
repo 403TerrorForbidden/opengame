@@ -63,7 +63,7 @@ class IntroCutsceneView(arcade.View):
             SCREEN_WIDTH // 2, 32, PALETTE["paper_dark"], 12, anchor_x="center", font_name=FONT_MONO
         )
         self.skip_btn = UIButton(
-            SCREEN_WIDTH - 195, SCREEN_HEIGHT - 56, 170, 36, "Пропустить →", "skip",
+            SCREEN_WIDTH - 195, SCREEN_HEIGHT - 56, 170, 36, "Пропустить >>", "skip",
             bg_color=PALETTE["bakelite"], hover_color=PALETTE["panel_dark"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS
         )
         self._load_slide(0)

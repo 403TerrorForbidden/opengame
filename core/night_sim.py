@@ -2,7 +2,7 @@ import math
 import random
 from typing import Dict, List, Tuple
 from core.entities import AnonymousNote, Character, Clue, GameState, Sighting, StatementFact, WindowIncident
-from core.rules import clamp, get_living_residents, get_ritual_stage_info, shift_faction_relation
+from core.rules import clamp, get_living_residents, get_ritual_stage_info, mark_faction_quarrel, shift_faction_relation
 from data.dialogue_db import GROMOV_CHAPTERS, PLANTED_CLUE_DETAILS
 
 DIRECTION_NAMES: Dict[int, str] = {
@@ -117,7 +117,8 @@ def _build_night_schedules(state: GameState) -> Dict[str, Dict[int, Tuple[int, s
     living = get_living_residents(state)
 
     cultists = [c for c in living if c.layer2_faction == "cult" and not c.in_kpz]
-    cult_spot = random.choice(CULT_LOCATIONS)
+    site_idx = max(0, min(len(CULT_LOCATIONS) - 1, getattr(state, "cult_site_index", 1)))
+    cult_spot = CULT_LOCATIONS[site_idx]
     moon_spot = random.choice(MOONSHINE_LOCATIONS)
 
     intel_members = [c for c in living if c.layer1_faction == "intelligentsia" and not c.in_kpz]
@@ -362,6 +363,7 @@ def resolve_night_phase(state: GameState) -> List[str]:
                                 discovered_by_player=True,
                             )
                             state.proven_cult_ids.add(target.char_id)
+                            state.known_cult_site_ray = t_ray
                             finding = f"{agent.name} засёк на точке культа ({target.name}): «{clue_title}»"
                             state.last_night_findings.append(finding)
                             logs.append(f"ЖЕЛЕЗНАЯ УЛИКА! {agent.name} задокументировал участие {target.name} в обряде!")
@@ -389,6 +391,7 @@ def resolve_night_phase(state: GameState) -> List[str]:
                 if not silent:
                     target.player_relation = clamp(target.player_relation - 30)
                     shift_faction_relation(state, target.layer1_faction, -8)
+                    mark_faction_quarrel(state, target, severity=2)
                     state.village_anger = min(100, state.village_anger + 7)
                     logs.append(f"Громкий обыск без ключа в доме ({target.name}): хозяин в ярости!")
 
@@ -428,6 +431,35 @@ def resolve_night_phase(state: GameState) -> List[str]:
                 )
                 victim.home_clues.append(fake_clue)
                 state.clues[fake_id] = fake_clue
+
+    # 4b. Активное противодействие культа: смена точки сбора при потере участника и запугивание свидетелей
+    eliminated_cult = sum(
+        1 for c in state.characters.values()
+        if c.layer2_faction == "cult" and (not c.alive or c.exiled)
+    )
+    if active_cultists and eliminated_cult > 0 and state.known_cult_site_ray == CULT_LOCATIONS[state.cult_site_index][0]:
+        other_indices = [i for i in range(len(CULT_LOCATIONS)) if i != state.cult_site_index]
+        if other_indices:
+            state.cult_site_index = random.choice(other_indices)
+            state.known_cult_site_ray = 0
+            logs.append("ТРЕВОГА: Уцелевшие сектанты бросили прежнюю печь и перенесли место сходок в другой сектор!")
+
+    if active_cultists:
+        witnesses_at_risk = [
+            c for c in living
+            if c.layer2_faction != "cult" and not c.in_kpz and not c.intimidated_by_cult
+            and (
+                any(
+                    state.characters.get(s.target_id) and state.characters[s.target_id].layer2_faction == "cult"
+                    for s in c.known_sightings
+                )
+                or c.player_relation >= 30
+            )
+        ]
+        if witnesses_at_risk and random.random() < 0.65:
+            scared = random.choice(witnesses_at_risk)
+            scared.intimidated_by_cult = True
+            logs.append(f"УГРОЗЫ В НОЧИ: Кто-то подбросил уголь под крыльцо {scared.name} — свидетель напуган.")
 
     # 5. Освобождение из КПЗ и генерация утренней анонимной записки + дневных заявлений
     for c in state.characters.values():

@@ -3,7 +3,14 @@ from core.entities import GameState
 from core.event_bus import EventBus
 from core.generator import create_new_game
 from core.night_sim import resolve_night_phase
-from core.rules import check_council_standing, clamp, get_living_residents, shift_faction_relation
+from core.rules import (
+    check_council_standing,
+    clamp,
+    compute_village_epilogue,
+    get_living_residents,
+    mark_faction_quarrel,
+    shift_faction_relation,
+)
 from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
 
@@ -55,10 +62,20 @@ class GameFlowController:
             return
         standing = check_council_standing(self.state)
         if standing["game_over_shame"]:
-            self._finish_game(
-                "defeat_council_shame",
-                "Совет деревни 2/3 голосов потребовал вашего немедленного отстранения.",
-            )
+            ousted = standing.get("ousted_by_faction")
+            if ousted == "moonshiners":
+                msg = (
+                    "Вы сами возвысили самогонщиков в Совете, а затем пошли против них. "
+                    "Захваченный ими Совет 2/3 голосов потребовал вашего немедленного отстранения!"
+                )
+            elif ousted == "intelligentsia":
+                msg = (
+                    "Интеллигенция захватила большинство в Совете вашими руками и, после конфликта с вами, "
+                    "2/3 голосов добилась вашего немедленного отстранения!"
+                )
+            else:
+                msg = "Совет деревни 2/3 голосов потребовал вашего немедленного отстранения."
+            self._finish_game("defeat_council_shame", msg)
             return
         self.state.phase = "day_duty"
         self.bus.publish("PHASE_CHANGED", phase="day_duty", day=self.state.day)
@@ -77,6 +94,7 @@ class GameFlowController:
             self.state.village_anger = min(100, self.state.village_anger + 25)
             self.state.unjustified_victims.append(target.name)
             shift_faction_relation(self.state, target.layer1_faction, -15)
+            mark_faction_quarrel(self.state, target, severity=2)
             self.state.council_feedback = f"Решением Совета изгнан(а) {target.name}. В деревне шепчутся, что ошибка дорого обойдётся."
         else:
             self.state.council_feedback = f"Решением Совета сектант {target.name} выдворен(а) за околицу под конвоем."
@@ -196,6 +214,11 @@ class GameFlowController:
         self.state.phase = "ending"
         self.state.ending_code = ending_code
         self.state.ending_summary = summary
+        if ending_code.startswith("victory"):
+            ep_title, ep_body = compute_village_epilogue(self.state)
+            self.state.village_epilogue = f"{ep_title}\n{ep_body}"
+        else:
+            self.state.village_epilogue = ""
         self.db.record_match(self.state)
         if ending_code.startswith("victory"):
             self.db.unlock_achievement(
@@ -211,3 +234,57 @@ class GameFlowController:
                 )
         self.db.save_game(self.state)
         self.bus.publish("GAME_ENDED", ending_code=ending_code, summary=summary)
+
+    def resolve_night_raid(self, stealth_approach: bool, shots_fired: int) -> tuple[bool, str]:
+        """Разрешает финальный ночной рейд на просеку/мельницу с учётом патронов и союзников."""
+        if not self.state:
+            return False, "Нет активного дела."
+
+        from core.rules import get_raid_allies
+        from core.night_sim import CULT_LOCATIONS
+
+        cult_alive = [c for c in get_living_residents(self.state) if c.layer2_faction == "cult"]
+        allies = get_raid_allies(self.state)
+
+        used_bullets = max(0, min(self.state.bullets, shots_fired))
+        self.state.bullets -= used_bullets
+
+        # Сила группы: наган (пули) + союзники + внезапность при тихом подходе
+        power = used_bullets * 2 + len(allies) * 2 + (2 if stealth_approach else 1)
+        resistance = len(cult_alive) * 2 + (1 if self.state.ritual_progress >= 80 else 0)
+
+        self.state.raid_completed = True
+        site_name = CULT_LOCATIONS[max(0, min(2, self.state.cult_site_index))][2]
+
+        if power >= resistance or len(cult_alive) == 0:
+            for c in cult_alive:
+                c.alive = False
+            gromov_saved = (self.state.ritual_progress < 85 and len(self.state.unjustified_victims) == 0)
+            if len(self.state.unjustified_victims) >= 2:
+                code = "victory_bloody_purge"
+                summary = (
+                    f"Ночной рейд в секторе «{site_name}» сокрушил остатки культа. "
+                    f"Печь потушена, но прошлые бессудные расправы в дежурке вылились в прокурорскую проверку."
+                )
+            elif gromov_saved:
+                code = "victory_cult_destroyed_gromov_saved"
+                summary = (
+                    f"Ночной рейд ({'тихий обход' if stealth_approach else 'лобовой штурм'}) застал сектантов врасплох: {site_name.lower()}. "
+                    f"Печь Первого Хлеба разрушена, а лейтенант Пётр Громов вытащен живым из-под пола!"
+                )
+            else:
+                code = "victory_cult_destroyed"
+                summary = (
+                    f"В ходе ночного рейда ({site_name.lower()}) ячейка Культа Колобка полностью ликвидирована, "
+                    f"однако обряд успел зайти слишком далеко — Громова нашли уже без сознания, но посёлок спасён."
+                )
+            self._finish_game(code, summary)
+            return True, summary
+
+        summary = (
+            f"На подступах к точке «{site_name}» не хватило огневой мощи и поддержки "
+            f"(патронов потрачено: {used_bullets}, союзников: {len(allies)}). Сектанты отбили атаку и завершили обряд."
+        )
+        self._finish_game("defeat_raid_failed", summary)
+        return False, summary
+

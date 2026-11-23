@@ -84,9 +84,9 @@ class DetectiveGameWindow(arcade.Window):
         if phase == "intro":
             self.show_view(IntroCutsceneView(self.loader, self.audio, self.flow_ctrl.finish_intro))
         elif phase == "morning_report":
-            self.show_view(MorningReportView(state, self.audio, self.flow_ctrl.finish_morning_report))
+            self.show_view(MorningReportView(state, self.audio, self.flow_ctrl.finish_morning_report, loader=self.loader))
         elif phase == "morning_council":
-            self.show_view(CourtView(state, self.repo, self.loader, self.flow_ctrl, bus=self.bus))
+            self.show_view(CourtView(state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio))
         elif phase == "day_duty":
             self.show_view(
                 DutyView(

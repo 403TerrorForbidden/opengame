@@ -55,6 +55,16 @@ class DeskAndEveningController:
         self.bus.publish("SYSTEM_MSG", text="Эти две записи не противоречат друг другу.")
         return False
 
+    def set_player_tag(self, char_id: str, tag: str) -> bool:
+        ch = self.state.characters.get(char_id)
+        if not ch:
+            return False
+        if tag not in ("", "suspect", "cleared", "cult"):
+            return False
+        ch.player_tag = tag
+        self.bus.publish("CASE_TAG_UPDATED", char_id=char_id, tag=tag)
+        return True
+
     def set_detective_order(
         self, agent_id: str, half: int, action: str, target_id: str, lethal: bool = False
     ) -> bool:
@@ -178,6 +188,9 @@ class DeskAndEveningController:
         if done:
             note.completed = True
             shift_faction_relation(self.state, note.sender_faction, +18)
+            if note.sender_faction in ("moonshiners", "intelligentsia"):
+                cur_inf = self.state.faction_influence.get(note.sender_faction, 0)
+                self.state.faction_influence[note.sender_faction] = min(100, cur_inf + 15)
             self.state.vodka += 1
             faction_names = {
                 "moonshiners": "Самогонщики",
@@ -185,6 +198,10 @@ class DeskAndEveningController:
                 "cult": "Тайные доброжелатели",
             }
             fname = faction_names.get(note.sender_faction, "Доброжелатели")
+            if note.sender_faction in ("moonshiners", "intelligentsia"):
+                lev = f"{fname} усилились в Совете после вашего содействия по {target.name}."
+                if lev not in self.state.council_leverage_notes:
+                    self.state.council_leverage_notes.append(lev)
             reward_msg = (
                 f"ОТВЕТ НА ЗАПИСКУ ({fname}): «Слово держишь, начальник! "
                 f"Оставили у порога бутылку первача и замолвим за тебя словечко на Совете»."

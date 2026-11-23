@@ -1,169 +1,249 @@
 import math
-import random
 import struct
 import tempfile
 import wave
 from pathlib import Path
 import arcade
+import numpy as np
 
 
 class SoundSynthesizer:
-    """Генерирует атмосферные WAV на лету: заставка, фон дня/ночи, выстрел, печатная машинка."""
+    """Быстрый векторный (NumPy) синтезатор советского аналогового звука и фонов."""
+
+    RATE = 22050
 
     def __init__(self):
-        self._tmp_dir = Path(tempfile.gettempdir()) / "kolobok_detective_sfx"
+        self._tmp_dir = Path(tempfile.gettempdir()) / "kolobok_detective_sfx_v2"
         self._tmp_dir.mkdir(parents=True, exist_ok=True)
         self.intro_music: arcade.Sound | None = None
         self.shot_sfx: arcade.Sound | None = None
         self.day_ambient: arcade.Sound | None = None
         self.night_ambient: arcade.Sound | None = None
         self.typewriter_sfx: arcade.Sound | None = None
+        self.drawer_sfx: arcade.Sound | None = None
+        self.stamp_sfx: arcade.Sound | None = None
+        self.paper_sfx: arcade.Sound | None = None
+        self.phone_sfx: arcade.Sound | None = None
+        self.cock_sfx: arcade.Sound | None = None
+        self.bell_sfx: arcade.Sound | None = None
         self._build_sounds()
 
     def _build_sounds(self) -> None:
-        self.intro_music = self._load_or_generate(
-            "sad_intro.wav",
-            lambda p: self._generate_sad_piano_drone(p, duration_sec=16.0),
-        )
-        self.shot_sfx = self._load_or_generate(
-            "revolver_shot.wav",
-            lambda p: self._generate_gunshot(p, duration_sec=0.8),
-        )
-        self.day_ambient = self._load_or_generate(
-            "day_ambient.wav",
-            lambda p: self._generate_ambient(p, scale_minor=False, duration_sec=12.0),
-        )
-        self.night_ambient = self._load_or_generate(
-            "night_ambient.wav",
-            lambda p: self._generate_ambient(p, scale_minor=True, duration_sec=14.0),
-        )
-        self.typewriter_sfx = self._load_or_generate(
-            "typewriter_click.wav",
-            lambda p: self._generate_typewriter_click(p),
-        )
+        self.intro_music = self._load_or_generate("sad_intro.wav", self._gen_sad_intro)
+        self.shot_sfx = self._load_or_generate("revolver_shot.wav", self._gen_gunshot)
+        self.day_ambient = self._load_or_generate("day_ambient.wav", self._gen_day_ambient)
+        self.night_ambient = self._load_or_generate("night_ambient.wav", self._gen_night_ambient)
+        self.typewriter_sfx = self._load_or_generate("typewriter_click.wav", self._gen_typewriter)
+        self.drawer_sfx = self._load_or_generate("drawer_slide.wav", self._gen_drawer)
+        self.stamp_sfx = self._load_or_generate("ink_stamp.wav", self._gen_stamp)
+        self.paper_sfx = self._load_or_generate("paper_flip.wav", self._gen_paper)
+        self.phone_sfx = self._load_or_generate("rotary_phone.wav", self._gen_phone_dial)
+        self.cock_sfx = self._load_or_generate("revolver_cock.wav", self._gen_revolver_cock)
+        self.bell_sfx = self._load_or_generate("council_bell.wav", self._gen_bell)
 
     def _load_or_generate(self, filename: str, generator) -> arcade.Sound | None:
         path = self._tmp_dir / filename
         try:
             if not path.exists():
-                generator(path)
+                samples = generator()
+                self._write_wav(path, samples)
             return arcade.load_sound(str(path))
         except Exception as exc:
             print(f"[SoundSynthesizer] {filename}: {exc}")
             return None
 
-    @staticmethod
-    def _generate_sad_piano_drone(out_path: Path, duration_sec: float = 16.0, rate: int = 22050) -> None:
+    @classmethod
+    def _write_wav(cls, out_path: Path, samples: np.ndarray) -> None:
+        clipped = np.clip(samples, -1.0, 1.0)
+        pcm = (clipped * 32767.0).astype("<i2")
+        with wave.open(str(out_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(cls.RATE)
+            wf.writeframes(pcm.tobytes())
+
+    @classmethod
+    def _gen_sad_intro(cls) -> np.ndarray:
+        dur = 16.0
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
         chords = [
             (110.0, 220.0, 261.63, 329.63),
             (87.31, 174.61, 220.0, 261.63),
             (73.42, 146.83, 174.61, 220.0),
             (82.41, 164.81, 207.65, 246.94),
         ]
-        total_samples = int(duration_sec * rate)
-        chord_len = total_samples // len(chords)
-        frames = bytearray()
-        for i in range(total_samples):
-            c_idx = min(len(chords) - 1, i // chord_len)
-            local_t = (i % chord_len) / rate
-            env = min(1.0, local_t / 0.8) * math.exp(-local_t * 0.45)
-            if i > total_samples - rate:
-                env *= max(0.0, (total_samples - i) / rate)
-            val = 0.0
-            for idx_f, freq in enumerate(chords[c_idx]):
-                w = 0.35 if idx_f == 0 else 0.22
-                val += w * math.sin(2.0 * math.pi * freq * (i / rate))
-                val += (w * 0.3) * math.sin(2.0 * math.pi * (freq * 2.0) * (i / rate))
-            sample = int(max(-32767, min(32767, val * env * 13000)))
-            frames.extend(struct.pack("<h", sample))
+        n = len(t)
+        chord_len = n // len(chords)
+        out = np.zeros(n, dtype=np.float64)
+        for idx, freqs in enumerate(chords):
+            s0 = idx * chord_len
+            s1 = n if idx == len(chords) - 1 else (idx + 1) * chord_len
+            lt = np.linspace(0.0, (s1 - s0) / cls.RATE, s1 - s0, endpoint=False)
+            env = np.minimum(1.0, lt / 0.7) * np.exp(-lt * 0.42)
+            seg = np.zeros_like(lt)
+            for j, f in enumerate(freqs):
+                w = 0.32 if j == 0 else 0.18
+                seg += w * np.sin(2.0 * np.pi * f * lt) + (w * 0.25) * np.sin(2.0 * np.pi * (f * 2.0) * lt)
+            out[s0:s1] = seg * env
+        fade = cls.RATE
+        out[-fade:] *= np.linspace(1.0, 0.0, fade)
+        return out * 0.42
 
-        with wave.open(str(out_path), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(rate)
-            wf.writeframes(bytes(frames))
+    @classmethod
+    def _gen_day_ambient(cls) -> np.ndarray:
+        # Тёплый гул дежурной части + тихий ход настенных ходиков раз в 1 сек
+        dur = 12.0
+        n = int(dur * cls.RATE)
+        t = np.linspace(0.0, dur, n, endpoint=False)
+        chords = [
+            (130.81, 164.81, 196.0, 261.63),
+            (110.0, 130.81, 164.81, 220.0),
+            (87.31, 130.81, 174.61, 220.0),
+            (98.0, 123.47, 146.83, 196.0),
+        ]
+        out = np.zeros(n, dtype=np.float64)
+        chord_len = n // len(chords)
+        for idx, freqs in enumerate(chords):
+            s0 = idx * chord_len
+            s1 = n if idx == len(chords) - 1 else (idx + 1) * chord_len
+            seg_t = t[s0:s1]
+            seg = sum(
+                (0.14 if j < 2 else 0.08) * np.sin(2.0 * np.pi * f * seg_t)
+                for j, f in enumerate(freqs)
+            )
+            out[s0:s1] = seg
+        mod = 0.65 + 0.35 * np.sin(2.0 * np.pi * 0.08 * t)
+        out *= mod
 
-    @staticmethod
-    def _generate_gunshot(out_path: Path, duration_sec: float = 0.8, rate: int = 22050) -> None:
-        total_samples = int(duration_sec * rate)
-        frames = bytearray()
-        for i in range(total_samples):
-            t = i / rate
-            env = math.exp(-t * 9.5)
-            boom = math.sin(2.0 * math.pi * 68.0 * math.exp(-t * 6.0) * t) * 0.65
-            noise = random.uniform(-1.0, 1.0) * 0.75
-            sample = int(max(-32767, min(32767, (boom + noise) * env * 28000)))
-            frames.extend(struct.pack("<h", sample))
+        # Мягкое тиканье ходиков каждые 0.8 с
+        rng = np.random.default_rng(1986)
+        tick_step = int(0.8 * cls.RATE)
+        tick_len = int(0.025 * cls.RATE)
+        tt = np.linspace(0.0, 0.025, tick_len, endpoint=False)
+        for k, pos in enumerate(range(int(0.2 * cls.RATE), n - tick_len, tick_step)):
+            pitch = 1650.0 if (k % 2 == 0) else 1320.0
+            tick = (np.sin(2.0 * np.pi * pitch * tt) + 0.35 * rng.uniform(-1, 1, tick_len)) * np.exp(-tt * 140.0)
+            out[pos : pos + tick_len] += tick * 0.14
 
-        with wave.open(str(out_path), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(rate)
-            wf.writeframes(bytes(frames))
+        fade = int(0.4 * cls.RATE)
+        out[:fade] *= np.linspace(0.35, 1.0, fade)
+        out[-fade:] *= np.linspace(1.0, 0.35, fade)
+        return out * 0.30
 
-    @staticmethod
-    def _generate_ambient(out_path: Path, scale_minor: bool, duration_sec: float = 12.0, rate: int = 22050) -> None:
-        if scale_minor:
-            chords = [
-                (110.0, 164.81, 220.0, 261.63),
-                (87.31, 130.81, 174.61, 220.0),
-                (73.42, 110.0, 146.83, 174.61),
-                (82.41, 123.47, 164.81, 207.65),
-            ]
-        else:
-            chords = [
-                (130.81, 164.81, 196.0, 261.63),
-                (110.0, 130.81, 164.81, 220.0),
-                (87.31, 130.81, 174.61, 220.0),
-                (98.0, 123.47, 146.83, 196.0),
-            ]
-        total = int(duration_sec * rate)
-        chord_len = total // len(chords)
-        fade_in = int(0.35 * rate)
-        fade_out = int(0.7 * rate)
-        edge_level = 0.30
-        frames = bytearray()
-        for i in range(total):
-            c_idx = min(len(chords) - 1, i // chord_len)
-            t = i / rate
-            mod = 0.5 + 0.5 * math.sin(2.0 * math.pi * 0.07 * t)
-            val = 0.0
-            for idx_f, freq in enumerate(chords[c_idx]):
-                w = 0.18 if idx_f < 2 else 0.10
-                val += w * math.sin(2.0 * math.pi * freq * t)
-                val += (w * 0.15) * math.sin(2.0 * math.pi * (freq * 2.0) * t)
-            if scale_minor:
-                val += 0.018 * random.uniform(-1.0, 1.0)
-            edge = 1.0
-            if i < fade_in:
-                edge = edge_level + (1.0 - edge_level) * (i / fade_in)
-            elif i > total - fade_out:
-                edge = edge_level + (1.0 - edge_level) * ((total - i) / fade_out)
-            sample_val = val * (0.55 + 0.35 * mod) * edge
-            s = int(max(-32767, min(32767, sample_val * 9000)))
-            frames.extend(struct.pack("<h", s))
+    @classmethod
+    def _gen_night_ambient(cls) -> np.ndarray:
+        # Осенний дождь по стеклу + низкий тревожный минор
+        dur = 12.0
+        n = int(dur * cls.RATE)
+        t = np.linspace(0.0, dur, n, endpoint=False)
+        chords = [
+            (110.0, 164.81, 220.0, 261.63),
+            (87.31, 130.81, 174.61, 220.0),
+            (73.42, 110.0, 146.83, 174.61),
+            (82.41, 123.47, 164.81, 207.65),
+        ]
+        out = np.zeros(n, dtype=np.float64)
+        chord_len = n // len(chords)
+        for idx, freqs in enumerate(chords):
+            s0 = idx * chord_len
+            s1 = n if idx == len(chords) - 1 else (idx + 1) * chord_len
+            seg_t = t[s0:s1]
+            out[s0:s1] = sum((0.15 if j < 2 else 0.09) * np.sin(2.0 * np.pi * f * seg_t) for j, f in enumerate(freqs))
+        rng = np.random.default_rng(1934)
+        raw_noise = rng.uniform(-1.0, 1.0, n)
+        # Простой low-pass фильтр скользящим средним для шума дождя
+        kernel = np.ones(14) / 14.0
+        rain = np.convolve(raw_noise, kernel, mode="same")
+        out = out * (0.6 + 0.3 * np.sin(2.0 * np.pi * 0.06 * t)) + rain * 0.12
+        fade = int(0.5 * cls.RATE)
+        out[:fade] *= np.linspace(0.35, 1.0, fade)
+        out[-fade:] *= np.linspace(1.0, 0.35, fade)
+        return out * 0.32
 
-        with wave.open(str(out_path), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(rate)
-            wf.writeframes(bytes(frames))
+    @classmethod
+    def _gen_gunshot(cls) -> np.ndarray:
+        dur = 0.8
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        rng = np.random.default_rng(762)
+        env = np.exp(-t * 9.5)
+        boom = np.sin(2.0 * np.pi * 70.0 * np.exp(-t * 6.0) * t) * 0.65
+        noise = rng.uniform(-1.0, 1.0, len(t)) * 0.80
+        return (boom + noise) * env * 0.85
 
-    @staticmethod
-    def _generate_typewriter_click(out_path: Path, rate: int = 22050) -> None:
-        duration = 0.045
-        total = int(duration * rate)
-        frames = bytearray()
-        for i in range(total):
-            t = i / rate
-            env = math.exp(-t * 60.0)
-            tone = math.sin(2.0 * math.pi * 1400.0 * t) * 0.4 + math.sin(2.0 * math.pi * 2600.0 * t) * 0.25
-            noise = random.uniform(-1.0, 1.0) * 0.4
-            s = int(max(-32767, min(32767, (tone + noise) * env * 12000)))
-            frames.extend(struct.pack("<h", s))
+    @classmethod
+    def _gen_typewriter(cls) -> np.ndarray:
+        dur = 0.045
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        rng = np.random.default_rng(42)
+        env = np.exp(-t * 65.0)
+        tone = np.sin(2.0 * np.pi * 1450.0 * t) * 0.4 + np.sin(2.0 * np.pi * 2700.0 * t) * 0.22
+        noise = rng.uniform(-1.0, 1.0, len(t)) * 0.38
+        return (tone + noise) * env * 0.38
 
-        with wave.open(str(out_path), "wb") as wf:
-            wf.setnchannels(1)
-            wf.setsampwidth(2)
-            wf.setframerate(rate)
-            wf.writeframes(bytes(frames))
+    @classmethod
+    def _gen_drawer(cls) -> np.ndarray:
+        dur = 0.24
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        rng = np.random.default_rng(101)
+        scrape = np.convolve(rng.uniform(-1.0, 1.0, len(t)), np.ones(18) / 18.0, mode="same")
+        thud = np.sin(2.0 * np.pi * 92.0 * np.maximum(0.0, t - 0.16)) * np.exp(-np.maximum(0.0, t - 0.16) * 28.0)
+        thud *= (t >= 0.16)
+        env = np.sin(np.pi * t / dur)
+        return (scrape * env * 0.45 + thud * 0.65) * 0.65
+
+    @classmethod
+    def _gen_stamp(cls) -> np.ndarray:
+        dur = 0.14
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        rng = np.random.default_rng(88)
+        thump = np.sin(2.0 * np.pi * 125.0 * np.exp(-t * 14.0) * t) * np.exp(-t * 26.0)
+        snap = rng.uniform(-1.0, 1.0, len(t)) * np.exp(-t * 70.0) * 0.45
+        return (thump * 0.78 + snap) * 0.72
+
+    @classmethod
+    def _gen_paper(cls) -> np.ndarray:
+        dur = 0.16
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        rng = np.random.default_rng(77)
+        noise = rng.uniform(-1.0, 1.0, len(t))
+        rustle = noise - np.convolve(noise, np.ones(8) / 8.0, mode="same")
+        env = np.sin(np.pi * t / dur) ** 1.3
+        return rustle * env * 0.42
+
+    @classmethod
+    def _gen_phone_dial(cls) -> np.ndarray:
+        dur = 0.32
+        n = int(dur * cls.RATE)
+        t = np.linspace(0.0, dur, n, endpoint=False)
+        out = np.zeros(n, dtype=np.float64)
+        for pos_s in (0.04, 0.10, 0.16, 0.22):
+            idx = int(pos_s * cls.RATE)
+            cl = int(0.025 * cls.RATE)
+            lt = np.linspace(0.0, 0.025, cl, endpoint=False)
+            click = np.sin(2.0 * np.pi * 1180.0 * lt) * np.exp(-lt * 110.0)
+            out[idx : idx + cl] += click * 0.45
+        return out
+
+    @classmethod
+    def _gen_revolver_cock(cls) -> np.ndarray:
+        dur = 0.14
+        n = int(dur * cls.RATE)
+        out = np.zeros(n, dtype=np.float64)
+        for pos_s, freq in ((0.01, 2100.0), (0.07, 2850.0)):
+            idx = int(pos_s * cls.RATE)
+            cl = int(0.03 * cls.RATE)
+            lt = np.linspace(0.0, 0.03, cl, endpoint=False)
+            out[idx : idx + cl] += np.sin(2.0 * np.pi * freq * lt) * np.exp(-lt * 130.0) * 0.55
+        return out
+
+    @classmethod
+    def _gen_bell(cls) -> np.ndarray:
+        dur = 0.65
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        env = np.exp(-t * 5.2)
+        bell = (
+            np.sin(2.0 * np.pi * 660.0 * t) * 0.45
+            + np.sin(2.0 * np.pi * 1320.0 * t) * 0.25
+            + np.sin(2.0 * np.pi * 1980.0 * t) * 0.12
+        )
+        return bell * env * 0.50

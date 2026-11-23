@@ -112,7 +112,7 @@ class Character:
     home_clues: List[Clue] = field(default_factory=list)
     known_sightings: List[Sighting] = field(default_factory=list)
 
-    # Поля для пошагового раскрытия доверия, суточных лимитов и честных алиби
+    # Поля для пошагового раскрытия доверия, суточных лимитов, живых бесед и дедукции
     unlocked_bg_stage: int = 0
     background_notes: List[str] = field(default_factory=list)
     shared_sin: bool = False
@@ -122,6 +122,13 @@ class Character:
     last_flirt_day: int = 0
     last_soul_talk_day: int = 0
     intimidated_day: int = 0
+
+    cult_trait: str = ""          # Наблюдаемая ритуальная примета у культиста (независима от bio/secret)
+    false_lead_trait: str = ""    # Невинная бытовая примета (самогон/работа), создающая честную интригу
+    cleared_by_alibi: bool = False
+    player_tag: str = ""          # Метка игрока на доске дела: "" | "suspect" | "cleared" | "cult"
+    intimidated_by_cult: bool = False
+    last_quip_day: int = 0
 
     def can_be_hired_as_killer(self) -> bool:
         return (
@@ -234,12 +241,22 @@ class GameState:
     gromov_chapter: int = 1
     gromov_notes: List[str] = field(default_factory=list)
 
+    cult_site_index: int = 1        # 0: западное капище, 1: северная печь, 2: восточная мельница
+    known_cult_site_ray: int = 0    # Луч (1..3), вычисленный следствием
+    specialist_hints_found: List[str] = field(default_factory=list)
+    raid_completed: bool = False
+
     active_note: Optional[AnonymousNote] = None
     night_log: List[str] = field(default_factory=list)
     last_night_findings: List[str] = field(default_factory=list)
     council_feedback: str = ""
+    faction_influence: Dict[str, int] = field(default_factory=lambda: {"moonshiners": 0, "intelligentsia": 0})
+    faction_betrayed: Dict[str, bool] = field(default_factory=lambda: {"moonshiners": False, "intelligentsia": False})
+    coerced_ids: Set[str] = field(default_factory=set)
+    council_leverage_notes: List[str] = field(default_factory=list)
     ending_code: Optional[str] = None
     ending_summary: str = ""
+    village_epilogue: str = ""
     achievements_unlocked: Set[str] = field(default_factory=set)
 
 

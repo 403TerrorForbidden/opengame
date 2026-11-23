@@ -65,6 +65,7 @@ class DatabaseManager:
         raw["proven_cult_ids"] = list(state.proven_cult_ids)
         raw["contradiction_targets"] = list(state.contradiction_targets)
         raw["revealed_sins"] = list(state.revealed_sins)
+        raw["coerced_ids"] = list(state.coerced_ids)
         raw["achievements_unlocked"] = list(state.achievements_unlocked)
         payload = json.dumps(raw, ensure_ascii=False)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -121,9 +122,18 @@ class DatabaseManager:
             unjustified_victims=data.get("unjustified_victims", []),
             gromov_chapter=data.get("gromov_chapter", 1),
             gromov_notes=data.get("gromov_notes", []),
+            cult_site_index=data.get("cult_site_index", 1),
+            known_cult_site_ray=data.get("known_cult_site_ray", 0),
+            specialist_hints_found=data.get("specialist_hints_found", []),
+            raid_completed=data.get("raid_completed", False),
             council_feedback=data.get("council_feedback", ""),
+            faction_influence=data.get("faction_influence", {"moonshiners": 0, "intelligentsia": 0}),
+            faction_betrayed=data.get("faction_betrayed", {"moonshiners": False, "intelligentsia": False}),
+            coerced_ids=set(data.get("coerced_ids", [])),
+            council_leverage_notes=data.get("council_leverage_notes", []),
             ending_code=data.get("ending_code"),
             ending_summary=data.get("ending_summary", ""),
+            village_epilogue=data.get("village_epilogue", ""),
             achievements_unlocked=set(data.get("achievements_unlocked", [])),
             night_log=data.get("night_log", []),
             last_night_findings=data.get("last_night_findings", []),

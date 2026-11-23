@@ -41,17 +41,21 @@ class AudioManager:
 
         synth = self._get_synth()
         if synth:
-            snd = None
-            if name == "intro_sad":
-                snd = synth.intro_music
-            elif name in ("gunshot", "revolver_shot"):
-                snd = synth.shot_sfx
-            elif name == "day_ambient":
-                snd = synth.day_ambient
-            elif name == "night_ambient":
-                snd = synth.night_ambient
-            elif name == "typewriter":
-                snd = synth.typewriter_sfx
+            mapping = {
+                "intro_sad": synth.intro_music,
+                "gunshot": synth.shot_sfx,
+                "revolver_shot": synth.shot_sfx,
+                "day_ambient": synth.day_ambient,
+                "night_ambient": synth.night_ambient,
+                "typewriter": synth.typewriter_sfx,
+                "drawer": synth.drawer_sfx,
+                "stamp": synth.stamp_sfx,
+                "paper": synth.paper_sfx,
+                "phone_dial": synth.phone_sfx,
+                "cock": synth.cock_sfx,
+                "bell": synth.bell_sfx,
+            }
+            snd = mapping.get(name)
             if snd:
                 self._cache[name] = snd
                 return snd

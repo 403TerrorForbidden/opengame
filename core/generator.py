@@ -2,7 +2,7 @@ import random
 from typing import Dict, List
 from core.entities import Character, DetectiveAgent, GameState, ROSTER_BLUEPRINTS, Sighting, StatementFact
 from core.night_sim import generate_daily_incidents
-from data.dialogue_db import GROMOV_CHAPTERS
+from data.dialogue_db import CULT_TRAIT_CATALOG, GROMOV_CHAPTERS
 
 
 _MOON_ROLES = ["Перевозчик", "Травник-варщик", "Сбытчик", "Связной", "Сторож"]
@@ -143,6 +143,25 @@ def _assign_layer2_roles(chars: Dict[str, Character]) -> None:
         ch.layer2_role = "Мирный житель"
 
 
+def _assign_observable_traits(chars: Dict[str, Character]) -> None:
+    """Назначает 3 отличительные приметы культистам и 2 ложных бытовых приметы мирным жителям."""
+    all_traits = list(CULT_TRAIT_CATALOG.keys())
+    random.shuffle(all_traits)
+    cultists = [c for c in chars.values() if c.layer2_faction == "cult"]
+    for c in cultists:
+        chosen = next(
+            (t for t in all_traits if CULT_TRAIT_CATALOG[t]["specialist"] != c.char_id),
+            all_traits[0],
+        )
+        all_traits.remove(chosen)
+        c.cult_trait = chosen
+
+    peaceful = [c for c in chars.values() if c.layer2_faction == "peaceful"]
+    random.shuffle(peaceful)
+    for decoy, t_code in zip(peaceful[:2], all_traits):
+        decoy.false_lead_trait = t_code
+
+
 def _assign_social_ties(chars: Dict[str, Character]) -> None:
     females = [c for c in chars.values() if c.gender == "F"]
     males = [c for c in chars.values() if c.gender == "M"]
@@ -225,6 +244,7 @@ def _seed_zero_night(state: GameState) -> None:
 
 def create_new_game(map_objects: List[dict] | None = None) -> GameState:
     state = GameState()
+    state.cult_site_index = random.randint(0, 2)
     for bp in ROSTER_BLUEPRINTS:
         ch = Character(
             char_id=bp["char_id"],
@@ -249,6 +269,7 @@ def create_new_game(map_objects: List[dict] | None = None) -> GameState:
     _roll_psychotypes(state.characters)
     _assign_layer1_factions(state.characters)
     _assign_layer2_roles(state.characters)
+    _assign_observable_traits(state.characters)
     _assign_social_ties(state.characters)
 
     for ch in state.characters.values():

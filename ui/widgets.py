@@ -26,10 +26,13 @@ PALETTE = {
     "amber_dial":   (224, 172, 82),
 }
 
-# Базовые цепочки шрифтов; при наличии TTF в assets/fonts/ регистрируются первым приоритетом
-FONT_CONDENSED = ("PT Sans Narrow", "PT Sans", "PT Serif", "DejaVu Sans")
+# Цепочки советских шрифтов (подгружаются из assets/fonts/ при старте)
+FONT_POSTER    = ("Russo One", "PT Sans Narrow", "PT Sans", "DejaVu Sans")
+FONT_BOOK      = ("Oranienbaum", "PT Serif", "Georgia", "DejaVu Serif")
+FONT_HAND      = ("Marck Script", "PT Serif", "Georgia", "DejaVu Serif")
+FONT_CONDENSED = ("PT Sans Narrow", "Russo One", "PT Sans", "DejaVu Sans")
 FONT_SANS      = ("PT Sans", "PT Serif", "Liberation Sans", "DejaVu Sans")
-FONT_HEADER    = ("PT Serif", "PT Sans", "Georgia", "Liberation Serif", "DejaVu Serif")
+FONT_HEADER    = ("Oranienbaum", "PT Serif", "PT Sans", "Georgia", "DejaVu Serif")
 FONT_BODY      = ("PT Serif", "Georgia", "Liberation Serif", "DejaVu Serif")
 FONT_MONO      = ("PT Mono", "Courier Prime", "Courier New", "Liberation Mono", "DejaVu Sans Mono")
 
@@ -47,6 +50,7 @@ def register_soviet_fonts(font_dir: Path) -> None:
             print(f"[Fonts] Ошибка загрузки {ttf.name}: {exc}")
     if loaded:
         print(f"[Fonts] Загружены советские шрифты: {', '.join(loaded)}")
+
 
 
 def draw_star(cx: float, cy: float, radius: float, color: tuple) -> None:
@@ -188,14 +192,21 @@ class TypewriterDialogueBox:
     def _sync_page_hint(self) -> None:
         if len(self.pages) > 1:
             if self.page_idx + 1 < len(self.pages):
-                self.page_hint_text.text = f"СТР. {self.page_idx + 1}/{len(self.pages)}  [КЛИК / ПРОБЕЛ →]"
+                self.page_hint_text.text = f"СТР. {self.page_idx + 1}/{len(self.pages)}  [КЛИК / ПРОБЕЛ >>]"
             else:
                 self.page_hint_text.text = f"СТР. {self.page_idx + 1}/{len(self.pages)}  [КОНЕЦ ЗАПИСИ]"
         else:
             self.page_hint_text.text = ""
 
-    def set_dialogue(self, speaker: str, text: str) -> None:
-        self.speaker_text.text = f"СОБЕСЕДНИК: {speaker.upper()}"
+    def set_dialogue(self, speaker: str, text: str, mood: str = "neutral") -> None:
+        mood_map = {
+            "happy": "расположен",
+            "afraid": "встревожен",
+            "angry": "раздражён",
+            "neutral": "сдержан",
+        }
+        m_lbl = mood_map.get(mood, "")
+        self.speaker_text.text = f"СОБЕСЕДНИК: {speaker.upper()}" + (f"  ({m_lbl})" if m_lbl else "")
         mc, ml = self._compute_limits()
         self.pages = paginate_text(f"«{text}»", max_chars_per_line=mc, max_lines_per_page=ml)
         self._start_page(0)
@@ -267,3 +278,94 @@ class AchievementBanner:
         draw_dossier_panel(self.screen_w - 390, self.screen_h - 154, 375, 96)
         self.title_txt.draw()
         self.desc_txt.draw()
+
+
+_CALENDAR_CACHE: dict[tuple[int, int, int], tuple[arcade.Text, arcade.Text, arcade.Text]] = {}
+
+
+def draw_soviet_calendar(x: float, y: float, day: int) -> None:
+    """Классический советский отрывной календарь (ОКТЯБРЬ 1986)."""
+    w, h = 92, 92
+    arcade.draw_lrbt_rectangle_filled(x + 2, x + w + 2, y - 2, y + h - 2, (*PALETTE["shadow"], 180))
+    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, PALETTE["paper"])
+    arcade.draw_lrbt_rectangle_filled(x, x + w, y + h - 24, y + h, PALETTE["banner_red"])
+    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["ink"], 1)
+    arcade.draw_circle_filled(x + 18, y + h - 6, 3, PALETTE["gold"])
+    arcade.draw_circle_filled(x + w - 18, y + h - 6, 3, PALETTE["gold"])
+
+    key = (int(x), int(y), int(day))
+    cached = _CALENDAR_CACHE.get(key)
+    if cached is None:
+        date_num = min(31, 11 + max(1, day))
+        t_month = arcade.Text("ОКТЯБРЬ", x + w / 2, y + h - 13, PALETTE["paper"], 10, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_CONDENSED)
+        t_num = arcade.Text(str(date_num), x + w / 2, y + 36, PALETTE["ink"], 26, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER)
+        t_sub = arcade.Text("1986 · ЧТ" if day % 2 else "1986 · СР", x + w / 2, y + 11, PALETTE["ink_soft"], 9, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_MONO)
+        cached = (t_month, t_num, t_sub)
+        _CALENDAR_CACHE[key] = cached
+    for t in cached:
+        t.draw()
+
+
+def draw_ritual_gauge(x: float, y: float, w: float, h: float, progress: int, max_val: int = 100) -> None:
+    """Советский приборный индикатор тревоги со шкалой и делениями."""
+    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, (26, 22, 18))
+    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["gold"], 1)
+    frac = max(0.0, min(1.0, progress / max(1, max_val)))
+    fill_col = PALETTE["baize_hover"] if progress < 35 else (PALETTE["gold"] if progress < 70 else PALETTE["stamp_red"])
+    if frac > 0:
+        arcade.draw_lrbt_rectangle_filled(x + 2, x + 2 + (w - 4) * frac, y + 2, y + h - 2, fill_col)
+    for mark in (0.25, 0.50, 0.75):
+        mx = x + w * mark
+        arcade.draw_line(mx, y, mx, y + h, (*PALETTE["paper_dark"], 170), 1)
+
+
+def draw_trust_bar(x: float, y: float, w: float, h: float, relation: int) -> None:
+    """Наглядная шкала доверия жителя (-100..+100)."""
+    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, (32, 28, 24))
+    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["slate_border"], 1)
+    norm = max(0.0, min(1.0, (relation + 100.0) / 200.0))
+    fill_col = PALETTE["stamp_red"] if relation < -10 else (PALETTE["gold"] if relation < 35 else PALETTE["baize_hover"])
+    arcade.draw_lrbt_rectangle_filled(x + 2, x + 2 + (w - 4) * norm, y + 2, y + h - 2, fill_col)
+    mid_x = x + w * 0.5
+    arcade.draw_line(mid_x, y, mid_x, y + h, PALETTE["paper_dark"], 1)
+
+
+class InkStampEffect:
+    """Живой оттиск казённого штампа поверх экрана при важном решении."""
+
+    def __init__(self, screen_w: int, screen_h: int):
+        self.cx = screen_w * 0.5
+        self.cy = screen_h * 0.56
+        self.timer = 0.0
+        self.duration = 1.35
+        self.label = ""
+        self.color = PALETTE["stamp_red"]
+        self._text = arcade.Text(
+            "", self.cx, self.cy, self.color, 16,
+            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+        )
+
+    def trigger(self, label: str, is_positive: bool = True) -> None:
+        self.label = label.upper()
+        self.color = PALETTE["baize_hover"] if is_positive else PALETTE["stamp_red"]
+        self.timer = self.duration
+        self._text.text = self.label
+
+    def update(self, dt: float) -> None:
+        if self.timer > 0:
+            self.timer = max(0.0, self.timer - dt)
+
+    def draw(self) -> None:
+        if self.timer <= 0 or not self.label:
+            return
+        alpha = int(255 * min(1.0, self.timer / 0.45))
+        bw, bh = max(250, len(self.label) * 16 + 44), 60
+        x0, x1 = self.cx - bw / 2, self.cx + bw / 2
+        y0, y1 = self.cy - bh / 2, self.cy + bh / 2
+        arcade.draw_lrbt_rectangle_filled(x0, x1, y0, y1, (*PALETTE["paper"], min(240, alpha)))
+        arcade.draw_lrbt_rectangle_outline(x0, x1, y0, y1, (*self.color, alpha), 3)
+        arcade.draw_lrbt_rectangle_outline(x0 + 4, x1 - 4, y0 + 4, y1 - 4, (*self.color, alpha), 1)
+        self._text.color = (*self.color, alpha)
+        self._text.draw()
+
+

@@ -13,10 +13,23 @@ from core.entities import Clue, StatementFact
 from core.event_bus import EventBus
 from core.generator import create_new_game
 from core.night_sim import resolve_night_phase
-from core.rules import evaluate_tactic
+from core.rules import (
+    check_council_standing,
+    compute_village_epilogue,
+    evaluate_tactic,
+    hand_over_clue,
+    mark_faction_quarrel,
+)
 from core.text_utils import paginate_text
 from data.db_manager import DatabaseManager
-from data.dialogue_db import FEMALE_FLIRT_REPLIES, PERSONAL_STORIES
+from data.dialogue_db import (
+    FACTION_MOTIVES,
+    FEMALE_FLIRT_REPLIES,
+    PERSONAL_STORIES,
+    get_contextual_quip,
+    get_tactic_reply,
+    get_transfer_clue_reply,
+)
 from data.repositories import SceneRepository
 
 
@@ -467,6 +480,252 @@ class TestKolobokGame(unittest.TestCase):
         self.assertIn(peaceful.char_id, state.revealed_sins)
         self.assertTrue(any(f.fact_id.startswith(f"bm_crack_{peaceful.char_id}_") for f in state.facts))
         self.assertIn(peaceful.secret, captured[-1].payload["text"])
+
+    def test_cult_traits_and_specialist_observations(self):
+        state = create_new_game()
+        cultists = [c for c in state.characters.values() if c.layer2_faction == "cult"]
+        traits = [c.cult_trait for c in cultists]
+        self.assertEqual(len(cultists), 3)
+        self.assertTrue(all(traits))
+        self.assertEqual(len(set(traits)), 3)
+
+        decoys = [c for c in state.characters.values() if c.false_lead_trait]
+        self.assertEqual(len(decoys), 2)
+        for d in decoys:
+            self.assertNotEqual(d.layer2_faction, "cult")
+
+        # Фельдшер при доверии >= 15 выдаёт наблюдение по ожогам (если в деревне есть живой носитель wrist_burn не сам фельдшер)
+        state.phase = "day_duty"
+        inter = InterrogationController(self.bus, state)
+        paramedic = state.characters["paramedic"]
+        paramedic.player_relation = 20
+        target = next(c for c in state.characters.values() if c.char_id != "paramedic")
+        target.cult_trait = "wrist_burn"
+
+        inter.set_daily_call_queue(["paramedic"])
+        inter.call_next_in_queue()
+        facts_before = len(state.facts)
+        self.assertTrue(inter.chat_or_specialist())
+        self.assertTrue(any(h.startswith("spec:wrist_burn:") for h in state.specialist_hints_found))
+        self.assertGreater(len(state.facts), facts_before)
+
+    def test_confront_with_fact_clears_innocent_and_cracks_cultist(self):
+        state = create_new_game()
+        state.phase = "day_duty"
+        inter = InterrogationController(self.bus, state)
+
+        peaceful = next(c for c in state.characters.values() if c.layer2_faction == "peaceful")
+        peaceful.last_night_schedule = {
+            1: (2, "barn", "На дальнем сеновале"),
+            2: (peaceful.house_ray, "home", "Дома"),
+        }
+        f1 = StatementFact("cf_p1", peaceful.char_id, peaceful.char_id, 0, 1, peaceful.house_ray, "home", "Был дома")
+        f2 = StatementFact("cf_p2", "veteran", peaceful.char_id, 0, 1, 2, "barn", "Видел у сеновала")
+        state.facts.extend([f1, f2])
+
+        inter.set_daily_call_queue([peaceful.char_id])
+        inter.call_next_in_queue()
+        self.assertTrue(inter.confront_with_fact("cf_p1"))
+        self.assertTrue(peaceful.cleared_by_alibi)
+        self.assertTrue(peaceful.shared_sin)
+
+        cultist = next(c for c in state.characters.values() if c.layer2_faction == "cult")
+        cultist.last_night_schedule = {
+            1: (2, "bakery", "Потайная печь на просеке на севере"),
+            2: (cultist.house_ray, "home", "Дома"),
+        }
+        c1 = StatementFact("cf_c1", cultist.char_id, cultist.char_id, 0, 1, cultist.house_ray, "home", "Был дома")
+        c2 = StatementFact("cf_c2", "veteran", cultist.char_id, 0, 1, 2, "bakery", "Видел у печи")
+        c3 = StatementFact("cf_c3", cultist.char_id, cultist.char_id, 0, 2, cultist.house_ray, "home", "Спал дома")
+        c4 = StatementFact("cf_c4", "rookie", cultist.char_id, 0, 2, 2, "shrine", "Видел на тропе")
+        state.facts.extend([c1, c2, c3, c4])
+
+        inter.set_daily_call_queue([cultist.char_id])
+        inter.call_next_in_queue()
+        self.assertTrue(inter.confront_with_fact("cf_c1"))
+        self.assertEqual(state.known_cult_site_ray, 2)
+        self.assertIn(cultist.char_id, state.proven_cult_ids)
+
+    def test_active_cult_relocation_and_witness_intimidation(self):
+        random.seed(42)
+        state = create_new_game()
+        state.cult_site_index = 0
+        state.known_cult_site_ray = 1  # Совпадает с CULT_LOCATIONS[0][0]
+        # Делаем 1-го сектанта выбывшим — оставшиеся должны перенести точку обряда
+        cultists = [c for c in state.characters.values() if c.layer2_faction == "cult"]
+        cultists[0].exiled = True
+
+        # Высокое доверие у мирного -> культ припугнёт его ночью
+        for c in state.characters.values():
+            if c.layer2_faction == "peaceful":
+                c.player_relation = 40
+
+        logs = resolve_night_phase(state)
+        self.assertNotEqual(state.cult_site_index, 0)
+        self.assertEqual(state.known_cult_site_ray, 0)
+        self.assertTrue(any("перенесли место сходок" in line for line in logs))
+        intimidated = [c for c in state.characters.values() if c.intimidated_by_cult]
+        self.assertGreaterEqual(len(intimidated), 1)
+
+        # Следователь может успокоить запуганного свидетеля при хорошем доверии
+        state.phase = "day_duty"
+        inter = InterrogationController(self.bus, state)
+        target = intimidated[0]
+        target.player_relation = 20
+        inter.set_daily_call_queue([target.char_id])
+        inter.call_next_in_queue()
+        self.assertTrue(inter.chat_or_specialist())
+        self.assertFalse(target.intimidated_by_cult)
+
+    def test_case_board_tags_and_night_raid_outcomes(self):
+        flow = GameFlowController(self.bus, self.repo, self.db)
+        state = flow.start_new_game(skip_intro=True)
+        desk = DeskAndEveningController(self.bus, state, self.db)
+
+        self.assertTrue(desk.set_player_tag("seller", "suspect"))
+        self.assertEqual(state.characters["seller"].player_tag, "suspect")
+        self.db.save_game(state, slot_id=2)
+        loaded = self.db.load_game(slot_id=2)
+        self.assertEqual(loaded.characters["seller"].player_tag, "suspect")
+
+        # Успешный рейд с патронами и союзниками
+        state.known_cult_site_ray = 2
+        state.bullets = 4
+        state.characters["ranger"].layer2_faction = "peaceful"
+        state.characters["ranger"].player_relation = 50
+        ok, summary = flow.resolve_night_raid(stealth_approach=True, shots_fired=3)
+        self.assertTrue(ok)
+        self.assertEqual(state.phase, "ending")
+        self.assertIn("victory", state.ending_code)
+        self.assertIn("рейд", summary.lower())
+
+        # Неудачный рейд в одиночку без патронов
+        flow2 = GameFlowController(self.bus, self.repo, self.db)
+        st2 = flow2.start_new_game(skip_intro=True)
+        st2.bullets = 0
+        st2.detectives["veteran"].alive = False
+        ok2, _ = flow2.resolve_night_raid(stealth_approach=False, shots_fired=0)
+        self.assertFalse(ok2)
+        self.assertEqual(st2.ending_code, "defeat_raid_failed")
+
+    def test_numpy_sound_synthesizer_builds_all_wavs(self):
+        from core.sound_synth import SoundSynthesizer
+        synth = SoundSynthesizer()
+        expected_files = {
+            "sad_intro.wav", "revolver_shot.wav", "day_ambient.wav", "night_ambient.wav",
+            "typewriter_click.wav", "drawer_slide.wav", "ink_stamp.wav", "paper_flip.wav",
+            "rotary_phone.wav", "revolver_cock.wav", "council_bell.wav",
+        }
+        for fname in expected_files:
+            p = synth._tmp_dir / fname
+            self.assertTrue(p.exists(), msg=fname)
+            self.assertGreater(p.stat().st_size, 100, msg=fname)
+
+    def test_faction_clue_leverage_own_clan_backfire_and_council_impeachment(self):
+        flow = GameFlowController(self.bus, self.repo, self.db)
+        state = flow.start_new_game(skip_intro=True)
+
+        moon = [c for c in state.characters.values() if c.layer1_faction == "moonshiners"]
+        intel = [c for c in state.characters.values() if c.layer1_faction == "intelligentsia"]
+        civ = [c for c in state.characters.values() if c.layer1_faction == "civilian"]
+        self.assertGreaterEqual(len(moon), 2)
+        self.assertGreaterEqual(len(intel), 2)
+        self.assertGreaterEqual(len(civ), 1)
+
+        # 1. Отдача улики на своего же соклановца -> раздражение и падение влияния
+        own_clue = Clue(
+            clue_id="cl_own_test",
+            target_id=moon[1].char_id,
+            category="clan_secret",
+            title="Тетрадь перегонки",
+            description="Тест",
+            discovered_by_player=True,
+        )
+        state.clues[own_clue.clue_id] = own_clue
+        state.faction_influence["moonshiners"] = 10
+        res_own = hand_over_clue(state, moon[0], own_clue.clue_id)
+        self.assertEqual(res_own, "backfired_own_clan")
+        self.assertLess(state.faction_influence["moonshiners"], 10)
+
+        # 2. Передача компромата на чужака и соперника возвышает интеллигенцию и прижимает жертв
+        c1 = Clue("cl_ext1", civ[0].char_id, "ambiguous_flour", "Мешок муки", "Тест", discovered_by_player=True)
+        c2 = Clue("cl_ext2", moon[0].char_id, "clan_secret", "Тетрадь артели", "Тест", discovered_by_player=True)
+        state.clues[c1.clue_id] = c1
+        state.clues[c2.clue_id] = c2
+        self.assertEqual(hand_over_clue(state, intel[0], c1.clue_id), "given_to_rival_clan")
+        self.assertEqual(hand_over_clue(state, intel[0], c2.clue_id), "given_to_rival_clan")
+        self.assertGreaterEqual(state.faction_influence["intelligentsia"], 40)
+        self.assertIn(civ[0].char_id, state.coerced_ids)
+        self.assertIn(moon[0].char_id, state.coerced_ids)
+        self.assertGreaterEqual(len(state.council_leverage_notes), 2)
+
+        # Пока мы в союзе с возвышенной фракцией — её люди и прижатые голоса поддерживают нас
+        for m in intel:
+            m.player_relation = 25
+        standing_ally = check_council_standing(state)
+        self.assertEqual(standing_ally["dominant_faction"], "intelligentsia")
+        self.assertFalse(standing_ally["game_over_shame"])
+        self.assertGreaterEqual(standing_ally["support"], len(intel))
+
+        # 3. Ссора/удар по возвышенной фракции (арест лидера или обыск без ключа) -> импичмент 2/3 голосов
+        leader_intel = next((c for c in intel if c.is_faction_leader), intel[0])
+        mark_faction_quarrel(state, leader_intel, severity=2)
+        standing_betrayed = check_council_standing(state)
+        self.assertTrue(standing_betrayed["game_over_shame"])
+        self.assertEqual(standing_betrayed["ousted_by_faction"], "intelligentsia")
+
+        flow.proceed_to_day_duty()
+        self.assertEqual(state.phase, "ending")
+        self.assertEqual(state.ending_code, "defeat_council_shame")
+
+    def test_village_epilogue_and_save_roundtrip(self):
+        state = create_new_game()
+        state.faction_influence = {"moonshiners": 5, "intelligentsia": 55}
+        title_i, body_i = compute_village_epilogue(state)
+        self.assertIn("ИНТЕЛЛИГЕНЦИИ", title_i)
+        self.assertIn("архив", body_i.lower())
+
+        state.faction_influence = {"moonshiners": 60, "intelligentsia": 10}
+        title_m, body_m = compute_village_epilogue(state)
+        self.assertIn("САМОГОНЩИКОВ", title_m)
+        self.assertIn("первача", body_m.lower())
+
+        state.faction_influence = {"moonshiners": 15, "intelligentsia": 15}
+        title_b, _ = compute_village_epilogue(state)
+        self.assertIn("РАВНОВЕСИЕ", title_b)
+
+        state.coerced_ids = {"chairman", "seller"}
+        state.faction_betrayed = {"moonshiners": True, "intelligentsia": False}
+        state.council_leverage_notes = ["Самогонщики прижали Продавщица Зина"]
+        state.village_epilogue = f"{title_m}\n{body_m}"
+        self.db.save_game(state, slot_id=3)
+
+        loaded = self.db.load_game(slot_id=3)
+        self.assertEqual(loaded.faction_influence, state.faction_influence)
+        self.assertEqual(loaded.faction_betrayed, state.faction_betrayed)
+        self.assertEqual(loaded.coerced_ids, {"chairman", "seller"})
+        self.assertEqual(loaded.council_leverage_notes, state.council_leverage_notes)
+        self.assertEqual(loaded.village_epilogue, state.village_epilogue)
+
+    def test_rich_contextual_dialogues_and_pagination_limits(self):
+        t_txt, t_emo = get_tactic_reply("geneticist", "bribe_refused", "fallback", "neutral")
+        self.assertIn("этиловый спирт", t_txt)
+        self.assertEqual(t_emo, "neutral")
+
+        tr_txt, tr_emo = get_transfer_clue_reply("moonshiners", "Почтальон Егор", "given_to_rival_clan")
+        self.assertIn("Почтальон Егор", tr_txt)
+        self.assertEqual(tr_emo, "happy")
+
+        q_txt, q_emo = get_contextual_quip("chairman", 10, "intelligentsia", "intelligentsia", True, day=2, notes_count=2)
+        self.assertIn("сходе", q_txt)
+        self.assertEqual(q_emo, "angry")
+
+        for txt in (t_txt, tr_txt, q_txt):
+            pages = paginate_text(txt, max_chars_per_line=60, max_lines_per_page=3)
+            self.assertGreaterEqual(len(pages), 1)
+            for page in pages:
+                self.assertLessEqual(len(page.split("\n")), 3)
+        self.assertEqual(set(FACTION_MOTIVES.keys()), {"moonshiners", "intelligentsia", "civilian"})
 
 
 if __name__ == "__main__":

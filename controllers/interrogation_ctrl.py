@@ -1,17 +1,35 @@
 import random
 from collections import defaultdict
 from typing import Optional, Tuple
-from core.entities import Character, GameState, StatementFact, WindowIncident
+from core.entities import Character, Clue, GameState, StatementFact, WindowIncident
 from core.event_bus import EventBus
-from core.rules import can_justify_execution, clamp, evaluate_tactic, hand_over_clue, will_cover_for
+from core.rules import (
+    can_justify_execution,
+    clamp,
+    check_facts_contradiction,
+    evaluate_tactic,
+    find_contradiction_pairs_for_char,
+    get_dominant_faction,
+    hand_over_clue,
+    is_faction_hostile,
+    mark_faction_quarrel,
+    shift_faction_relation,
+    will_cover_for,
+)
 from data.dialogue_db import (
     ARCHIVIST_VERIFY_HINT,
     CLUE_INSPECT_RESPONSES,
+    CONFRONTATION_REPLIES,
+    CULT_TRAIT_CATALOG,
     FEMALE_FLIRT_REPLIES,
+    INTIMIDATED_WITNESS_LINES,
     PERSONAL_STORIES,
     TACTIC_RESPONSES,
     VOICE_PROFILES,
     format_line,
+    get_contextual_quip,
+    get_tactic_reply,
+    get_transfer_clue_reply,
     get_unjustified_reaction,
     pick_greeting,
 )
@@ -95,6 +113,10 @@ class InterrogationController:
                     )
                     greeting = f"{reaction} {greeting}"
                     emo = "angry"
+
+                elif ch.intimidated_by_cult:
+                    greeting = random.choice(INTIMIDATED_WITNESS_LINES)
+                    emo = "afraid"
 
                 elif incident is not None:
                     greeting = f"{incident.text}"
@@ -555,6 +577,7 @@ class InterrogationController:
                 sc = v.last_night_schedule.get(half)
                 if sc and sc[1] in ("shrine", "bakery", "glade"):
                     cult_ray, _, cult_spot = sc
+                    self.state.known_cult_site_ray = cult_ray
                     break
 
             peers = [
@@ -637,7 +660,8 @@ class InterrogationController:
             return False
 
         ok, code = evaluate_tactic(self.state, v, tactic, extra=extra)
-        reply, emo = TACTIC_RESPONSES.get(code, ("...", "neutral"))
+        base_reply, base_emo = TACTIC_RESPONSES.get(code, ("...", "neutral"))
+        reply, emo = get_tactic_reply(v.char_id, code, base_reply, base_emo)
 
         if tactic == "flirt" and ok:
             if code == "flirt_success":
@@ -695,8 +719,10 @@ class InterrogationController:
             return
 
         if transfer:
+            victim = self.state.characters.get(clue.target_id)
+            v_name = victim.name if victim else "соседа"
             code = hand_over_clue(self.state, v, clue_id)
-            reply, emo = TACTIC_RESPONSES.get(code, ("...", "neutral"))
+            reply, emo = get_transfer_clue_reply(v.layer1_faction, v_name, code)
             self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
             return
 
@@ -764,6 +790,8 @@ class InterrogationController:
         v.in_kpz = True
         v.intimidated_day = self.state.day
         v.player_relation = clamp(v.player_relation - 35)
+        shift_faction_relation(self.state, v.layer1_faction, -8)
+        mark_faction_quarrel(self.state, v, severity=2)
         self.current_visitor = None
         self.bus.publish("VISITOR_DISMISSED", reason="kpz", char_id=v.char_id)
 
@@ -787,6 +815,8 @@ class InterrogationController:
         elif not justified:
             self.state.village_anger = min(100, self.state.village_anger + 30)
             self.state.unjustified_victims.append(v.name)
+            shift_faction_relation(self.state, v.layer1_faction, -12)
+            mark_faction_quarrel(self.state, v, severity=2)
             self.bus.publish(
                 "SYSTEM_MSG",
                 text=f"Выстрел без улик и суда ({v.name})! Деревня кипит от беспредела. Патронов: {self.state.bullets}",
@@ -794,6 +824,8 @@ class InterrogationController:
         else:
             self.state.village_anger = min(100, self.state.village_anger + 25)
             self.state.unjustified_victims.append(v.name)
+            shift_faction_relation(self.state, v.layer1_faction, -12)
+            mark_faction_quarrel(self.state, v, severity=2)
             self.bus.publish(
                 "SYSTEM_MSG",
                 text=f"Трагическая ошибка: {v.name} не был(а) в культе! Патронов: {self.state.bullets}",
@@ -802,3 +834,185 @@ class InterrogationController:
         self.bus.publish("REVOLVER_FIRED", target_id=v.char_id, bullets_left=self.state.bullets)
         self.bus.publish("CULTIST_ELIMINATED", char_id=v.char_id, was_cult=was_cult)
         return True
+
+    def chat_or_specialist(self) -> bool:
+        """Живая беседа или профессиональное наблюдение специалиста (без траты хода 1 раз в день, либо обычная реплика)."""
+        v = self.current_visitor
+        if not v:
+            return False
+
+        # Успокоение запуганного культом свидетеля
+        if v.intimidated_by_cult:
+            if v.player_relation >= 10:
+                v.intimidated_by_cult = False
+                v.player_relation = clamp(v.player_relation + 8)
+                extracted = self._extract_insight_to_notebook(v, tag="Запуганный свидетель")
+                if extracted:
+                    subj_name, half_num, loc_lbl = extracted
+                    msg = (
+                        f"Ладно, начальник, верю — не бросишь нас... Раз уж поклялся защитить: "
+                        f"в {half_num}-ю пол. ночи {subj_name} {loc_lbl}."
+                    )
+                else:
+                    msg = "Спасибо за твёрдое слово, товарищ следователь. Выдохнул(а) — не стану я перед ними прогибаться!"
+                self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="happy")
+                return True
+            self.bus.publish(
+                "SHOW_DIALOGUE",
+                text="Нет, начальник... Пока я не уверен(а), что ты нас реально прикроешь, я лишнего слова вслух не скажу.",
+                emotion="afraid",
+            )
+            return True
+
+        # Профессиональная подсказка специалиста по наблюдаемым приметам
+        spec_traits = [k for k, info in CULT_TRAIT_CATALOG.items() if info["specialist"] == v.char_id]
+        if spec_traits and v.player_relation >= 15:
+            t_code = spec_traits[0]
+            info = CULT_TRAIT_CATALOG[t_code]
+            ray_map = {1: "в западной стороне", 2: "в северной стороне", 3: "на восточной окраине"}
+            # Приоритетно проверяем живых носителей культовой приметы, которых ещё не выдавали
+            cult_bearer = next(
+                (
+                    c for c in self.state.characters.values()
+                    if c.alive and not c.exiled and c.cult_trait == t_code and c.char_id != v.char_id
+                    and f"spec:{t_code}:{c.char_id}" not in self.state.specialist_hints_found
+                ),
+                None,
+            )
+            decoy_bearer = next(
+                (
+                    c for c in self.state.characters.values()
+                    if c.alive and not c.exiled and c.false_lead_trait == t_code and c.char_id != v.char_id
+                    and f"spec:{t_code}:{c.char_id}" not in self.state.specialist_hints_found
+                ),
+                None,
+            )
+            chosen = cult_bearer or decoy_bearer
+            if chosen:
+                is_real = (chosen is cult_bearer)
+                tpl = info["cult_hint"] if is_real else info["decoy_hint"]
+                text = format_line(tpl, target=chosen.name, ray_loc=ray_map.get(chosen.house_ray, "рядом"))
+                marker = f"spec:{t_code}:{chosen.char_id}"
+                self.state.specialist_hints_found.append(marker)
+                note = f"[Наблюдение — {v.name}] {text}"
+                if note not in self.state.gromov_notes:
+                    self.state.gromov_notes.append(note)
+                fact_id = f"spec_{v.char_id}_{chosen.char_id}_d{self.state.day}"
+                if not any(f.fact_id == fact_id for f in self.state.facts):
+                    self.state.facts.append(
+                        StatementFact(
+                            fact_id=fact_id,
+                            speaker_id=v.char_id,
+                            subject_id=chosen.char_id,
+                            day=max(0, self.state.day - 1),
+                            half=2,
+                            ray=chosen.house_ray,
+                            location_type="specialist",
+                            summary=f"[{v.profession}: {v.name}] {info['label']} — касается {chosen.name}",
+                        )
+                    )
+                self.bus.publish("SHOW_DIALOGUE", text=text, emotion="happy" if is_real else "neutral")
+                return True
+
+        # Живая бытовая и политическая реакция персонажа
+        if v.last_quip_day != self.state.day:
+            v.last_quip_day = self.state.day
+            if v.player_relation >= -20:
+                v.player_relation = clamp(v.player_relation + 4)
+        dom_f = get_dominant_faction(self.state)
+        dom_hostile = bool(dom_f and is_faction_hostile(self.state, dom_f))
+        q_text, q_emo = get_contextual_quip(
+            v.char_id, v.player_relation, v.layer1_faction,
+            dom_f, dom_hostile, self.state.day, len(v.background_notes),
+        )
+        self.bus.publish("SHOW_DIALOGUE", text=q_text, emotion=q_emo)
+        return True
+
+    def confront_with_fact(self, fact_id: str) -> bool:
+        """Прямая очная ставка прямо у окошка по выбранному факту из дела."""
+        v = self.current_visitor
+        fact = next((f for f in self.state.facts if f.fact_id == fact_id), None)
+        if not v or not fact or not self._consume_action():
+            return False
+
+        pairs = find_contradiction_pairs_for_char(self.state.facts, v.char_id)
+        matched_pair = next((p for p in pairs if p[0].fact_id == fact_id or p[1].fact_id == fact_id), None)
+        if not matched_pair and fact.subject_id == v.char_id:
+            # Проверим, противоречит ли выбранный факт любой другой записи по этому жителю
+            for other in self.state.facts:
+                if other.fact_id != fact.fact_id and check_facts_contradiction(fact, other):
+                    matched_pair = (fact, other)
+                    break
+
+        if matched_pair:
+            f1, f2 = matched_pair
+            self.state.contradiction_targets.add(v.char_id)
+            clue_id = f"contradiction_{v.char_id}_d{self.state.day}_h{f1.half}"
+            if clue_id not in self.state.clues:
+                self.state.clues[clue_id] = Clue(
+                    clue_id=clue_id,
+                    target_id=v.char_id,
+                    category="contradiction",
+                    title=f"Очная ставка: нестыковка ({v.name})",
+                    description=f"«{f1.summary}» против «{f2.summary}».",
+                    inspect_detail="Зафиксировано лично у окошка дежурной части.",
+                    discovered_by_player=True,
+                )
+
+            if v.layer2_faction == "cult":
+                v.player_relation = clamp(v.player_relation - 22)
+                # При повторной нестыковке или высокой силе доказательств сектант проговаривается о секторе обряда
+                cult_ray = 0
+                for h in (1, 2):
+                    sc = v.last_night_schedule.get(h)
+                    if sc and sc[1] in ("shrine", "bakery", "glade"):
+                        cult_ray = sc[0]
+                        break
+                if cult_ray > 0:
+                    self.state.known_cult_site_ray = cult_ray
+                if v.char_id in self.state.proven_cult_ids or len(pairs) >= 2:
+                    reply = random.choice(CONFRONTATION_REPLIES["cult_cracked"])
+                    self.state.proven_cult_ids.add(v.char_id)
+                else:
+                    reply = random.choice(CONFRONTATION_REPLIES["cult_nervous"])
+                self.bus.publish("SHOW_DIALOGUE", text=reply, emotion="afraid")
+                return True
+
+            # Невиновный раскалывается в своём бытовом секрете, очищает себя и выдаёт реальный ночной выход соседа!
+            v.shared_sin = True
+            v.cleared_by_alibi = True
+            self.state.revealed_sins.add(v.char_id)
+            sin_entry = f"Алиби подтверждено ({v.name}): {v.secret}"
+            if sin_entry not in v.background_notes:
+                v.background_notes.append(sin_entry)
+            reply = format_line(random.choice(CONFRONTATION_REPLIES["peaceful_cleared"]), secret=v.secret)
+            outing = self._crack_real_night_outing(v, tag="Очная ставка")
+            if outing:
+                reply = f"{reply}\n\nЗато видел кое-что поважнее: {outing}"
+            self.bus.publish("SHOW_DIALOGUE", text=reply, emotion="afraid")
+            return True
+
+        # Одиночный факт без готовой пары нестыковки — живая реакция по содержанию
+        if fact.subject_id == v.char_id:
+            if v.layer2_faction == "cult":
+                v.player_relation = clamp(v.player_relation - 10)
+                self.bus.publish(
+                    "SHOW_DIALOGUE",
+                    text="Одной этой записки мало, начальник! Мало ли кто что наговорил в темноте — докажи сначала!",
+                    emotion="angry",
+                )
+            else:
+                self.bus.publish(
+                    "SHOW_DIALOGUE",
+                    text="Да, я этого и не скрываю особо — проверь хоть по времени, хоть по соседям, ничего страшного за мной нет.",
+                    emotion="neutral",
+                )
+            return True
+
+        self.bus.publish(
+            "SHOW_DIALOGUE",
+            text="Зачем ты мне чужую фамилию в лицо тычешь? Меня в ту сторону не приплетай!",
+            emotion="angry",
+        )
+        return True
+

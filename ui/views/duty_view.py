@@ -13,11 +13,11 @@ from ui.duty_hud import DutyHUD
 from ui.effects import FirstPersonRevolverEffect
 from ui.evidence_drawer import EvidenceDrawerWidget
 from ui.overlays import DayPhoneOverlay, MapOverlay, NotebookOverlay
-from ui.widgets import TypewriterDialogueBox
+from ui.widgets import InkStampEffect, TypewriterDialogueBox
 
 
 class DutyView(arcade.View):
-    """Дневная дежурная часть: окошко, стол, выдвижной ящик улик, опросы и беседы по душам."""
+    """Дневная дежурная часть: окошко, рабочий стол [S/W], живые беседы, очная ставка и ящик улик."""
 
     def __init__(
         self, bus: EventBus, state: GameState, repo: SceneRepository,
@@ -41,10 +41,12 @@ class DutyView(arcade.View):
         self.cam_y = 0.0
         self.target_cam_y = 0.0
         self.looking_at_desk = False
+        self.current_mood = "neutral"
 
         self.scene = DutyDeskScene(repo, loader)
         self.hud = DutyHUD(state)
         self.drawer = EvidenceDrawerWidget(state, repo, loader)
+        self.ink_stamp = InkStampEffect(SCREEN_WIDTH, SCREEN_HEIGHT)
 
         rev_tex = loader.get_texture("desk_ready/gun.png") or loader.get_texture("desk_ready/revolver.png")
         self.revolver_fx = FirstPersonRevolverEffect(rev_tex, SCREEN_WIDTH, SCREEN_HEIGHT)
@@ -62,7 +64,7 @@ class DutyView(arcade.View):
         self._subscribe_events()
         if self.state.last_night_findings:
             self.hud.show_toast(
-                f"Оперативники доставили новых улик: {len(self.state.last_night_findings)} (см. ящик [S])"
+                f"Оперативники доставили новых улик: {len(self.state.last_night_findings)} (осмотрите стол [S] -> Ящик улик)"
             )
 
     def on_hide_view(self) -> None:
@@ -91,24 +93,33 @@ class DutyView(arcade.View):
         self._bindings.clear()
 
     def _on_visitor_called(self, ev) -> None:
-        self.scene.show_visitor(ev.payload["char_id"], ev.payload.get("emotion", "neutral"))
-        self.dialogue_box.set_dialogue(ev.payload["name"], ev.payload["text"])
+        emo = ev.payload.get("emotion", "neutral")
+        self.current_mood = emo
+        self.scene.show_visitor(ev.payload["char_id"], emo)
+        self.dialogue_box.set_dialogue(ev.payload["name"], ev.payload["text"], mood=emo)
         self.hud.set_active_incident(ev.payload.get("incident"))
         self._set_camera_to_desk(False)
 
     def _on_show_dialogue(self, ev) -> None:
         v = self.inter_ctrl.current_visitor
         if v:
-            self.scene.set_emotion(v.char_id, ev.payload.get("emotion", "neutral"))
-            self.dialogue_box.set_dialogue(v.name, ev.payload["text"])
+            emo = ev.payload.get("emotion", "neutral")
+            self.current_mood = emo
+            self.scene.set_emotion(v.char_id, emo)
+            self.dialogue_box.set_dialogue(v.name, ev.payload["text"], mood=emo)
             self.drawer.rebuild_clues()
 
-    def _on_visitor_dismissed(self, _ev) -> None:
+    def _on_visitor_dismissed(self, ev) -> None:
         self.scene.hide_visitor()
         self.hud.set_active_incident(None)
+        self.current_mood = "neutral"
+        if ev.payload.get("reason") == "kpz":
+            self.audio.play_sfx("stamp", volume=0.55)
+            self.ink_stamp.trigger("ПОД АРЕСТ В КПЗ", is_positive=False)
 
-    def _on_incident_resolved(self, _ev) -> None:
+    def _on_incident_resolved(self, ev) -> None:
         self.hud.set_active_incident(None)
+        self.audio.play_sfx("stamp" if ev.payload.get("accepted") else "paper", volume=0.5)
 
     def _on_system_msg(self, ev) -> None:
         self.hud.show_toast(ev.payload.get("text", ""))
@@ -117,37 +128,47 @@ class DutyView(arcade.View):
         self.audio.play_sfx("gunshot", volume=0.75)
         self.revolver_fx.trigger_shot()
         self.scene.hide_visitor()
+        self.ink_stamp.trigger("ОГНЕВОЙ КОНТАКТ", is_positive=False)
         self.dialogue_box.set_system_msg("Выстрел. Посетитель упал за окошком.")
 
     def _on_toggle_revolver(self, ev) -> None:
         drawn = ev.payload.get("drawn", False)
         self.hud.shoot_btn.visible = drawn
         if drawn:
+            self.audio.play_sfx("cock", volume=0.55)
             self._set_camera_to_desk(False)
             self.hud.show_toast("Табельный наган в руке.")
 
     def _on_contradiction(self, _ev) -> None:
         self.drawer.rebuild_clues()
-        self.hud.show_toast("ПРОТИВОРЕЧИЕ! Новая запись добавлена в выдвижной ящик.")
+        self.audio.play_sfx("stamp", volume=0.55)
+        self.ink_stamp.trigger("ПРОТИВОРЕЧИЕ В ДЕЛЕ", is_positive=True)
+        self.hud.show_toast("ПРОТИВОРЕЧИЕ! Новая запись добавлена в ящик улик.")
 
     def _on_open_overlay(self, ev) -> None:
         ov = ev.payload.get("overlay")
         if ov == "map":
+            self.audio.play_sfx("paper", volume=0.45)
             self.active_overlay = MapOverlay(
                 self.loader.get_texture("desk_ready/map_final.png"),
                 self.repo.get_village_map(), self.state, SCREEN_WIDTH, SCREEN_HEIGHT,
             )
         elif ov == "notebook":
+            self.audio.play_sfx("paper", volume=0.45)
             self.active_overlay = NotebookOverlay(self.state, self.desk_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
         elif ov == "phone":
+            self.audio.play_sfx("phone_dial", volume=0.5)
             self.active_overlay = DayPhoneOverlay(self.state, self.inter_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
 
     def _set_camera_to_desk(self, to_desk: bool) -> None:
         self.looking_at_desk = to_desk
         self.target_cam_y = self.scene.desk_offset_y if to_desk else 0.0
-        self.hud.toggle_cam_btn.set_label("▲ Вернуться к окошку (W)" if to_desk else "▼ Осмотреть стол (S)")
+        self.hud.toggle_cam_btn.set_label("[^] К окошку (W)" if to_desk else "[v] Осмотреть стол (S)")
         if to_desk:
             self.drawer.rebuild_clues()
+        else:
+            self.scene.hovered_prop = None
+            self.scene.hovered_sprite = None
 
     def on_update(self, dt: float) -> None:
         self.loader.poll_ready()
@@ -155,6 +176,7 @@ class DutyView(arcade.View):
         self.dialogue_box.update(dt)
         self.revolver_fx.update(dt)
         self.drawer.update(dt)
+        self.ink_stamp.update(dt)
 
         if abs(self.target_cam_y - self.cam_y) > 0.5:
             self.cam_y += (self.target_cam_y - self.cam_y) * min(1.0, dt * 8.5)
@@ -162,8 +184,7 @@ class DutyView(arcade.View):
         sy = random.uniform(-8, 8) if self.revolver_fx.shake_timer > 0 else 0.0
         self.world_camera.position = (SCREEN_WIDTH / 2 + sx, SCREEN_HEIGHT / 2 + self.cam_y + sy)
 
-        v_name = self.inter_ctrl.current_visitor.name if self.inter_ctrl.current_visitor else "Никого (наберите по Телефону)"
-        self.hud.update(dt, v_name)
+        self.hud.update(dt, self.inter_ctrl.current_visitor, mood=self.current_mood)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         if self.active_overlay:
@@ -171,6 +192,7 @@ class DutyView(arcade.View):
             return
         if self.looking_at_desk:
             self.drawer.on_mouse_motion(x, y)
+            self.scene.update_hover(x, y + self.cam_y)
         self.hud.on_mouse_motion(x, y, self.looking_at_desk)
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
@@ -184,20 +206,38 @@ class DutyView(arcade.View):
             for b in self.hud.clue_picker_btns:
                 if b.contains(x, y):
                     if b.action_id == "page_prev":
-                        self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page - 1)
+                        if self.hud.clue_picker_mode == "confront":
+                            self.hud.open_confront_picker(self.hud.clue_picker_page - 1)
+                        else:
+                            self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page - 1)
                         return
                     if b.action_id == "page_next":
-                        self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page + 1)
+                        if self.hud.clue_picker_mode == "confront":
+                            self.hud.open_confront_picker(self.hud.clue_picker_page + 1)
+                        else:
+                            self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page + 1)
                         return
                     self.hud.clue_picker_open = False
                     if b.action_id != "cancel":
-                        mode, cid = b.action_id.split(":", 1)
-                        if mode == "blackmail":
-                            self.inter_ctrl.apply_tactic("blackmail", extra=cid)
+                        mode, item_id = b.action_id.split(":", 1)
+                        if mode == "confront":
+                            if self.inter_ctrl.confront_with_fact(item_id):
+                                self.audio.play_sfx("stamp", volume=0.5)
+                        elif mode == "blackmail":
+                            self.inter_ctrl.apply_tactic("blackmail", extra=item_id)
                         else:
-                            self.inter_ctrl.show_or_give_clue(cid, transfer=(mode == "give"))
+                            self.inter_ctrl.show_or_give_clue(item_id, transfer=(mode == "give"))
                         self.drawer.rebuild_clues()
                     return
+            return
+
+        if self.hud.toggle_cam_btn.contains(x, y):
+            self._set_camera_to_desk(not self.looking_at_desk)
+            return
+
+        if self.hud.end_day_btn.contains(x, y):
+            self.audio.play_sfx("paper", volume=0.45)
+            self.flow_ctrl.proceed_to_evening()
             return
 
         if not self.looking_at_desk and self.hud.active_incident:
@@ -215,11 +255,7 @@ class DutyView(arcade.View):
             if self.dialogue_box.skip_animation():
                 return
 
-        if self.hud.toggle_cam_btn.contains(x, y):
-            self._set_camera_to_desk(not self.looking_at_desk)
-        elif self.hud.end_day_btn.contains(x, y):
-            self.flow_ctrl.proceed_to_evening()
-        elif self.hud.shoot_btn.contains(x, y):
+        if self.hud.shoot_btn.contains(x, y):
             self.inter_ctrl.shoot_visitor()
             self.hud.shoot_btn.visible = self.state.revolver_drawn
         elif self.looking_at_desk:
@@ -239,9 +275,11 @@ class DutyView(arcade.View):
         if act == "next_visitor":
             self.inter_ctrl.call_next_in_queue()
         elif not self.inter_ctrl.current_visitor:
-            self.hud.show_toast("Сначала наберите до 6 свидетелей по Телефону на столе!")
+            self.hud.show_toast("Осмотрите стол [S] и наберите до 6 свидетелей по Телефону!")
         elif act == "ask_self":
             self.inter_ctrl.ask_about_self()
+        elif act == "chat_specialist":
+            self.inter_ctrl.chat_or_specialist()
         elif act == "talk_soul":
             self.inter_ctrl.talk_heart_to_heart()
         elif act == "ask_h1":
@@ -250,6 +288,8 @@ class DutyView(arcade.View):
             self.inter_ctrl.ask_night_whereabouts(2)
         elif act == "ask_sightings":
             self.inter_ctrl.ask_about_sightings()
+        elif act == "confront":
+            self.hud.open_confront_picker(page=0)
         elif act == "show_clue":
             self.hud.open_clue_picker(mode="inspect", page=0)
         elif act == "blackmail":
@@ -267,9 +307,9 @@ class DutyView(arcade.View):
             self.hud.clue_picker_open = False
         elif key in (arcade.key.SPACE, arcade.key.ENTER) and not self.looking_at_desk and not self.active_overlay:
             self.dialogue_box.skip_animation()
-        elif key in (arcade.key.DOWN, arcade.key.S):
+        elif key in (arcade.key.DOWN, arcade.key.S) and not self.active_overlay:
             self._set_camera_to_desk(True)
-        elif key in (arcade.key.UP, arcade.key.W):
+        elif key in (arcade.key.UP, arcade.key.W) and not self.active_overlay:
             self._set_camera_to_desk(False)
 
     def on_draw(self) -> None:
@@ -283,5 +323,6 @@ class DutyView(arcade.View):
         if not self.looking_at_desk:
             self.dialogue_box.draw()
             self.revolver_fx.draw(active=self.state.revolver_drawn)
+        self.ink_stamp.draw()
         if self.active_overlay:
             self.active_overlay.draw()

@@ -53,7 +53,7 @@ class HayloftView(arcade.View):
             anchor_x="right", font_name=FONT_MONO
         )
         self.back_btn = UIButton(
-            SCREEN_WIDTH // 2 - 180, 24, 360, 44, "Далее →", "next",
+            SCREEN_WIDTH // 2 - 180, 24, 360, 44, "Далее >>", "next",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_SANS
         )
         self._sync_page()
@@ -65,9 +65,9 @@ class HayloftView(arcade.View):
         else:
             self.page_txt.text = ""
         if self.page_idx + 1 < len(self.pages):
-            self.back_btn.set_label("Читать дальше →")
+            self.back_btn.set_label("Читать дальше >>")
         else:
-            self.back_btn.set_label("Вернуться в кабинет →")
+            self.back_btn.set_label("Вернуться в кабинет >>")
 
     def _advance(self) -> None:
         if self.page_idx + 1 < len(self.pages):

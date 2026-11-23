@@ -3,20 +3,40 @@ from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.rules import get_ritual_stage_info
 from core.text_utils import paginate_text
-from ui.widgets import FONT_BODY, FONT_CONDENSED, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, UIButton, draw_dossier_panel
+from data.asset_loader import AsyncAssetLoader
+from ui.widgets import (
+    FONT_BODY,
+    FONT_CONDENSED,
+    FONT_HEADER,
+    FONT_MONO,
+    FONT_SANS,
+    PALETTE,
+    UIButton,
+    draw_dossier_panel,
+    draw_ritual_gauge,
+    draw_soviet_calendar,
+)
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 
 
 class MorningReportView(arcade.View):
-    """Утренний отчёт перед Советом: шкала угрозы, блок находок оперативников, постраничная сводка и записки."""
+    """Утренний отчёт перед Советом: советский календарь, шкала тревоги, блок находок и постраничная сводка."""
 
-    def __init__(self, state: GameState, audio: AudioManager, on_continue):
+    def __init__(
+        self,
+        state: GameState,
+        audio: AudioManager,
+        on_continue,
+        loader: AsyncAssetLoader | None = None,
+    ):
         super().__init__()
         self.state = state
         self.audio = audio
         self.on_continue = on_continue
+        self.lamp_tex = loader.get_lamp_vignette_texture(SCREEN_WIDTH, SCREEN_HEIGHT) if loader else None
+        self.paper_tex = loader.get_soviet_paper_texture(SCREEN_WIDTH - 310, SCREEN_HEIGHT - 364, tone="paper") if loader else None
 
         self.audio.play_music("day_ambient", volume=0.35)
 
@@ -33,7 +53,7 @@ class MorningReportView(arcade.View):
         rem_pct = max(0, state.ritual_max - state.ritual_progress)
         self.danger_title = arcade.Text(
             f"ЭТАП {stage_num}/4 ({stage_name.upper()})  ·  ДО ЗАВЕРШЕНИЯ ОБРЯДА ОСТАЛОСЬ {rem_pct}%",
-            SCREEN_WIDTH // 2, SCREEN_HEIGHT - 46, PALETTE["stamp_red"], 15,
+            SCREEN_WIDTH // 2, SCREEN_HEIGHT - 46, PALETTE["amber_dial"], 15,
             anchor_x="center", bold=True, font_name=FONT_CONDENSED
         )
         self.sheet_header = arcade.Text(
@@ -49,7 +69,6 @@ class MorningReportView(arcade.View):
             anchor_x="right", bold=True, font_name=FONT_MONO
         )
 
-        # Выделенный блок находок оперативников (никогда не затеряется на 2-й странице!)
         if state.last_night_findings:
             f_title = f"НАХОДКИ ОПЕРАТИВНИКОВ ЗА НОЧЬ ({len(state.last_night_findings)}):"
             f_body = "  |  ".join(state.last_night_findings[:3])
@@ -58,9 +77,9 @@ class MorningReportView(arcade.View):
             f_title = "ДОКЛАДЫ ОПЕРАТИВНИКОВ:"
             f_body = "Новых вещдоков за ночь не доставлено (назначайте обыски и слежку вечером по рации «Лён-В»)."
             f_col = PALETTE["ink_soft"]
-        self.findings_header = arcade.Text(f_title, 175, 224, f_col, 12, bold=True, font_name=FONT_CONDENSED)
+        self.findings_header = arcade.Text(f_title, 175, 214, f_col, 12, bold=True, font_name=FONT_CONDENSED)
         self.findings_txt = arcade.Text(
-            f_body, 175, 204, PALETTE["ink"], 12, width=930, multiline=True, anchor_y="top", font_name=FONT_BODY
+            f_body, 175, 194, PALETTE["ink"], 12, width=930, multiline=True, anchor_y="top", font_name=FONT_BODY
         )
 
         inc_count = len([i for i in state.daily_incidents if not i.resolved])
@@ -71,18 +90,18 @@ class MorningReportView(arcade.View):
             else f"Утром под дверью дежурной части анонимных записок не обнаружено.{inc_hint}"
         )
         self.note_txt = arcade.Text(
-            note_str, 175, 134, PALETTE["red_dim"] if state.active_note else PALETTE["ink_soft"],
+            note_str, 175, 130, PALETTE["red_dim"] if state.active_note else PALETTE["ink_soft"],
             12, width=930, multiline=True, anchor_y="top", bold=bool(state.active_note), font_name=FONT_BODY
         )
 
         self.page_btn = UIButton(
-            155, 20, 260, 42, "След. лист сводки →", "next_page",
+            155, 20, 260, 42, "След. лист сводки >>", "next_page",
             bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"],
             font_size=12, font_name=FONT_SANS
         )
         self.page_btn.visible = len(self.pages) > 1
         self.next_btn = UIButton(
-            SCREEN_WIDTH // 2 - 140, 20, 380, 42, "Перейти в зал Совета Деревни →", "next",
+            SCREEN_WIDTH // 2 - 140, 20, 380, 42, "Перейти в зал Совета Деревни >>", "next",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
             font_size=13, font_name=FONT_SANS
         )
@@ -97,6 +116,7 @@ class MorningReportView(arcade.View):
     def _next_report_page(self) -> None:
         if len(self.pages) <= 1:
             return
+        self.audio.play_sfx("paper", volume=0.45)
         self.page_idx = (self.page_idx + 1) % len(self.pages)
         self.full_report = self.pages[self.page_idx]
         self.shown_chars = float(len(self.full_report))
@@ -125,6 +145,7 @@ class MorningReportView(arcade.View):
             self._next_report_page()
             return
         if self.next_btn.contains(x, y):
+            self.audio.play_sfx("paper", volume=0.5)
             self.on_continue()
 
     def on_key_press(self, key: int, modifiers: int) -> None:
@@ -135,21 +156,26 @@ class MorningReportView(arcade.View):
             elif self.page_idx + 1 < len(self.pages):
                 self._next_report_page()
             else:
+                self.audio.play_sfx("paper", volume=0.5)
                 self.on_continue()
 
     def on_draw(self) -> None:
         self.clear()
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT, PALETTE["panel_dark"])
+        if self.lamp_tex:
+            arcade.draw_texture_rect(self.lamp_tex, arcade.XYWH(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, SCREEN_WIDTH, SCREEN_HEIGHT))
+        else:
+            arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT, PALETTE["panel_dark"])
 
-        bar_x0, bar_x1 = 155, SCREEN_WIDTH - 155
-        bar_y0, bar_y1 = SCREEN_HEIGHT - 104, SCREEN_HEIGHT - 72
-        arcade.draw_lrbt_rectangle_filled(bar_x0, bar_x1, bar_y0, bar_y1, (48, 22, 20))
-        fill_w = (bar_x1 - bar_x0) * (self.state.ritual_progress / max(1, self.state.ritual_max))
-        arcade.draw_lrbt_rectangle_filled(bar_x0, bar_x0 + fill_w, bar_y0, bar_y1, PALETTE["stamp_red"])
-        arcade.draw_lrbt_rectangle_outline(bar_x0, bar_x1, bar_y0, bar_y1, PALETTE["paper_dark"], 1)
+        draw_soviet_calendar(34, SCREEN_HEIGHT - 122, self.state.day)
+        draw_ritual_gauge(155, SCREEN_HEIGHT - 104, SCREEN_WIDTH - 310, 32, self.state.ritual_progress, self.state.ritual_max)
         self.danger_title.draw()
 
         draw_dossier_panel(155, 244, SCREEN_WIDTH - 310, SCREEN_HEIGHT - 364, title_bar=True)
+        if self.paper_tex:
+            arcade.draw_texture_rect(
+                self.paper_tex,
+                arcade.XYWH(SCREEN_WIDTH // 2, 244 + (SCREEN_HEIGHT - 364) / 2 - 14, SCREEN_WIDTH - 322, SCREEN_HEIGHT - 404),
+            )
         draw_dossier_panel(155, 152, SCREEN_WIDTH - 310, 84, title_bar=False)
         draw_dossier_panel(155, 74, SCREEN_WIDTH - 310, 70, title_bar=False)
 

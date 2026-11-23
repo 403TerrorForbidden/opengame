@@ -1,18 +1,29 @@
 import arcade
 from controllers.game_flow_ctrl import GameFlowController
+from core.audio_manager import AudioManager
 from core.entities import Clue, GameState
 from core.event_bus import EventBus
-from core.rules import check_council_standing
+from core.rules import check_council_standing, get_council_balance, get_trust_tier_label
 from data.asset_loader import AsyncAssetLoader
 from data.repositories import SceneRepository
-from ui.widgets import FONT_BODY, FONT_CONDENSED, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, UIButton, draw_dossier_panel
+from ui.widgets import (
+    FONT_BODY,
+    FONT_CONDENSED,
+    FONT_HEADER,
+    FONT_SANS,
+    InkStampEffect,
+    PALETTE,
+    UIButton,
+    draw_dossier_panel,
+    draw_soviet_calendar,
+)
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 
 
 class CourtView(arcade.View):
-    """Утренний Совет Деревни в зале суда: выбор конкретной улики и явная реакция зала."""
+    """Утренний Совет Деревни в зале суда: сукно, календарь, оттиск печати и учёт досье по жителям."""
 
     def __init__(
         self,
@@ -21,6 +32,7 @@ class CourtView(arcade.View):
         loader: AsyncAssetLoader,
         flow_ctrl: GameFlowController,
         bus: EventBus | None = None,
+        audio: AudioManager | None = None,
     ):
         super().__init__()
         self.state = state
@@ -28,6 +40,8 @@ class CourtView(arcade.View):
         self.loader = loader
         self.flow_ctrl = flow_ctrl
         self.bus = bus or flow_ctrl.bus
+        self.audio = audio
+        self.ink_stamp = InkStampEffect(SCREEN_WIDTH, SCREEN_HEIGHT)
 
         self.bg_list = arcade.SpriteList()
         bg_tex = self.loader.get_texture("desk_ready/court_bg.png")
@@ -50,8 +64,8 @@ class CourtView(arcade.View):
         self.header_text = arcade.Text("", 22, SCREEN_HEIGHT - 26, PALETTE["paper"], 14, bold=True, font_name=FONT_CONDENSED)
         self.standing_text = arcade.Text("", 22, SCREEN_HEIGHT - 54, PALETTE["paper_dark"], 12, font_name=FONT_BODY)
         self.log_text = arcade.Text("", 24, 128, PALETTE["paper"], 12, width=785, multiline=True, anchor_y="top", font_name=FONT_BODY)
-        self.sel_text = arcade.Text("Кликните по жителю на трибуне для выбора цели", 24, 166, PALETTE["amber_dial"], 13, bold=True, font_name=FONT_HEADER)
-        self.feedback_text = arcade.Text(state.council_feedback, SCREEN_WIDTH // 2, SCREEN_HEIGHT - 102, PALETTE["amber_dial"], 14, anchor_x="center", bold=True, font_name=FONT_HEADER)
+        self.sel_text = arcade.Text("Кликните по жителю на трибуне для выбора цели", 24, 166, PALETTE["amber_dial"], 12, bold=True, font_name=FONT_HEADER)
+        self.feedback_text = arcade.Text(state.council_feedback, SCREEN_WIDTH // 2, SCREEN_HEIGHT - 102, PALETTE["amber_dial"], 13, anchor_x="center", bold=True, font_name=FONT_HEADER)
 
         self.exile_btn = UIButton(
             830, 134, 424, 40, "Изгнать решением Совета (2/3 поддержки)", "exile",
@@ -61,7 +75,7 @@ class CourtView(arcade.View):
             830, 82, 424, 40, "Предъявить прямую улику (лишить голоса)", "clue", font_size=12, font_name=FONT_SANS
         )
         self.to_duty_btn = UIButton(
-            830, 24, 424, 44, "Открыть дежурное окошко (День) →", "start_day",
+            830, 24, 424, 44, "Открыть дежурное окошко (День) >>", "start_day",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_SANS
         )
         self._bindings: list[tuple[str, callable]] = []
@@ -82,10 +96,17 @@ class CourtView(arcade.View):
 
     def _on_council_verdict(self, ev) -> None:
         self.feedback_text.text = ev.payload.get("message", self.state.council_feedback)
-        self.feedback_text.color = PALETTE["stamp_red"] if ev.name == "COUNCIL_CLUE_REJECTED" else PALETTE["amber_dial"]
+        is_rej = (ev.name == "COUNCIL_CLUE_REJECTED")
+        self.feedback_text.color = PALETTE["stamp_red"] if is_rej else PALETTE["amber_dial"]
+        if self.audio:
+            self.audio.play_sfx("stamp", volume=0.55)
+        self.ink_stamp.trigger("ФАЛЬШИВКА ОТКЛОНЕНА" if is_rej else "УЛИКА ПРИНЯТА СОВЕТОМ", is_positive=not is_rej)
 
     def _on_exiled(self, _ev) -> None:
         self.feedback_text.text = self.state.council_feedback
+        if self.audio:
+            self.audio.play_sfx("bell", volume=0.55)
+        self.ink_stamp.trigger("ПОСТАНОВЛЕНИЕ: ИЗГНАНИЕ", is_positive=False)
 
     def _build_court_residents(self) -> None:
         layout = self.repo.get_court_layout()
@@ -146,6 +167,9 @@ class CourtView(arcade.View):
             UIButton(SCREEN_WIDTH // 2 - 90, SCREEN_HEIGHT - 240 - len(matching[:6]) * 48, 180, 38, "Отмена", "cancel", bg_color=PALETTE["red_dim"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS)
         )
 
+    def on_update(self, delta_time: float) -> None:
+        self.ink_stamp.update(delta_time)
+
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         if self.clue_picker_open:
             for b in self.clue_picker_btns:
@@ -167,6 +191,8 @@ class CourtView(arcade.View):
             return
 
         if self.to_duty_btn.contains(x, y):
+            if self.audio:
+                self.audio.play_sfx("bell", volume=0.45)
             self.flow_ctrl.proceed_to_day_duty()
             return
 
@@ -196,8 +222,10 @@ class CourtView(arcade.View):
             if sp.collides_with_point((x, y)):
                 self.selected_char_id = cid
                 ch = self.state.characters[cid]
-                proven_tag = " [УЛИЧЁН СОВЕТОМ]" if cid in self.state.proven_cult_ids else ""
-                self.sel_text.text = f"Выбран на трибуне: {ch.name} ({ch.profession}) | {ch.house_label}{proven_tag}"
+                proven_tag = " [УЛИЧЁН]" if cid in self.state.proven_cult_ids else ""
+                board_tag = {"suspect": " | [!] ПОД ПОДОЗР.", "cleared": " | [+] АЛИБИ", "cult": " | [X] КУЛЬТИСТ"}.get(ch.player_tag, "")
+                tier = get_trust_tier_label(ch.player_relation)
+                self.sel_text.text = f"Выбран: {ch.name} ({ch.profession}) · {tier}{proven_tag}{board_tag}"
                 return
 
     def on_draw(self) -> None:
@@ -214,25 +242,37 @@ class CourtView(arcade.View):
                 if cid == self.selected_char_id:
                     arcade.draw_lrbt_rectangle_outline(sp.left, sp.right, sp.bottom, sp.top, PALETTE["gold"], 3)
 
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 72, SCREEN_HEIGHT, (*PALETTE["panel_dark"], 242))
+        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 72, SCREEN_HEIGHT, (*PALETTE["panel_dark"], 244))
+        arcade.draw_line(0, SCREEN_HEIGHT - 72, SCREEN_WIDTH, SCREEN_HEIGHT - 72, PALETTE["gold"], 1)
         standing = check_council_standing(self.state)
+        bal = get_council_balance(self.state)
+        if bal["dominant"] == "moonshiners":
+            dom_tag = "ОЗЛОБЛ. САМОГОНЩИКИ (РИСК 2/3!)" if bal["dominant_hostile"] else "Перевес: Самогонщики"
+        elif bal["dominant"] == "intelligentsia":
+            dom_tag = "ОЗЛОБЛ. ИНТЕЛЛИГЕНЦИЯ (РИСК 2/3!)" if bal["dominant_hostile"] else "Перевес: Интеллигенция"
+        else:
+            dom_tag = "Расклад ровный"
         self.header_text.text = (
             f"УТРЕННИЙ СОВЕТ ДЕРЕВНИ — СМЕНА {self.state.day}  |  "
             f"Настроение в посёлке: {'напряжённое' if self.state.village_anger >= 30 else 'спокойное'}"
         )
         self.standing_text.text = (
-            f"Явка на Совете: {standing['total']} жит.  |  Порог большинства (2/3): {standing['needed']} чел."
+            f"Явка: {standing['total']} | Порог 2/3: {standing['needed']} | За вас: {standing['support']} | "
+            f"Самогонщики {bal['moonshiners_inf']}% / Интел. {bal['intelligentsia_inf']}% ({dom_tag})"
         )
         self.header_text.draw()
         self.standing_text.draw()
 
+        draw_soviet_calendar(SCREEN_WIDTH - 110, SCREEN_HEIGHT - 104, self.state.day)
+
         if self.feedback_text.text:
-            arcade.draw_lrbt_rectangle_filled(120, SCREEN_WIDTH - 120, SCREEN_HEIGHT - 120, SCREEN_HEIGHT - 84, (*PALETTE["panel_dark"], 232))
-            arcade.draw_lrbt_rectangle_outline(120, SCREEN_WIDTH - 120, SCREEN_HEIGHT - 120, SCREEN_HEIGHT - 84, PALETTE["red_dim"], 2)
+            arcade.draw_lrbt_rectangle_filled(130, SCREEN_WIDTH - 130, SCREEN_HEIGHT - 120, SCREEN_HEIGHT - 84, (*PALETTE["panel_dark"], 236))
+            arcade.draw_lrbt_rectangle_outline(130, SCREEN_WIDTH - 130, SCREEN_HEIGHT - 120, SCREEN_HEIGHT - 84, PALETTE["red_dim"], 2)
             self.feedback_text.draw()
 
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, 194, (*PALETTE["panel_dark"], 244))
-        arcade.draw_line(0, 194, SCREEN_WIDTH, 194, PALETTE["red_dim"], 2)
+        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, 194, (*PALETTE["panel_dark"], 246))
+        arcade.draw_lrbt_rectangle_filled(12, 816, 10, 184, (*PALETTE["baize"], 45))
+        arcade.draw_line(0, 194, SCREEN_WIDTH, 194, PALETTE["gold"], 2)
         self.sel_text.draw()
         if self.state.last_night_findings:
             self.log_text.text = "Находки оперативников: " + " | ".join(self.state.last_night_findings[:2])
@@ -251,3 +291,4 @@ class CourtView(arcade.View):
             draw_dossier_panel(210, 180, SCREEN_WIDTH - 420, SCREEN_HEIGHT - 360, title_bar=True)
             for b in self.clue_picker_btns:
                 b.draw()
+        self.ink_stamp.draw()

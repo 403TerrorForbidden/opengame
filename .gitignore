@@ -1,1 +1,40 @@
-__pycache__
+# Виртуальные окружения (venv)
+venv/
+.venv/
+env/
+.env/
+ENV/
+
+# Кэш Python (__pycache__ и скомпилированные файлы)
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Локальные базы данных (SQLite и др.)
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Переменные окружения и секреты
+.env
+.env.local
+.env.*.local
+
+# Настройки IDE и редакторов
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Системные файлы (macOS / Windows)
+.DS_Store
+Thumbs.db
+
+# Логи и временные файлы
+*.log
+temp/
+tmp/

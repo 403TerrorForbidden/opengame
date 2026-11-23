@@ -198,11 +198,11 @@ class AsyncAssetLoader:
         if key in self._textures:
             return self._textures[key]
         try:
-            import cairosvg
-            png_bytes = cairosvg.svg2png(
-                bytestring=svg_xml.encode("utf-8"),
-                output_width=out_w * 2,
-                output_height=out_h * 2,
+            import resvg_py
+            png_bytes = resvg_py.svg_to_bytes(
+                svg_string=svg_xml,
+                width=out_w * 2,
+                height=out_h * 2,
             )
             with Image.open(io.BytesIO(png_bytes)) as im:
                 down = im.convert("RGBA").resize((out_w, out_h), Image.Resampling.LANCZOS)

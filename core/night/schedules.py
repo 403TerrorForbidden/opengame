@@ -1,0 +1,91 @@
+"""Ночные расписания жителей: кто где проводит каждую половину ночи."""
+
+import random
+from typing import Dict, List, Tuple
+
+from ..models.entities import GameState
+from .world import (
+    CULT_LOCATIONS,
+    INTEL_SPECIAL_LOC,
+    MOONSHINE_LOCATIONS,
+    direction_label,
+)
+from ..rules import get_living_residents
+
+def build_night_schedules(state: GameState) -> Dict[str, Dict[int, Tuple[int, str, str]]]:
+    schedules: Dict[str, Dict[int, Tuple[int, str, str]]] = {}
+    living = get_living_residents(state)
+
+    cultists = [c for c in living if c.layer2_faction == "cult" and not c.in_kpz]
+    site_idx = max(0, min(len(CULT_LOCATIONS) - 1, getattr(state, "cult_site_index", 1)))
+    cult_spot = CULT_LOCATIONS[site_idx]
+    moon_spot = random.choice(MOONSHINE_LOCATIONS)
+
+    intel_members = [c for c in living if c.layer1_faction == "intelligentsia" and not c.in_kpz]
+    intel_host = random.choice(intel_members) if intel_members else None
+
+    for c in state.characters.values():
+        if not c.alive or c.exiled:
+            sched = {1: (0, "dead", "Выбыл"), 2: (0, "dead", "Выбыл")}
+            schedules[c.char_id] = sched
+            c.last_night_schedule = sched
+            continue
+        if c.in_kpz:
+            sched = {1: (0, "kpz", "В КПЗ"), 2: (0, "kpz", "В КПЗ")}
+            schedules[c.char_id] = sched
+            c.last_night_schedule = sched
+            continue
+
+        h1: Tuple[int, str, str] = (c.house_ray, "home", f"Дома ({c.home_locative})")
+        h2: Tuple[int, str, str] = (c.house_ray, "home", f"Дома ({c.home_locative})")
+        out_half = random.choice((1, 2))
+        destination: Tuple[int, str, str] | None = None
+
+        if c.layer2_faction == "cult" and len(cultists) >= 1:
+            destination = cult_spot
+        elif c.layer1_faction == "moonshiners":
+            destination = moon_spot
+        elif c.layer1_faction == "intelligentsia":
+            if intel_host and intel_host.char_id != c.char_id and random.random() < 0.65:
+                destination = (
+                    intel_host.house_ray,
+                    "visit",
+                    f"В гостях у {intel_host.name} ({intel_host.house_label})",
+                )
+            else:
+                destination = INTEL_SPECIAL_LOC
+        else:
+            close_ids: List[str] = []
+            if c.love_id:
+                close_ids.append(c.love_id)
+            close_ids.extend(c.friend_ids)
+            valid_close = [
+                state.characters[cid]
+                for cid in close_ids
+                if cid in state.characters and state.characters[cid].alive and not state.characters[cid].in_kpz
+            ]
+            if valid_close and random.random() < 0.65:
+                peer = random.choice(valid_close)
+                destination = (
+                    peer.house_ray,
+                    "visit",
+                    f"В гостях у {peer.name} ({peer.house_label})",
+                )
+            elif random.random() < 0.30:
+                destination = (
+                    c.house_ray,
+                    "errand",
+                    f"По своим делам на окраине ({direction_label(c.house_ray)})",
+                )
+
+        if destination is not None:
+            if out_half == 1:
+                h1 = destination
+            else:
+                h2 = destination
+
+        sched = {1: h1, 2: h2}
+        schedules[c.char_id] = sched
+        c.last_night_schedule = sched
+
+    return schedules

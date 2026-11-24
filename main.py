@@ -6,6 +6,7 @@ from controllers.interrogation_ctrl import InterrogationController
 from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.event_bus import EventBus
+from core.logging_config import get_logger
 from data.asset_loader import AsyncAssetLoader
 from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
@@ -20,6 +21,8 @@ from ui.widgets import register_soviet_fonts
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 SCREEN_TITLE = "Свидетели Колобка — Совхоз «Заря-12» (1986)"
+
+logger = get_logger(__name__)
 
 
 class DetectiveGameWindow(arcade.Window):
@@ -62,7 +65,7 @@ class DetectiveGameWindow(arcade.Window):
             if layout:
                 self.loader.preload_court_textures(set(state.characters.keys()), layout)
         except Exception as exc:
-            print(f"[main] preload court textures: {exc}")
+            logger.warning("Не удалось предзагрузить текстуры суда: %s", exc)
 
     def _on_phase_changed(self, ev) -> None:
         self._switch_to_phase(ev.payload.get("phase", "morning_report"))

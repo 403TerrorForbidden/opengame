@@ -6,6 +6,10 @@ from typing import Dict, Optional, Tuple
 import arcade
 from PIL import Image, ImageDraw, ImageEnhance
 
+from core.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 
 class AsyncAssetLoader:
     """Фоновый загрузчик PNG + процедурный генератор советской бумаги, папки и ламповой виньетки."""
@@ -74,7 +78,7 @@ class AsyncAssetLoader:
         try:
             self.get_court_character_texture(char_id, crop_bottom, flip_x, brightness)
         except Exception as exc:
-            print(f"[AssetLoader] court tex '{char_id}': {exc}")
+            logger.warning("court tex '%s': %s", char_id, exc)
 
     # ------------------------------------------------- Процедурный СССР-антураж
     def get_soviet_paper_texture(self, width: int = 920, height: int = 580, tone: str = "paper") -> arcade.Texture:
@@ -213,7 +217,7 @@ class AsyncAssetLoader:
                 self._textures[key] = tex
                 return tex
         except Exception as exc:
-            print(f"[AssetLoader] SVG '{key}' fallback: {exc}")
+            logger.warning("SVG '%s' fallback: %s", key, exc)
             return None
 
     def get_svg_soviet_emblem(self, size: int = 96) -> Optional[arcade.Texture]:

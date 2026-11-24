@@ -1,0 +1,88 @@
+"""Отношения с жителями и расклад фракционных сил.
+
+Модуль отвечает только за базовые операции над отношениями: границы значений,
+списки живых жителей и членов фракций, враждебность, ссоры и сдвиг отношений.
+"""
+
+from typing import Dict, List, Optional
+
+from ..models.entities import Character, GameState
+
+
+def clamp(val: int, low: int = -100, high: int = 100) -> int:
+    return max(low, min(high, val))
+
+
+def get_living_residents(state: GameState) -> List[Character]:
+    return [c for c in state.characters.values() if c.alive and not c.exiled]
+
+
+def get_faction_members(state: GameState, faction: str) -> List[Character]:
+    return [c for c in get_living_residents(state) if c.layer1_faction == faction]
+
+
+def get_dominant_faction(state: GameState) -> Optional[str]:
+    """Возвращает фракцию, захватившую доминирование в Совете (влияние >= 30 и отрыв от конкурента)."""
+    inf = getattr(state, "faction_influence", {"moonshiners": 0, "intelligentsia": 0})
+    m_inf = inf.get("moonshiners", 0)
+    i_inf = inf.get("intelligentsia", 0)
+    if m_inf >= 30 and m_inf >= i_inf + 10:
+        return "moonshiners"
+    if i_inf >= 30 and i_inf >= m_inf + 10:
+        return "intelligentsia"
+    return None
+
+
+def is_faction_hostile(state: GameState, faction: str) -> bool:
+    if faction not in ("moonshiners", "intelligentsia"):
+        return False
+    if getattr(state, "faction_betrayed", {}).get(faction, False):
+        return True
+    members = get_faction_members(state, faction)
+    if not members:
+        return False
+    avg_rel = sum(c.player_relation for c in members) / len(members)
+    leader_hostile = any(c.is_faction_leader and c.player_relation <= -20 for c in members)
+    return leader_hostile or avg_rel <= -15
+
+
+def mark_faction_quarrel(state: GameState, target: Character, severity: int = 1) -> None:
+    """Фиксирует ссору/удар по члену фракции; если фракция уже возвышена в Совете — она готовит импичмент."""
+    f = target.layer1_faction
+    if f not in ("moonshiners", "intelligentsia"):
+        return
+    if not hasattr(state, "faction_betrayed"):
+        state.faction_betrayed = {"moonshiners": False, "intelligentsia": False}
+    if severity >= 2 or target.is_faction_leader or target.player_relation <= -25:
+        if state.faction_influence.get(f, 0) >= 30:
+            state.faction_betrayed[f] = True
+
+
+def shift_faction_relation(state: GameState, faction: str, delta: int) -> None:
+    """Меняет отношение клана; при росте дружбы с одной фракцией отношения с конкурирующей падают."""
+    if faction == "civilian":
+        return
+
+    rival = None
+    if faction == "moonshiners":
+        rival = "intelligentsia"
+    elif faction == "intelligentsia":
+        rival = "moonshiners"
+
+    for c in get_living_residents(state):
+        if c.layer1_faction == faction:
+            c.player_relation = clamp(c.player_relation + delta)
+        elif rival and c.layer1_faction == rival and delta > 0:
+            c.player_relation = clamp(c.player_relation - max(3, delta // 2))
+
+
+def get_trust_tier_label(relation: int) -> str:
+    if relation >= 60:
+        return "Свой человек"
+    if relation >= 35:
+        return "Доверяет"
+    if relation >= 15:
+        return "Расположен"
+    if relation >= -10:
+        return "Настороже"
+    return "Враждебен"

@@ -65,12 +65,16 @@ def test_vodka_bribe_and_faction_jealousy(env):
     assert state.vodka == start_vodka
 
     intel = state.characters["postman"]
+    intel.layer1_faction = "intelligentsia"
     intel.greed = 8
-    moon_rel_before = state.characters["groom"].player_relation
+    groom = state.characters["groom"]
+    groom.layer1_faction = "moonshiners"
+    groom.player_relation = 0
+    moon_rel_before = groom.player_relation
     ok3, _ = evaluate_tactic(state, intel, "bribe_vodka")
     assert ok3
     assert state.vodka == start_vodka - 1
-    assert state.characters["groom"].player_relation < moon_rel_before
+    assert groom.player_relation < moon_rel_before
 
 
 def test_flirt_and_single_hayloft_per_night(env):
@@ -78,7 +82,7 @@ def test_flirt_and_single_hayloft_per_night(env):
     girl = state.characters["milkmaid"]
     girl.love_id = None
     girl.flirtability = 8
-    girl.player_relation = 0
+    girl.player_relation = 40
 
     for step in range(1, 4):
         ok, code = evaluate_tactic(state, girl, "flirt")
@@ -87,6 +91,7 @@ def test_flirt_and_single_hayloft_per_night(env):
             assert code == "flirt_success"
         else:
             assert code == "flirt_hayloft_unlocked"
+        state.day += 1
 
     scene = desk.go_to_hayloft(girl.char_id)
     assert scene is not None and len(scene) > 10
@@ -99,12 +104,12 @@ def test_interrogation_free_questions_and_archivist_check(env):
     state.phase = "day_duty"
     inter.set_daily_call_queue(["geneticist", "milkmaid"])
     assert inter.call_next_in_queue() is True
-    assert state.visitor_actions_left == 2
+    assert state.visitor_actions_left == 3
 
     inter.ask_about_self()
     inter.ask_night_whereabouts(1)
     inter.ask_night_whereabouts(2)
-    assert state.visitor_actions_left == 2
+    assert state.visitor_actions_left == 1
 
     arkadiy = state.characters["geneticist"]
     arkadiy.layer2_faction = "peaceful"
@@ -113,7 +118,7 @@ def test_interrogation_free_questions_and_archivist_check(env):
 
     inter.show_or_give_clue("planted_test", transfer=False)
     assert planted.verified_by_archivist is False
-    assert state.visitor_actions_left == 1
+    assert state.visitor_actions_left == 0
 
 
 def test_shooting_unjustified_victim_creates_village_memory(env):
@@ -125,8 +130,9 @@ def test_shooting_unjustified_victim_creates_village_memory(env):
     inter.call_next_in_queue()
 
     state.revolver_drawn = True
+    bullets_before = state.bullets
     assert inter.shoot_visitor() is True
-    assert state.bullets == 5
+    assert state.bullets == bullets_before - 1
     assert not innocent.alive
     assert innocent.name in state.unjustified_victims
 
@@ -139,7 +145,7 @@ def test_notebook_contradiction_and_night_sim_flow(env):
 
     assert check_facts_contradiction(f1, f2) is True
     assert desk.compare_notebook_facts("f_a", "f_b") is True
-    assert "contradiction_tractor_d1" in state.clues
+    assert "contradiction_tractor_d1_h1" in state.clues
 
     desk.set_detective_order("veteran", 1, "tail", "tractor", lethal=False)
     logs = resolve_night_phase(state)

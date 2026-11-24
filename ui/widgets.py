@@ -1,7 +1,10 @@
 import math
 from pathlib import Path
 import arcade
+from core.logging_config import get_logger
 from core.text_utils import paginate_text
+
+logger = get_logger(__name__)
 
 # Строгая палитра позднего СССР (1986): архивная бумага, картон дела, сталь МВД, сукно, сургуч
 PALETTE = {
@@ -47,9 +50,9 @@ def register_soviet_fonts(font_dir: Path) -> None:
             arcade.load_font(str(ttf))
             loaded.append(ttf.name)
         except Exception as exc:
-            print(f"[Fonts] Ошибка загрузки {ttf.name}: {exc}")
+            logger.warning("Ошибка загрузки %s: %s", ttf.name, exc)
     if loaded:
-        print(f"[Fonts] Загружены советские шрифты: {', '.join(loaded)}")
+        logger.info("Загружены советские шрифты: %s", ", ".join(loaded))
 
 
 

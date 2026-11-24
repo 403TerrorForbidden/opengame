@@ -3,6 +3,10 @@ from pathlib import Path
 from typing import Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont
 
+from core.logging_config import get_logger
+
+logger = get_logger(__name__)
+
 SVG_SOVIET_EMBLEM = """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
   <circle cx="60" cy="60" r="54" fill="#701814" stroke="#ba9442" stroke-width="3.5"/>
@@ -205,5 +209,5 @@ def render_svg_to_png_bytes(svg_xml: str, out_w: int, out_h: int) -> Optional[by
             down.save(buf, format="PNG")
             return buf.getvalue()
     except Exception as exc:
-        print(f"[ProceduralAssets] SVG render fallback: {exc}")
+        logger.warning("SVG render fallback: %s", exc)
         return None

@@ -2,6 +2,10 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List
 
+from core.logging_config import get_logger
+
+_logger = get_logger(__name__)
+
 
 @dataclass
 class GameEvent:
@@ -25,5 +29,7 @@ class EventBus:
 
     def publish(self, event_name: str, **payload: Any) -> None:
         event = GameEvent(name=event_name, payload=payload)
-        for handler in list(self._subscribers.get(event_name, ())):
+        handlers = list(self._subscribers.get(event_name, ()))
+        _logger.debug("%s -> %d подписчик(ов) | %s", event_name, len(handlers), payload)
+        for handler in handlers:
             handler(event)

@@ -10,7 +10,8 @@ from core.generator import create_new_game
 from core.night_sim import resolve_night_phase
 from data.asset_loader import AsyncAssetLoader
 from data.db_manager import DatabaseManager
-from data.dialogue_db import WITNESS_REPORT_TEMPLATES, format_line, pick_greeting
+from data.dialogue_db import format_line, pick_greeting
+from data.dialogues import VOICE_PROFILES
 from data.repositories import SceneRepository
 
 
@@ -58,8 +59,8 @@ def run_data_diagnostics():
     print(f"• Ачивка в БД: {first_ach['title']} — {first_ach['description']}")
 
     print("\n=== 3. ПРОВЕРКА ШАБЛОНОВ ДИАЛОГОВ ===")
-    greet, emo = pick_greeting(35)
-    tpl = next(iter(WITNESS_REPORT_TEMPLATES))
+    greet, emo = pick_greeting("chairman", 35)
+    tpl = VOICE_PROFILES["postman"]["witness_intro"][0]
     line = format_line(tpl, target="Почтальон Егор", half=1, location="Капище в чаще")
     print(f"• Приветствие ({emo}): {greet}")
     print(f"• Свидетельство: {line}")

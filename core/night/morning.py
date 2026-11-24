@@ -1,0 +1,43 @@
+"""Утренний переход: выпуск из КПЗ, анонимка, новые заявления и дело Громова."""
+
+import random
+from typing import List
+
+from ..models.entities import AnonymousNote, Character, GameState
+from .gromov_story import advance_gromov_story
+from .incidents import generate_daily_incidents
+
+
+def apply_morning_transition(state: GameState, living: List[Character]) -> List[str]:
+    """Завершает ночь, готовит новый день и возвращает утренние записи."""
+    logs: List[str] = []
+    # 5. Освобождение из КПЗ и генерация утренней анонимной записки + дневных заявлений
+    for c in state.characters.values():
+        if c.in_kpz:
+            c.in_kpz = False
+            logs.append(f"{c.name} выпущен(а) из КПЗ наутро.")
+
+    state.active_note = None
+    factions = ["moonshiners", "intelligentsia", "cult"]
+    sender = random.choice(factions)
+    targets = [c for c in living if c.layer1_faction != sender and c.layer2_faction != sender]
+    if targets:
+        t_char = random.choice(targets)
+        act_type = random.choice(["arrest_kpz", "search_home"])
+        action_hint = "посади в КПЗ до конца сегодняшней смены" if act_type == "arrest_kpz" else "обыщи его(её) избу сегодня ночью"
+        state.active_note = AnonymousNote(
+            sender_faction=sender,
+            target_id=t_char.char_id,
+            action_type=act_type,
+            text=f"Анонимная записка под дверью: «Убери с дороги {t_char.name} — {action_hint}. Мы в долгу не останемся».",
+        )
+
+    state.day += 1
+    state.calls_left_today = 6
+    state.revolver_drawn = False
+    state.hayloft_visited_tonight = False
+    state.ammo_bought_tonight = False
+    state.council_feedback = ""
+    generate_daily_incidents(state)
+    advance_gromov_story(state, logs)
+    return logs

@@ -5,10 +5,10 @@ import arcade
 from core.entities import GameState
 from ui.widgets import (
     FONT_BODY,
-    FONT_CONDENSED,
     FONT_HEADER,
     FONT_SANS,
     PALETTE,
+    CrispText,
     UIButton,
     draw_dossier_panel,
 )
@@ -33,9 +33,9 @@ class MapOverlay:
             26, screen_h - 54, 290, 38, "Следы по блокноту: ВКЛ", "toggle_tracks",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS
         )
-        self.sector_lbl = arcade.Text("", 336, screen_h - 35, PALETTE["amber_dial"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED)
-        self.tip_title = arcade.Text("", 0, 0, PALETTE["red_dim"], 13, bold=True, font_name=FONT_HEADER)
-        self.tip_desc = arcade.Text("", 0, 0, PALETTE["ink"], 12, multiline=True, width=540, anchor_y="top", font_name=FONT_BODY)
+        self.sector_lbl = CrispText("", 336, screen_h - 35, PALETTE["amber_dial"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER)
+        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, bold=True, font_name=FONT_HEADER)
+        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, multiline=True, width=540, anchor_y="top", font_name=FONT_BODY)
 
         self.house_resident_map = {}
         house_objs = [o for o in self.objects if o.get("type") == "house"]
@@ -43,6 +43,15 @@ class MapOverlay:
         for idx, h_obj in enumerate(house_objs):
             if idx < len(chars):
                 self.house_resident_map[id(h_obj)] = chars[idx]
+
+        self._fallback_house_labels: list[CrispText] = [
+            CrispText(
+                ch.name.split()[-1], round(ch.house_x), round(ch.house_y - 22),
+                PALETTE["ink"], 12, anchor_x="center", bold=True, font_name=FONT_SANS,
+            )
+            for ch in self.state.characters.values()
+            if ch.house_x > 0
+        ]
 
     def on_mouse_motion(self, x: float, y: float) -> None:
         self.close_btn.on_mouse_motion(x, y)
@@ -64,9 +73,9 @@ class MapOverlay:
         if not self.show_tracks:
             return
         ray_targets = {
-            1: (180, self.screen_h - 140),   # Запад
-            2: (self.screen_w // 2, self.screen_h - 90),  # Север
-            3: (self.screen_w - 180, self.screen_h - 140), # Восток
+            1: (180, self.screen_h - 140),
+            2: (self.screen_w // 2, self.screen_h - 90),
+            3: (self.screen_w - 180, self.screen_h - 140),
         }
         seen_pairs = set()
         for f in self.state.facts[-16:]:
@@ -80,7 +89,7 @@ class MapOverlay:
                 continue
             seen_pairs.add(key)
             tx, ty = ray_targets[f.ray]
-            arcade.draw_line(ch.house_x, ch.house_y, tx, ty, (*PALETTE["stamp_red"], 175), 3)
+            arcade.draw_line(round(ch.house_x), round(ch.house_y), tx, ty, (*PALETTE["stamp_red"], 175), 3)
             arcade.draw_circle_filled(tx, ty, 7, PALETTE["stamp_red"])
 
         if self.state.known_cult_site_ray in ray_targets:
@@ -95,13 +104,13 @@ class MapOverlay:
                 arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w - 40, self.screen_h - 40),
             )
         else:
-            # Стилизованная схема лучей, если текстура карты отсутствует
             draw_dossier_panel(40, 40, self.screen_w - 80, self.screen_h - 110, title_bar=False)
             for ch in self.state.characters.values():
                 if ch.house_x > 0:
                     col = PALETTE["red_dim"] if ch.player_tag == "cult" else (PALETTE["baize"] if ch.cleared_by_alibi else PALETTE["ink"])
-                    arcade.draw_circle_filled(ch.house_x, ch.house_y, 12, col)
-                    arcade.draw_text(ch.name.split()[-1], ch.house_x, ch.house_y - 22, PALETTE["ink"], 10, anchor_x="center", bold=True, font_name=FONT_SANS)
+                    arcade.draw_circle_filled(round(ch.house_x), round(ch.house_y), 12, col)
+            for lbl in self._fallback_house_labels:
+                lbl.draw()
 
         self._draw_recorded_tracks()
         ray_names = {1: "ЗАПАД (Капище в чаще)", 2: "СЕВЕР (Потайная печь)", 3: "ВОСТОК (Сгоревшая мельница)"}
@@ -112,7 +121,7 @@ class MapOverlay:
         self.sector_lbl.draw()
 
         if self.hovered_obj:
-            hx, hy = self.hovered_obj.get("x", 0), self.hovered_obj.get("y", 0)
+            hx, hy = round(self.hovered_obj.get("x", 0)), round(self.hovered_obj.get("y", 0))
             arcade.draw_circle_outline(hx, hy, 22, PALETTE["red_dim"], 3)
 
             res_char = self.house_resident_map.get(id(self.hovered_obj))
@@ -127,9 +136,9 @@ class MapOverlay:
                 desc_str = self.hovered_obj.get("desc", "")
 
             bw, bh = 580, 174
-            bx = min(self.screen_w - bw - 30, max(30, hx - bw // 2))
+            bx = round(min(self.screen_w - bw - 30, max(30, hx - bw // 2)))
             by = hy + 28 if hy < self.screen_h - (bh + 50) else hy - bh - 22
-            by = max(30, min(by, self.screen_h - bh - 30))
+            by = round(max(30, min(by, self.screen_h - bh - 30)))
 
             draw_dossier_panel(bx, by, bw, bh, title_bar=True)
             self.tip_title.text = title_str
@@ -143,3 +152,4 @@ class MapOverlay:
 
         self.tracks_btn.draw()
         self.close_btn.draw()
+

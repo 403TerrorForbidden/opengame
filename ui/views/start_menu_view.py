@@ -6,12 +6,13 @@ from data.db_manager import DatabaseManager
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
-    FONT_CONDENSED,
     FONT_HAND,
+    FONT_HEADER,
     FONT_MONO,
     FONT_POSTER,
     FONT_SANS,
     PALETTE,
+    CrispText,
     UIButton,
     draw_dossier_panel,
     draw_stamp_oval,
@@ -41,13 +42,13 @@ class StartMenuView(arcade.View):
         self.divider_tex = loader.get_svg_divider(560, 22) if loader else None
         self.show_brief = False
 
-        self.banner_title = arcade.Text(
+        self.banner_title = CrispText(
             "СЕЛЬСКИЙ СОВЕТ НАРОДНЫХ ДЕПУТАТОВ  ·  ОТДЕЛЕНИЕ МИЛИЦИИ  ·  с. «ЗАРЯ-12»",
             SCREEN_WIDTH // 2, SCREEN_HEIGHT - 48,
-            PALETTE["gold"], 14, anchor_x="center", anchor_y="center",
-            bold=True, font_name=FONT_CONDENSED,
+            PALETTE["gold"], 15, anchor_x="center", anchor_y="center",
+            bold=True, font_name=FONT_HEADER,
         )
-        self.banner_sub = arcade.Text(
+        self.banner_sub = CrispText(
             "РАЙОННЫЙ ОТДЕЛ ВНУТРЕННИХ ДЕЛ  ·  ОСОБОЕ ДЕЛОПРОИЗВОДСТВО  ·  ОКТЯБРЬ 1986",
             SCREEN_WIDTH // 2, SCREEN_HEIGHT - 78,
             PALETTE["paper"], 12, anchor_x="center", anchor_y="center",
@@ -55,34 +56,34 @@ class StartMenuView(arcade.View):
         )
 
         self.grif_lines = [
-            arcade.Text("ЭКЗ. № 1", 56, SCREEN_HEIGHT - 134, PALETTE["red_dim"], 13, bold=True, font_name=FONT_BOOK),
-            arcade.Text("СТРОГО СЕКРЕТНО", 56, SCREEN_HEIGHT - 160, PALETTE["red_dim"], 13, bold=True, font_name=FONT_CONDENSED),
-            arcade.Text("ДЕЛО № 14/1986", 56, SCREEN_HEIGHT - 184, PALETTE["ink_soft"], 11, bold=True, font_name=FONT_MONO),
-            arcade.Text("Инв. № 408 · 12.X.86", 56, SCREEN_HEIGHT - 205, PALETTE["ink_soft"], 10, font_name=FONT_MONO),
+            CrispText("ЭКЗ. № 1", 56, SCREEN_HEIGHT - 134, PALETTE["red_dim"], 13, bold=True, font_name=FONT_BOOK),
+            CrispText("СТРОГО СЕКРЕТНО", 56, SCREEN_HEIGHT - 160, PALETTE["red_dim"], 13, bold=True, font_name=FONT_HEADER),
+            CrispText("ДЕЛО № 14/1986", 56, SCREEN_HEIGHT - 184, PALETTE["ink_soft"], 12, bold=True, font_name=FONT_MONO),
+            CrispText("Инв. № 408 · 12.X.86", 56, SCREEN_HEIGHT - 206, PALETTE["ink_soft"], 12, font_name=FONT_MONO),
         ]
 
-        self.title = arcade.Text(
+        self.title = CrispText(
             "СВИДЕТЕЛИ КОЛОБКА",
             SCREEN_WIDTH // 2, SCREEN_HEIGHT - 168,
             PALETTE["ink"], 36, anchor_x="center", bold=True, font_name=FONT_POSTER,
         )
-        self.title_line = arcade.Text(
+        self.title_line = CrispText(
             "ДЕТЕКТИВНАЯ ХРОНИКА  ·  СОВХОЗ «ЗАРЯ-12»",
             SCREEN_WIDTH // 2, SCREEN_HEIGHT - 210,
             PALETTE["red_dim"], 15, anchor_x="center", bold=True, font_name=FONT_BOOK,
         )
 
-        self.epigraph = arcade.Text(
+        self.epigraph = CrispText(
             "«Тишина в тайге обманчива. Особенно в октябре восемьдесят шестого.»",
             SCREEN_WIDTH // 2, 134, PALETTE["ink_soft"], 16,
             anchor_x="center", font_name=FONT_HAND,
         )
-        self.footer = arcade.Text(
+        self.footer = CrispText(
             "СОСТАВЛЕНО: ст. лейтенант __________________       УТВЕРЖДАЮ: __________________",
-            SCREEN_WIDTH // 2, 98, PALETTE["ink_soft"], 11,
+            SCREEN_WIDTH // 2, 98, PALETTE["ink_soft"], 12,
             anchor_x="center", font_name=FONT_MONO,
         )
-        self.info_text = arcade.Text(
+        self.info_text = CrispText(
             "", SCREEN_WIDTH // 2, 74, PALETTE["red_dim"], 12,
             anchor_x="center", anchor_y="top", align="center", multiline=True, width=1040,
             bold=True, font_name=FONT_BODY,
@@ -110,24 +111,24 @@ class StartMenuView(arcade.View):
         ]
 
         # Запасные надписи для штемпеля, если CairoSVG недоступен
-        self.stamp_label = arcade.Text(
+        self.stamp_label = CrispText(
             "УТВЕРЖДЕНО", SCREEN_WIDTH - 156, SCREEN_HEIGHT - 154,
-            PALETTE["red_dim"], 13, anchor_x="center", bold=True, font_name=FONT_CONDENSED,
+            PALETTE["red_dim"], 14, anchor_x="center", bold=True, font_name=FONT_HEADER,
         )
-        self.stamp_sub = arcade.Text(
+        self.stamp_sub = CrispText(
             "РОВД // ЗАРЯ-12", SCREEN_WIDTH - 156, SCREEN_HEIGHT - 174,
-            PALETTE["red_dim"], 10, anchor_x="center", bold=True, font_name=FONT_MONO,
+            PALETTE["red_dim"], 12, anchor_x="center", bold=True, font_name=FONT_MONO,
         )
-        self.stamp_date = arcade.Text(
+        self.stamp_date = CrispText(
             "12 / X / 1986", SCREEN_WIDTH - 156, SCREEN_HEIGHT - 194,
-            PALETTE["red_dim"], 10, anchor_x="center", font_name=FONT_MONO,
+            PALETTE["red_dim"], 12, anchor_x="center", font_name=FONT_MONO,
         )
 
-        self.brief_title = arcade.Text(
+        self.brief_title = CrispText(
             "СПРАВКА ПО ДЕЛУ № 14/1986 · ПРОПАЖА ЛЕЙТЕНАНТА ГРОМОВА",
             SCREEN_WIDTH // 2, 514, PALETTE["red_dim"], 14, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_BOOK,
         )
-        self.brief_body = arcade.Text(
+        self.brief_body = CrispText(
             (
                 "Три дня назад участковый лейтенант Пётр Громов ушёл в ночной обход лесной просеки "
                 "и не вернулся. Дорога на райцентр размыта, связь с областью оборвана.\n\n"

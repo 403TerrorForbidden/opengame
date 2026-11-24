@@ -286,5 +286,7 @@ def create_new_game(map_objects: List[dict] | None = None) -> GameState:
     state.detectives["rookie"] = DetectiveAgent(
         agent_id="rookie", name="Стажёр Костя (Новичок)", experience=3, stealth=8, combat=3
     )
+    from ..night.story_director import seed_story_leads
+    seed_story_leads(state)
     _seed_zero_night(state)
     return state

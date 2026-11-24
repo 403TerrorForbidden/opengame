@@ -2,7 +2,7 @@ import arcade
 from core.audio_manager import AudioManager
 from core.text_utils import paginate_text
 from data.asset_loader import AsyncAssetLoader
-from ui.widgets import FONT_BODY, FONT_CONDENSED, FONT_MONO, FONT_SANS, PALETTE, UIButton
+from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, CrispText, UIButton
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
@@ -38,18 +38,18 @@ class HayloftView(arcade.View):
             sp.scale_y = SCREEN_HEIGHT / max(1, sp.height)
             self.bg_list.append(sp)
 
-        self.title_txt = arcade.Text(
+        self.title_txt = CrispText(
             f"НОЧНОЙ СЕНОВАЛ // СВИДАНИЕ: {partner_name.upper()}",
-            SCREEN_WIDTH // 2, SCREEN_HEIGHT - 46, PALETTE["amber_dial"], 16,
-            anchor_x="center", bold=True, font_name=FONT_CONDENSED
+            SCREEN_WIDTH // 2, SCREEN_HEIGHT - 46, PALETTE["amber_dial"], 18,
+            anchor_x="center", bold=True, font_name=FONT_HEADER
         )
-        self.body_txt = arcade.Text(
+        self.body_txt = CrispText(
             self.pages[0],
-            SCREEN_WIDTH // 2, 236, PALETTE["paper"], 14, width=920, multiline=True,
+            SCREEN_WIDTH // 2, 236, PALETTE["paper"], 15, width=920, multiline=True,
             anchor_x="center", anchor_y="top", align="center", font_name=FONT_BODY
         )
-        self.page_txt = arcade.Text(
-            "", SCREEN_WIDTH - 170, 96, PALETTE["paper_dark"], 11,
+        self.page_txt = CrispText(
+            "", SCREEN_WIDTH - 170, 96, PALETTE["paper_dark"], 12,
             anchor_x="right", font_name=FONT_MONO
         )
         self.back_btn = UIButton(

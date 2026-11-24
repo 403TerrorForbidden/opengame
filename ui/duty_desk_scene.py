@@ -30,7 +30,6 @@ class DutyDeskScene:
         self.desk_sprites = arcade.SpriteList()
         self.interactive_props: list[tuple[str, arcade.Sprite]] = []
 
-        self.visitor_sprite = arcade.Sprite()
         c_cfg = self.win_cfg.get("character", {})
         self.char_x = float(c_cfg.get("x", SCREEN_WIDTH // 2))
         self.char_target_y = float(c_cfg.get("target_y", SCREEN_HEIGHT // 2 + 20))
@@ -38,22 +37,16 @@ class DutyDeskScene:
         self.char_scale = float(c_cfg.get("scale", 0.95))
         self.visitor_cur_y = self.char_hidden_y
         self.visitor_goal_y = self.char_hidden_y
+
+        blank_tex = arcade.make_soft_square_texture(4, (0, 0, 0, 0), outer_alpha=0)
+        self.visitor_sprite = arcade.Sprite(blank_tex)
+        self.visitor_sprite.center_x = self.char_x
+        self.visitor_sprite.center_y = self.char_hidden_y
+        self.visitor_sprite.visible = False
         self.char_sprites.append(self.visitor_sprite)
 
         self.hovered_prop: str | None = None
         self.hovered_sprite: arcade.Sprite | None = None
-        self._prop_hints = {
-            "phone": "ТЕЛЕФОН ДЕЖУРНОГО — Вызов свидетелей",
-            "notebook": "ЖУРНАЛ УЧЁТА — Картотека, Совет и сверка",
-            "map": "КАРТА «ЗАРЯ-12» — Схема посёлка и лучи",
-            "revolver": "ТАБЕЛЬНЫЙ НАГАН — Достать / убрать в кобуру",
-            "gun": "ТАБЕЛЬНЫЙ НАГАН — Достать / убрать в кобуру",
-        }
-        self._hover_label = arcade.Text(
-            "", SCREEN_WIDTH // 2, 0, (230, 218, 190), 12,
-            anchor_x="center", anchor_y="center", bold=True,
-            font_name=("PT Sans", "DejaVu Sans"),
-        )
 
         self._setup_window()
         self._setup_desk()
@@ -134,7 +127,9 @@ class DutyDeskScene:
             self.visitor_sprite.scale = self.char_scale
         self.visitor_sprite.center_x = self.char_x
         self.visitor_cur_y = self.char_hidden_y
+        self.visitor_sprite.center_y = self.char_hidden_y
         self.visitor_goal_y = self.char_target_y
+        self.visitor_sprite.visible = True
 
     def set_emotion(self, char_id: str, emotion: str) -> None:
         tex = self.loader.get_character_texture(char_id, emotion)
@@ -144,6 +139,7 @@ class DutyDeskScene:
             self.visitor_sprite.texture = self.loader.make_fallback_card_texture(
                 f"char_{char_id}_{emotion}", 260, 320, (70, 62, 52, 255), label=f"{char_id.upper()}\n[{emotion}]"
             )
+        self.visitor_sprite.visible = True
 
     def hide_visitor(self) -> None:
         self.visitor_goal_y = self.char_hidden_y
@@ -153,6 +149,10 @@ class DutyDeskScene:
         if abs(diff) > 0.5:
             self.visitor_cur_y += diff * min(1.0, dt * 7.5)
             self.visitor_sprite.center_y = self.visitor_cur_y
+        elif self.visitor_goal_y == self.char_hidden_y:
+            self.visitor_cur_y = self.char_hidden_y
+            self.visitor_sprite.center_y = self.char_hidden_y
+            self.visitor_sprite.visible = False
 
     def hit_test_desk_prop(self, x: float, world_y: float) -> str | None:
         for name, sp in reversed(self.interactive_props):
@@ -167,26 +167,22 @@ class DutyDeskScene:
             if sp.collides_with_point((x, world_y)):
                 self.hovered_prop = name
                 self.hovered_sprite = sp
-                key = next((k for k in self._prop_hints if k in name.lower()), "")
-                self._hover_label.text = self._prop_hints.get(key, name.upper())
                 break
 
     def draw(self) -> None:
         arcade.draw_lrbt_rectangle_filled(-60, SCREEN_WIDTH + 60, -1500, SCREEN_HEIGHT + 200, (24, 19, 15))
+        # Тёмная обшивка подоконника между окошком и рабочим столом, чтобы переход камеры был цельным
+        arcade.draw_lrbt_rectangle_filled(-60, SCREEN_WIDTH + 60, -180, 24, (34, 25, 18))
+        arcade.draw_line(-60, 0, SCREEN_WIDTH + 60, 0, (62, 46, 32), 2)
         self.char_sprites.draw()
         self.window_sprites.draw()
         self.desk_sprites.draw()
         if self.hovered_sprite is not None:
             sp = self.hovered_sprite
-            arcade.draw_lrbt_rectangle_outline(sp.left - 4, sp.right + 4, sp.bottom - 4, sp.top + 4, (224, 172, 82, 220), 2)
-            lx = max(210.0, min(SCREEN_WIDTH - 210.0, sp.center_x))
-            ly = max(
-                self.desk_offset_y + 56.0,
-                min(self.desk_offset_y + SCREEN_HEIGHT - 74.0, sp.top + 20.0),
+            arcade.draw_lrbt_rectangle_outline(
+                round(sp.left - 4), round(sp.right + 4),
+                round(sp.bottom - 4), round(sp.top + 4),
+                (224, 172, 82, 220), 2,
             )
-            arcade.draw_lrbt_rectangle_filled(lx - 205, lx + 205, ly - 14, ly + 14, (20, 20, 18, 236))
-            arcade.draw_lrbt_rectangle_outline(lx - 205, lx + 205, ly - 14, ly + 14, (186, 148, 66, 220), 1)
-            self._hover_label.x = lx
-            self._hover_label.y = ly
-            self._hover_label.draw()
+
 

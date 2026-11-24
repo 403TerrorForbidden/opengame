@@ -7,6 +7,7 @@ from core.rules import (
     clamp,
     find_contradiction_pairs_for_char,
     hand_over_clue,
+    shift_composure,
     will_cover_for,
 )
 from data.dialogue_db import (
@@ -199,16 +200,19 @@ class ClueInterrogationService:
         clue.examined = True
         if clue.target_id == v.char_id:
             if clue.category == "explicit_cult":
+                shift_composure(v, -28)
                 if not clue.is_planted:
                     self.state.proven_cult_ids.add(v.char_id)
                 reply, emo = CLUE_INSPECT_RESPONSES["self_cult"]
             elif clue.category == "ambiguous_flour":
+                shift_composure(v, -12)
                 reply, emo = CLUE_INSPECT_RESPONSES["self_flour"]
                 if v.bravery <= 5 or v.player_relation >= 30:
                     outing = self.crack_real_night_outing(v, tag="Оправдание")
                     if outing:
                         reply = f"{reply} Зато точно знаю: {outing}"
             elif clue.category == "contradiction":
+                shift_composure(v, -22)
                 if v.layer2_faction == "cult":
                     reply = (
                         "Ну перепутал время, с кем не бывает! Вышел на пять минут засов на воротах проверить — "
@@ -243,6 +247,7 @@ class ClueInterrogationService:
                     reply = f"Ладно, поймал(а)... На самом деле я {where_txt}. Грех за мной простой: {v.secret}"
                     emo = "afraid"
             else:
+                shift_composure(v, -10)
                 reply, emo = CLUE_INSPECT_RESPONSES["self_other"]
                 if clue.category == "ambiguous_book":
                     v.shared_sin = True
@@ -273,6 +278,7 @@ class ClueInterrogationService:
 
         if matched_pair:
             f1, f2 = matched_pair
+            shift_composure(v, -26)
             self.state.contradiction_targets.add(v.char_id)
             clue_id = f"contradiction_{v.char_id}_d{self.state.day}_h{f1.half}"
             if clue_id not in self.state.clues:
@@ -296,7 +302,7 @@ class ClueInterrogationService:
                         break
                 if cult_ray > 0:
                     self.state.known_cult_site_ray = cult_ray
-                if v.char_id in self.state.proven_cult_ids or len(pairs) >= 2:
+                if v.char_id in self.state.proven_cult_ids or len(pairs) >= 2 or v.nerve_state == "cracked":
                     reply = random.choice(CONFRONTATION_REPLIES["cult_cracked"])
                     self.state.proven_cult_ids.add(v.char_id)
                 else:

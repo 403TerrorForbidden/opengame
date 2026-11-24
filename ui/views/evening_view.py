@@ -10,12 +10,13 @@ from ui.views.hayloft_view import HayloftView
 from ui.views.raid_view import NightRaidView
 from ui.widgets import (
     FONT_BODY,
-    FONT_CONDENSED,
     FONT_HEADER,
     FONT_MONO,
     FONT_SANS,
     PALETTE,
+    CrispText,
     UIButton,
+    clip_text,
     draw_dossier_panel,
     draw_ledger_panel,
     draw_ritual_gauge,
@@ -27,7 +28,7 @@ SCREEN_HEIGHT = 720
 
 
 class EveningView(arcade.View):
-    """Вечерний кабинет дежурного: строгая форма № 4-ОВД, рация «Лён-В», сельпо, сеновал и выход в ночной рейд."""
+    """Вечерний кабинет дежурного: форма № 4-ОВД, рация (1 смена/ночь на сыщика), сельпо, сеновал и рейд."""
 
     def __init__(
         self,
@@ -50,88 +51,88 @@ class EveningView(arcade.View):
         self.selected_cid: str | None = None
         self.radio_overlay: RadioSwitchboardOverlay | None = None
 
-        self.top_bar_text = arcade.Text(
-            "", 28, SCREEN_HEIGHT - 22, PALETTE["paper"], 12,
+        self.top_bar_text = CrispText(
+            "", 28, SCREEN_HEIGHT - 22, PALETTE["paper"], 13,
             anchor_y="center", bold=True, font_name=FONT_SANS,
         )
-        self.note_header = arcade.Text(
-            "ВХОДЯЩЕЕ ДОНЕСЕНИЕ (АНОНИМНАЯ ЗАПИСКА)",
-            42, 650, PALETTE["amber_dial"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+        self.note_header = CrispText(
+            "ВХОДЯЩЕЕ ДОНЕСЕНИЕ (АНОНИМНАЯ ЗАПИСКА / СОБЫТИЕ)",
+            42, 650, PALETTE["amber_dial"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
-        self.note_text = arcade.Text(
-            "", 42, 626, PALETTE["paper"], 12,
+        self.note_text = CrispText(
+            "", 42, 626, PALETTE["paper"], 13,
             width=1190, multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
 
-        self.roster_header = arcade.Text(
+        self.roster_header = CrispText(
             "СПИСОК ЖИТЕЛЕЙ (КЛИК — ВЫБОР)",
-            42, 555, PALETTE["red_dim"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+            42, 555, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
-        self.ops_header = arcade.Text(
+        self.ops_header = CrispText(
             "ОПЕРАТИВНЫЕ МЕРОПРИЯТИЯ",
-            510, 555, PALETTE["red_dim"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+            512, 555, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
-        self.shop_header = arcade.Text(
+        self.shop_header = CrispText(
             "СЕЛЬПО // НАКЛАДНАЯ",
-            950, 555, PALETTE["red_dim"], 12, anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+            952, 555, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
 
-        self.target_title = arcade.Text(
-            "", 512, 526, PALETTE["ink"], 13, width=392, multiline=True, anchor_y="top",
+        self.target_title = CrispText(
+            "", 512, 526, PALETTE["ink"], 14, width=392, multiline=True, anchor_y="top",
             bold=True, font_name=FONT_HEADER,
         )
-        self.target_meta = arcade.Text(
-            "", 512, 478, PALETTE["ink_soft"], 12, width=392, multiline=True, anchor_y="top", font_name=FONT_BODY,
+        self.target_meta = CrispText(
+            "", 512, 486, PALETTE["ink_soft"], 13, width=392, multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
-        self.orders_summary = arcade.Text(
-            "", 512, 404, PALETTE["ink"], 11, width=392, multiline=True, anchor_y="top", font_name=FONT_SANS,
+        self.orders_summary = CrispText(
+            "", 512, 404, PALETTE["ink"], 12, width=392, multiline=True, anchor_y="top", font_name=FONT_SANS,
         )
-        self.raid_hint = arcade.Text(
-            "", 512, 178, PALETTE["red_dim"], 10, width=392, multiline=True, anchor_y="top", bold=True, font_name=FONT_BODY,
+        self.raid_hint = CrispText(
+            "", 512, 192, PALETTE["red_dim"], 12, width=392, multiline=True, anchor_y="top", bold=True, font_name=FONT_SANS,
         )
 
-        self.inventory_text = arcade.Text(
-            "", 952, 520, PALETTE["ink"], 12, width=284, multiline=True, anchor_y="top", font_name=FONT_BODY,
+        self.inventory_text = CrispText(
+            "", 952, 526, PALETTE["ink"], 13, width=284, multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
-        self.status_text = arcade.Text(
-            "", 952, 248, PALETTE["red_dim"], 11, width=284, multiline=True, anchor_y="top", bold=True, font_name=FONT_BODY,
+        self.status_text = CrispText(
+            "", 952, 276, PALETTE["red_dim"], 12, width=284, multiline=True, anchor_y="top", bold=True, font_name=FONT_SANS,
         )
-        self.gauge_label = arcade.Text(
-            "", 952, 174, PALETTE["ink_soft"], 10, bold=True, font_name=FONT_MONO,
-        )
-        self.footer_hint = arcade.Text(
-            "Выберите жителя в таблице слева, распределите ночные наряды по рации и завершите смену (или начните рейд).",
-            28, 46, PALETTE["paper_dark"], 11, anchor_y="center", font_name=FONT_BODY,
+        self.gauge_label = CrispText(
+            "", 952, 174, PALETTE["ink_soft"], 12, bold=True, font_name=FONT_MONO,
         )
 
         self.roster_buttons: list[UIButton] = []
         self.psycho_btn = UIButton(
-            512, 194, 392, 34, "Тайное поручение контакту (1 водка)", "psycho_kill",
-            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS,
+            512, 206, 392, 36, "Тайное поручение контакту (1 водка)", "psycho_kill",
+            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"],
+            font_size=12, font_name=FONT_SANS,
         )
         self.hayloft_btn = UIButton(
-            512, 236, 392, 34, "Встреча на сеновале с выбранной", "hayloft",
-            bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"], font_size=12, font_name=FONT_SANS,
+            512, 250, 392, 36, "Встреча на сеновале с выбранной", "hayloft",
+            bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"],
+            font_size=12, font_name=FONT_SANS,
         )
         self.raid_btn = UIButton(
-            512, 92, 392, 40, ">> Начать ночной рейд на просеку", "start_raid",
+            512, 104, 392, 40, ">> Начать ночной рейд на просеку", "start_raid",
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
-            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_CONDENSED,
+            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_HEADER,
         )
         self.action_buttons = [
             UIButton(
-                512, 278, 392, 38, "Радиостанция «Лён-В» (Приказы)", "open_radio",
-                bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS,
+                512, 294, 392, 36, "Радиостанция «Лён-В» (Приказы)", "open_radio",
+                bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
+                font_size=12, font_name=FONT_SANS,
             ),
             self.hayloft_btn,
             self.psycho_btn,
             self.raid_btn,
-            UIButton(952, 362, 284, 38, "Книга (1 водка)", "shop_book", font_size=12, font_name=FONT_SANS),
-            UIButton(952, 314, 284, 38, "Тушёнка (1 водка)", "shop_stew", font_size=12, font_name=FONT_SANS),
-            UIButton(952, 266, 284, 38, "1 Патрон (2 водки · 1/вечер)", "shop_ammo", font_size=12, font_name=FONT_SANS),
+            UIButton(952, 382, 284, 36, "Книга (1 водка)", "shop_book", font_size=12, font_name=FONT_SANS),
+            UIButton(952, 338, 284, 36, "Тушёнка (1 водка)", "shop_stew", font_size=12, font_name=FONT_SANS),
+            UIButton(952, 294, 284, 36, "1 Патрон (2 водки · 1/вечер)", "shop_ammo", font_size=12, font_name=FONT_SANS),
             UIButton(
                 SCREEN_WIDTH - 374, 24, 346, 44, "Завершить вечер и начать ночь >>", "start_night",
-                bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_SANS,
+                bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
+                font_size=13, font_name=FONT_SANS,
             ),
         ]
         self._rebuild_view_state()
@@ -149,15 +150,20 @@ class EveningView(arcade.View):
 
     def _rebuild_view_state(self) -> None:
         _, stage_name = get_ritual_stage_info(self.state.ritual_progress)
-        self.top_bar_text.text = (
-            f"ВЕЧЕР СМЕНЫ {self.state.day}  |  ОБРЯД: {self.state.ritual_progress}% ({stage_name.upper()})  |  "
-            f"ВОДКА: {self.state.vodka}  |  ПАТРОНЫ: {self.state.bullets}  |  ПОДАРКИ: {len(self.state.gifts)}"
+        act_num = getattr(self.state, "act", 1)
+        self.top_bar_text.text = clip_text(
+            f"ВЕЧЕР · АКТ {act_num}/3 · СМЕНА {self.state.day}  |  ОБРЯД: {self.state.ritual_progress}% ({stage_name.upper()})  |  "
+            f"ВОДКА: {self.state.vodka}  |  ПАТР: {self.state.bullets}  |  ПОДАРКИ: {len(self.state.gifts)}",
+            96,
         )
         self.gauge_label.text = f"УГРОЗА ОБРЯДА: {self.state.ritual_progress}%"
 
+        crisis = getattr(self.state, "pending_crisis_text", "").strip()
         if self.state.active_note:
             mark = " [ИСПОЛНЕНО]" if self.state.active_note.completed else " [ЖДЁТ ИСПОЛНЕНИЯ]"
-            self.note_text.text = f"{self.state.active_note.text}{mark}"
+            self.note_text.text = clip_text(f"{self.state.active_note.text}{mark}", 175)
+        elif crisis:
+            self.note_text.text = clip_text(f"[СОБЫТИЕ АКТА {act_num}] {crisis}", 175)
         else:
             self.note_text.text = "Входящих анонимных записок под дверью дежурной части сегодня не обнаружено."
 
@@ -187,7 +193,7 @@ class EveningView(arcade.View):
             fg = PALETTE["paper"] if is_sel else PALETTE["ink"]
             self.roster_buttons.append(
                 UIButton(
-                    38, 498 - idx * 37, 432, 33, f"{c.name}{tag_str}", f"sel:{c.char_id}",
+                    38, 498 - idx * 37, 432, 33, clip_text(f"{c.name}{tag_str}", 38), f"sel:{c.char_id}",
                     bg_color=bg, hover_color=hov, text_color=fg, font_size=12,
                     font_name=FONT_SANS, align_left=True, bold=is_sel,
                 )
@@ -201,7 +207,7 @@ class EveningView(arcade.View):
                 else ("Расположен" if t.player_relation >= 20
                       else ("Настороже" if t.player_relation >= -10 else "Враждебен"))
             )
-            self.target_title.text = f"{t.name} — {t.profession}"
+            self.target_title.text = clip_text(f"{t.name} — {t.profession}", 36)
             self.target_meta.text = (
                 f"Адрес: {t.house_label}\n"
                 f"Доступ: {key_info}\n"
@@ -211,7 +217,7 @@ class EveningView(arcade.View):
             if t.gender == "F":
                 ready = (t.flirt_count >= 3 and t.player_relation >= 60)
                 self.hayloft_btn.set_label(
-                    "На сеновал с выбранной (готова)" if ready else f"Сеновал (симпатия {t.flirt_count}/3, дов. {t.player_relation}/60)"
+                    "На сеновал с выбранной (готова)" if ready else f"Сеновал (симп. {t.flirt_count}/3, дов. {t.player_relation}/60)"
                 )
         else:
             self.target_title.text = "Нет доступных жителей"
@@ -221,35 +227,36 @@ class EveningView(arcade.View):
         self.psycho_btn.visible = self.state.psycho_contact_unlocked
 
         raid_ok, raid_reason = is_raid_ready(self.state)
-        self.raid_hint.text = raid_reason
+        self.raid_hint.text = clip_text(raid_reason, 96)
         self.raid_hint.color = PALETTE["baize"] if raid_ok else PALETTE["ink_soft"]
+        self.raid_btn.set_enabled(raid_ok)
         if raid_ok:
             self.raid_btn.bg_color = PALETTE["red_dim"]
             self.raid_btn.hover_color = PALETTE["stamp_red"]
             self.raid_btn.text_obj.color = PALETTE["paper"]
             self.raid_btn.set_label(">>  Начать ночной рейд на просеку")
         else:
-            self.raid_btn.bg_color = PALETTE["paper_dark"]
-            self.raid_btn.hover_color = PALETTE["paper_dark"]
-            self.raid_btn.text_obj.color = PALETTE["ink_soft"]
             self.raid_btn.set_label("Ночной рейд (сначала найдите сектор)")
 
-        order_lines = ["НОЧНЫЕ ПРИКАЗЫ НАРЯДУ:"]
+        if self.status_text.text:
+            self.status_text.text = clip_text(self.status_text.text, 84)
+
+        order_lines = ["НОЧНОЙ НАРЯД (1 смена/ночь на сыщика):"]
         for aid, short_name in (("veteran", "Ветеран"), ("rookie", "Стажёр")):
             ag = self.state.detectives.get(aid)
             if not ag or not ag.alive:
                 order_lines.append(f"• {short_name}: выбыл из строя")
                 continue
-            parts = []
+            assigned = None
             for h in (1, 2):
                 o = ag.orders.get(h)
                 if o and o.get("target_id") in self.state.characters:
                     t_name = self.state.characters[o["target_id"]].name.split()[-1]
                     act_lbl = "Обыск" if o["action"] == "search" else "Слежка"
-                    parts.append(f"{h}п:{act_lbl}({t_name})")
-                else:
-                    parts.append(f"{h}п:—")
-            order_lines.append(f"• {short_name}: {' | '.join(parts)}")
+                    roman = "I" if h == 1 else "II"
+                    assigned = f"{roman} пол. — {act_lbl} ({t_name})"
+                    break
+            order_lines.append(f"• {short_name}: {assigned or 'наряд не задан'}")
         self.orders_summary.text = "\n".join(order_lines)
 
         books = sum(1 for g in self.state.gifts if g == "Книга")
@@ -379,7 +386,6 @@ class EveningView(arcade.View):
         self.gauge_label.draw()
         draw_ritual_gauge(952, 140, 176, 22, self.state.ritual_progress, self.state.ritual_max)
         draw_soviet_calendar(1144, 102, self.state.day)
-        self.footer_hint.draw()
 
         for b in self.roster_buttons:
             b.draw()

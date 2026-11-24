@@ -10,6 +10,7 @@ from core.entities import (
     Clue,
     DetectiveAgent,
     GameState,
+    Lead,
     Sighting,
     StatementFact,
     WindowIncident,
@@ -67,6 +68,7 @@ class DatabaseManager:
         raw["revealed_sins"] = list(state.revealed_sins)
         raw["coerced_ids"] = list(state.coerced_ids)
         raw["achievements_unlocked"] = list(state.achievements_unlocked)
+        raw["sector_sightings"] = {str(k): v for k, v in state.sector_sightings.items()}
         payload = json.dumps(raw, ensure_ascii=False)
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -99,10 +101,16 @@ class DatabaseManager:
             return None
 
         data = json.loads(row["state_json"])
+        raw_sec = data.get("sector_sightings", {})
+        sector_sightings = {int(k): int(v) for k, v in raw_sec.items()} if isinstance(raw_sec, dict) else {}
+
         state = GameState(
             day=data["day"],
+            act=data.get("act", 1),
+            max_days=data.get("max_days", 10),
             phase=data["phase"],
             calls_left_today=data.get("calls_left_today", 6),
+            calls_used_today=data.get("calls_used_today", 0),
             call_queue=data.get("call_queue", []),
             visitor_actions_left=data.get("visitor_actions_left", 3),
             vodka=data["vodka"],
@@ -122,10 +130,18 @@ class DatabaseManager:
             unjustified_victims=data.get("unjustified_victims", []),
             gromov_chapter=data.get("gromov_chapter", 1),
             gromov_notes=data.get("gromov_notes", []),
+            act_events_triggered=data.get("act_events_triggered", []),
+            pending_crisis_text=data.get("pending_crisis_text", ""),
             cult_site_index=data.get("cult_site_index", 1),
             known_cult_site_ray=data.get("known_cult_site_ray", 0),
+            sector_sightings=sector_sightings,
             specialist_hints_found=data.get("specialist_hints_found", []),
             raid_completed=data.get("raid_completed", False),
+            raid_phase=data.get("raid_phase", 0),
+            raid_log=data.get("raid_log", []),
+            raid_stealth=data.get("raid_stealth", True),
+            raid_shots=data.get("raid_shots", 0),
+            raid_gromov_rescued=data.get("raid_gromov_rescued", False),
             council_feedback=data.get("council_feedback", ""),
             faction_influence=data.get("faction_influence", {"moonshiners": 0, "intelligentsia": 0}),
             faction_betrayed=data.get("faction_betrayed", {"moonshiners": False, "intelligentsia": False}),
@@ -137,6 +153,7 @@ class DatabaseManager:
             achievements_unlocked=set(data.get("achievements_unlocked", [])),
             night_log=data.get("night_log", []),
             last_night_findings=data.get("last_night_findings", []),
+            save_version=data.get("save_version", 2),
         )
 
         for inc_dict in data.get("daily_incidents", []):
@@ -147,6 +164,9 @@ class DatabaseManager:
 
         for cid, cl_dict in data.get("clues", {}).items():
             state.clues[cid] = Clue(**cl_dict)
+
+        for lid, ld_dict in data.get("leads", {}).items():
+            state.leads[lid] = Lead(**ld_dict)
 
         for aid, ag_dict in data.get("detectives", {}).items():
             orders = {int(k): v for k, v in ag_dict.get("orders", {}).items()}
@@ -165,6 +185,13 @@ class DatabaseManager:
             ch_dict["strength_range"] = tuple(ch_dict["strength_range"])
             ch_dict["home_clues"] = [Clue(**c) for c in ch_dict.get("home_clues", [])]
             ch_dict["known_sightings"] = [Sighting(**s) for s in ch_dict.get("known_sightings", [])]
+            ch_dict.setdefault("composure", 100)
+            ch_dict.setdefault("nerve_state", "calm")
+            ch_dict.setdefault("arc_stage", 0)
+            ch_dict.setdefault("arc_outcome", "")
+            ch_dict.setdefault("unlocked_topics", [])
+            ch_dict.setdefault("asked_topics", [])
+            ch_dict.setdefault("memory_flags", [])
             if "last_night_schedule" in ch_dict and isinstance(ch_dict["last_night_schedule"], dict):
                 ch_dict["last_night_schedule"] = {
                     int(k): tuple(v) for k, v in ch_dict["last_night_schedule"].items()

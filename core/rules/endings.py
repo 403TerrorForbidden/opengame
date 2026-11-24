@@ -218,11 +218,15 @@ def evaluate_raid_outcome(
     site_name: str,
 ) -> Tuple[bool, str, str]:
     """Рассчитывает исход финального ночного рейда на капище и возвращает (успех, код, сводка)."""
-    power = used_bullets * 2 + allies_count * 2 + (2 if stealth_approach else 1)
+    tunnel_bonus = 2 if getattr(state, "raid_gromov_rescued", False) else 0
+    power = used_bullets * 2 + allies_count * 2 + (2 if stealth_approach else 1) + tunnel_bonus
     resistance = cult_alive_count * 2 + (1 if state.ritual_progress >= 80 else 0)
 
     if power >= resistance or cult_alive_count == 0:
-        gromov_saved = (state.ritual_progress < 85 and len(state.unjustified_victims) == 0)
+        gromov_saved = (
+            (state.ritual_progress < 85 or getattr(state, "raid_gromov_rescued", False))
+            and len(state.unjustified_victims) == 0
+        )
         if len(state.unjustified_victims) >= 2:
             return (
                 True,
@@ -234,14 +238,14 @@ def evaluate_raid_outcome(
             return (
                 True,
                 "victory_cult_destroyed_gromov_saved",
-                f"Ночной рейд ({'тихий обход' if stealth_approach else 'лобовой штурм'}) застал сектантов врасплох: {site_name.lower()}. "
-                f"Печь Первого Хлеба разрушена, а лейтенант Пётр Громов вытащен живым из-под пола!",
+                f"Ночной рейд ({'тихий обход' if stealth_approach else 'штурм'}) застал сектантов врасплох: {site_name.lower()}. "
+                f"Печь Первого Хлеба разрушена, а лейтенант Пётр Громов вытащен живым из погреба!",
             )
         return (
             True,
             "victory_cult_destroyed",
             f"В ходе ночного рейда ({site_name.lower()}) ячейка Культа Колобка полностью ликвидирована, "
-            f"однако обряд успел зайти слишком далеко — Громова нашли уже без сознания, но посёлок спасён.",
+            f"однако обряд успел зайти слишком далеко — Громова нашли без сознания, но посёлок спасён.",
         )
 
     return (
@@ -250,3 +254,28 @@ def evaluate_raid_outcome(
         f"На подступах к точке «{site_name}» не хватило огневой мощи и поддержки "
         f"(патронов потрачено: {used_bullets}, союзников: {allies_count}). Сектанты отбили атаку и завершили обряд.",
     )
+
+
+def compute_character_epilogues(state: GameState) -> List[str]:
+    """Собирает персональные эпилоги для всех 11 жителей по итогам их личных арок и финала."""
+    from data.dialogues import PERSONAL_ARCS
+
+    lines: List[str] = []
+    for cid, ch in state.characters.items():
+        if not ch.alive:
+            lines.append(f"• {ch.name}: погиб(ла) в ходе октябрьских событий 1986 года.")
+            continue
+        if ch.exiled:
+            lines.append(f"• {ch.name}: выдворен(а) из «Зари-12» по постановлению Совета.")
+            continue
+        if ch.layer2_faction == "cult":
+            lines.append(f"• {ch.name} ({ch.layer2_role}): арестован(а) и этапирован(а) в областной следственный изолятор.")
+            continue
+
+        arc = PERSONAL_ARCS.get(cid, {})
+        eps = arc.get("epilogues", {})
+        outcome = getattr(ch, "arc_outcome", "") or "default"
+        text = eps.get(outcome) or eps.get("default") or f"{ch.name}: остался(ась) зимовать в посёлке."
+        lines.append(f"• {text}")
+    return lines
+

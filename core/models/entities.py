@@ -63,6 +63,54 @@ class WindowIncident:
 
 
 @dataclass
+class Lead:
+    """Сюжетная зацепка или оперативный след, связывающий допросы, арки и сектора."""
+    lead_id: str
+    title: str
+    kind: str = "story"  # "story" | "sector" | "arc" | "gromov" | "contradiction"
+    owner_id: str = ""
+    description: str = ""
+    discovered: bool = False
+    verified: bool = False
+
+
+@dataclass
+class DialogueChoice:
+    """Вариант ответной реплики игрока внутри активного узла беседы."""
+    choice_id: str
+    label: str
+    tone: str = "neutral"  # "empathy" | "probe" | "press" | "deal" | "close"
+    cost: int = 0
+    next_node_id: str = ""
+    lead_id: str = ""
+
+
+@dataclass
+class DialogueTopic:
+    """Контекстная тема вопроса для первых 3 кнопок у дежурного окошка."""
+    topic_id: str
+    button_label: str
+    full_title: str = ""
+    prompt_text: str = ""
+    cost: int = 0
+    min_relation: int = -100
+    is_new: bool = False
+
+
+@dataclass
+class DialogueTurn:
+    """Результат шага диалога с текущим состоянием узла и доступными ветками."""
+    speaker_name: str
+    text: str
+    emotion: str = "neutral"
+    choices: List[DialogueChoice] = field(default_factory=list)
+    speaker_id: str = ""
+    topic_id: str = ""
+    active_node_id: str = ""
+    completed: bool = False
+
+
+@dataclass
 class Character:
     char_id: str
     name: str
@@ -103,6 +151,8 @@ class Character:
     home_clue_kind: str = "book"  # "flour" | "book"
 
     player_relation: int = 0
+    composure: int = 100          # Самообладание / нервы (0..100)
+    nerve_state: str = "calm"     # "calm" | "tense" | "cracking" | "shut_down"
     alive: bool = True
     exiled: bool = False
     in_kpz: bool = False
@@ -116,7 +166,7 @@ class Character:
     home_clues: List[Clue] = field(default_factory=list)
     known_sightings: List[Sighting] = field(default_factory=list)
 
-    # Поля для пошагового раскрытия доверия, суточных лимитов, живых бесед и дедукции
+    # Поля для пошагового раскрытия доверия, личных арок, памяти и веток диалога
     unlocked_bg_stage: int = 0
     background_notes: List[str] = field(default_factory=list)
     shared_sin: bool = False
@@ -133,6 +183,12 @@ class Character:
     player_tag: str = ""          # Метка игрока на доске дела: "" | "suspect" | "cleared" | "cult"
     intimidated_by_cult: bool = False
     last_quip_day: int = 0
+
+    arc_stage: int = 0            # 0..4 этап личной сюжетной арки
+    arc_outcome: str = ""         # "" | "helped" | "exposed" | "failed"
+    unlocked_topics: List[str] = field(default_factory=list)
+    asked_topics: List[str] = field(default_factory=list)
+    memory_flags: List[str] = field(default_factory=list)
 
     def can_be_hired_as_killer(self) -> bool:
         return (
@@ -215,8 +271,11 @@ class DetectiveAgent:
 @dataclass
 class GameState:
     day: int = 1
+    act: int = 1
+    max_days: int = 10
     phase: str = "morning_report"
     calls_left_today: int = 6
+    calls_used_today: int = 0
     call_queue: List[str] = field(default_factory=list)
     visitor_actions_left: int = 3
     vodka: int = 3
@@ -235,6 +294,7 @@ class GameState:
     characters: Dict[str, Character] = field(default_factory=dict)
     detectives: Dict[str, DetectiveAgent] = field(default_factory=dict)
     clues: Dict[str, Clue] = field(default_factory=dict)
+    leads: Dict[str, Lead] = field(default_factory=dict)
     facts: List[StatementFact] = field(default_factory=list)
     proven_cult_ids: Set[str] = field(default_factory=set)
     contradiction_targets: Set[str] = field(default_factory=set)
@@ -244,11 +304,19 @@ class GameState:
 
     gromov_chapter: int = 1
     gromov_notes: List[str] = field(default_factory=list)
+    act_events_triggered: List[str] = field(default_factory=list)
+    pending_crisis_text: str = ""
 
     cult_site_index: int = 1        # 0: западное капище, 1: северная печь, 2: восточная мельница
     known_cult_site_ray: int = 0    # Луч (1..3), вычисленный следствием
+    sector_sightings: Dict[int, int] = field(default_factory=dict)
     specialist_hints_found: List[str] = field(default_factory=list)
     raid_completed: bool = False
+    raid_phase: int = 0
+    raid_log: List[str] = field(default_factory=list)
+    raid_stealth: bool = True
+    raid_shots: int = 0
+    raid_gromov_rescued: bool = False
 
     active_note: Optional[AnonymousNote] = None
     night_log: List[str] = field(default_factory=list)
@@ -262,3 +330,4 @@ class GameState:
     ending_summary: str = ""
     village_epilogue: str = ""
     achievements_unlocked: Set[str] = field(default_factory=set)
+    save_version: int = 2

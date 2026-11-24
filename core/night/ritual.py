@@ -1,4 +1,4 @@
-"""Ночной прогресс лесного обряда и этапы тревоги."""
+"""Ночной прогресс лесного обряда и этапы тревоги (баланс на 10+ смен)."""
 
 from typing import Dict, List, Tuple
 
@@ -11,14 +11,14 @@ def simulate_ritual_progress(
     schedules: Dict[str, Dict[int, Tuple[int, str, str]]],
     living: List[Character],
 ) -> Tuple[List[str], bool]:
-    """Считает вклад ночной сходки и возвращает логи вместе с флагом отчаяния."""
+    """Считает вклад ночной сходки (базовые веса 4/3/2, макс. ~9-10%) для кампании в ~10 смен."""
     logs: List[str] = []
     prev_stage, _ = get_ritual_stage_info(state.ritual_progress)
 
     role_weights: Dict[str, int] = {
-        "Глава Культа": 10,
-        "Брат Колобок": 6,
-        "Младший брат": 4,
+        "Глава Культа": 4,
+        "Брат Колобок": 3,
+        "Младший брат": 2,
     }
     active_cult_walkers = []
     gain = 0
@@ -30,12 +30,14 @@ def simulate_ritual_progress(
         _, h2_loc, _ = char_sched.get(2, (0, "home", ""))
         if (h1_loc in ("shrine", "bakery", "glade")) or (h2_loc in ("shrine", "bakery", "glade")):
             active_cult_walkers.append(c)
-            gain += role_weights.get(c.layer2_role, 4)
+            gain += role_weights.get(c.layer2_role, 2)
 
     desperation_mode = False
-    if len(active_cult_walkers) == 1 and state.ritual_progress >= 70:
-        gain = max(gain, 12)
+    if len(active_cult_walkers) == 1 and (state.ritual_progress >= 70 or state.day >= 8):
+        gain = max(gain, 9)
         desperation_mode = True
+    elif state.day >= 7 and len(active_cult_walkers) >= 2:
+        gain = min(11, gain + 2)
 
     if gain > 0:
         state.ritual_progress = min(state.ritual_max, state.ritual_progress + gain)

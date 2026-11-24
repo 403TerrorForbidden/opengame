@@ -63,7 +63,15 @@ def run_detective_actions(
                                 discovered_by_player=True,
                             )
                             state.proven_cult_ids.add(target.char_id)
-                            state.known_cult_site_ray = t_ray
+                            if not hasattr(state, "sector_sightings") or state.sector_sightings is None:
+                                state.sector_sightings = {}
+                            state.sector_sightings[t_ray] = state.sector_sightings.get(t_ray, 0) + 1
+                            sightings_here = state.sector_sightings[t_ray]
+                            if sightings_here >= 2 or len(state.proven_cult_ids) >= 2 or state.gromov_chapter >= 5:
+                                state.known_cult_site_ray = t_ray
+                                logs.append(f"СЕКТОР КАПИЩА ПОДТВЕРЖДЁН! Повторная слежка вывела группу на луч {t_ray}.")
+                            else:
+                                logs.append(f"НАВОДКА ПО ЛУЧУ {t_ray}: нужна повторная проверка сектора для точного выхода к печи.")
                             finding = f"{agent.name} засёк на точке культа ({target.name}): «{clue_title}»"
                             state.last_night_findings.append(finding)
                             logs.append(f"ЖЕЛЕЗНАЯ УЛИКА! {agent.name} задокументировал участие {target.name} в обряде!")
@@ -105,6 +113,8 @@ def run_detective_actions(
                         logs.append(f"НАЙДЕНА УЛИКА! {agent.name} нашёл при обыске ({target.name}) улику: «{cl.title}»!")
                 if not found_any:
                     logs.append(f"{agent.name} обыскал дом ({target.name}), но ничего нового не нашёл.")
+
+            break
 
         agent.orders.clear()
     return logs

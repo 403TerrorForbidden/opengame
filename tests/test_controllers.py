@@ -45,7 +45,7 @@ def run_controllers_diagnostics():
     interrogation.ask_night_whereabouts(half=1)
 
     # Имитируем наблюдение свидетеля, противоречащее алиби подозреваемого
-    f_alibi = next(iter(state.facts))
+    f_alibi = next(f for f in reversed(state.facts) if f.subject_id == suspect.char_id and f.half == 1)
     f_witness = StatementFact(
         fact_id="wit_test_1", speaker_id="postman", subject_id=suspect.char_id,
         day=f_alibi.day, half=1, ray=3, location_type="glade",

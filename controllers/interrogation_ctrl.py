@@ -4,17 +4,18 @@
 работа с уликами и силовые меры живут в отдельных сервисах.
 """
 
-from typing import Optional
+from typing import List, Optional
 
 from controllers.clue_interrogation_service import ClueInterrogationService
 from controllers.tactic_service import TacticService
 from controllers.visitor_queue_service import VisitorQueueService
-from core.entities import Character, GameState, WindowIncident
+from core.dialogue_engine import DialogueEngine
+from core.entities import Character, DialogueTopic, DialogueTurn, GameState, WindowIncident
 from core.event_bus import EventBus
 
 
 class InterrogationController:
-    """Фасад допроса, входящих заявлений и доверительных бесед у окошка."""
+    """Фасад допроса, входящих заявлений, ветвящихся бесед и арок у окошка."""
 
     def __init__(self, bus: EventBus, state: GameState):
         self.bus = bus
@@ -24,6 +25,7 @@ class InterrogationController:
         self.clue_service = ClueInterrogationService(bus, state)
         self.tactic_service = TacticService(bus, state, self.clue_service)
         self.queue_service = VisitorQueueService(bus, state)
+        self.dialogue_engine = DialogueEngine(state)
 
     # --- Совместимые приватные обёртки -------------------------------------
 
@@ -51,6 +53,34 @@ class InterrogationController:
     def set_daily_call_queue(self, char_ids: list[str]) -> bool:
         return self.queue_service.set_daily_call_queue(char_ids)
 
+    def call_resident_to_window(self, char_id: str) -> bool:
+        ch = self.state.characters.get(char_id)
+        if not ch or not ch.alive or ch.exiled or ch.in_kpz:
+            return False
+        if self.state.phase == "day_duty":
+            if self.queue_service.remaining_call_budget() <= 0:
+                self.bus.publish(
+                    "SYSTEM_MSG",
+                    text="Лимит вызовов на смену (6/6) исчерпан. Завершите смену >>",
+                )
+                return False
+            self.state.calls_used_today = int(getattr(self.state, "calls_used_today", 0)) + 1
+            self.state.calls_left_today = self.queue_service.remaining_call_budget()
+        self.state.visitor_actions_left = 3
+        self.current_visitor = ch
+        incident = self.get_current_incident()
+        greeting, emo = self.tactic_service.build_opening_greeting(ch, incident)
+        self.bus.publish(
+            "VISITOR_CALLED",
+            char_id=ch.char_id,
+            name=ch.name,
+            text=greeting,
+            emotion=emo,
+            actions_left=self.state.visitor_actions_left,
+            incident=incident,
+        )
+        return True
+
     def call_next_in_queue(self) -> bool:
         if self.state.phase != "day_duty":
             return False
@@ -59,10 +89,13 @@ class InterrogationController:
         if ch is None:
             self.current_visitor = None
             self.bus.publish("VISITOR_DISMISSED", reason="queue_empty")
-            self.bus.publish(
-                "SYSTEM_MSG",
-                text="Список вызовов пуст. Наберите до 6 свидетелей по Телефону или завершите смену.",
+            rem = self.queue_service.remaining_call_budget()
+            msg = (
+                "Дневной лимит вызовов (6/6) исчерпан. Нажмите «Завершить смену >>»."
+                if rem <= 0
+                else f"Очередь пуста (осталось вызовов на смену: {rem}/6). Вызовите по Телефону."
             )
+            self.bus.publish("SYSTEM_MSG", text=msg)
             return False
 
         self.current_visitor = ch
@@ -100,7 +133,58 @@ class InterrogationController:
             return False
         return self.tactic_service.resolve_incident(v, inc, accept)
 
-    # --- Разговоры ---------------------------------------------------------
+    # --- Контекстные ветвящиеся разговоры и арки ----------------------------
+
+    def get_contextual_topics(self) -> List[DialogueTopic]:
+        return self.dialogue_engine.get_contextual_topics(self.current_visitor)
+
+    def start_topic(self, topic_id: str) -> Optional[DialogueTurn]:
+        v = self.current_visitor
+        if not v:
+            return None
+        topics = self.get_contextual_topics()
+        topic = next((t for t in topics if t.topic_id == topic_id), None)
+        if topic and topic.cost > 0 and not self._consume_action():
+            return None
+        turn = self.dialogue_engine.start_topic(v, topic_id)
+        self.bus.publish(
+            "SHOW_DIALOGUE",
+            text=turn.text,
+            emotion=turn.emotion,
+            choices=turn.choices,
+            speaker=turn.speaker_name,
+        )
+        return turn
+
+    def choose_dialogue_branch(self, choice_id: str) -> Optional[DialogueTurn]:
+        v = self.current_visitor
+        if not v:
+            return None
+        turn = self.dialogue_engine.choose_branch(v, choice_id)
+        self.bus.publish(
+            "SHOW_DIALOGUE",
+            text=turn.text,
+            emotion=turn.emotion,
+            choices=turn.choices,
+            speaker=turn.speaker_name,
+        )
+        return turn
+
+    def present_lead(self, lead_id: str) -> Optional[DialogueTurn]:
+        v = self.current_visitor
+        if not v or not self._consume_action():
+            return None
+        turn = self.dialogue_engine.present_lead(v, lead_id)
+        self.bus.publish(
+            "SHOW_DIALOGUE",
+            text=turn.text,
+            emotion=turn.emotion,
+            choices=turn.choices,
+            speaker=turn.speaker_name,
+        )
+        return turn
+
+    # --- Совместимые методы разговоров --------------------------------------
 
     def ask_about_self(self) -> None:
         """Бесплатное действие: личность жителя от 1-го лица; знакомство теплит контакт (+6)."""
@@ -174,3 +258,4 @@ class InterrogationController:
             return False
         self.current_visitor = None
         return self.tactic_service.shoot_visitor(v)
+

@@ -6,6 +6,7 @@ from typing import List
 from ..models.entities import AnonymousNote, Character, GameState
 from .gromov_story import advance_gromov_story
 from .incidents import generate_daily_incidents
+from .story_director import advance_story_director
 
 
 def apply_morning_transition(state: GameState, living: List[Character]) -> List[str]:
@@ -33,11 +34,14 @@ def apply_morning_transition(state: GameState, living: List[Character]) -> List[
         )
 
     state.day += 1
+    state.calls_used_today = 0
     state.calls_left_today = 6
+    state.call_queue.clear()
     state.revolver_drawn = False
     state.hayloft_visited_tonight = False
     state.ammo_bought_tonight = False
     state.council_feedback = ""
     generate_daily_incidents(state)
     advance_gromov_story(state, logs)
+    advance_story_director(state, logs)
     return logs

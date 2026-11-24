@@ -86,3 +86,41 @@ def get_trust_tier_label(relation: int) -> str:
     if relation >= -10:
         return "Настороже"
     return "Враждебен"
+
+
+def update_nerve_state(char: Character) -> str:
+    """Обновляет шкалу нервного состояния по уровню самообладания (0..100)."""
+    comp = clamp(int(getattr(char, "composure", 100)), 0, 100)
+    char.composure = comp
+    if comp >= 70:
+        char.nerve_state = "calm"
+    elif comp >= 40:
+        char.nerve_state = "tense"
+    elif comp >= 15:
+        char.nerve_state = "shaken"
+    else:
+        char.nerve_state = "cracked"
+    return char.nerve_state
+
+
+def shift_composure(char: Character, delta: int) -> str:
+    """Плавно сдвигает самообладание собеседника с учётом его стойкости и обновляет nerve_state."""
+    cur = int(getattr(char, "composure", 100))
+    if delta < 0:
+        # Высокая стойкость смягчает резкое давление, но не делает человека неуязвимым
+        res_factor = max(0.55, 1.15 - char.resilience * 0.05)
+        eff = min(-2, int(round(delta * res_factor)))
+    else:
+        eff = delta
+    char.composure = clamp(cur + eff, 0, 100)
+    return update_nerve_state(char)
+
+
+def get_nerve_tier_label(nerve_state: str) -> str:
+    return {
+        "calm": "Спокоен",
+        "tense": "Напряжён",
+        "shaken": "Дрогнул",
+        "cracked": "Надломлен",
+    }.get(nerve_state, "Спокоен")
+

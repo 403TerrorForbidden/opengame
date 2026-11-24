@@ -3,6 +3,7 @@ from pathlib import Path
 import arcade
 from core.logging_config import get_logger
 from core.text_utils import paginate_text
+from ui.crisp_text import CrispText
 
 logger = get_logger(__name__)
 
@@ -30,14 +31,26 @@ PALETTE = {
 }
 
 # Цепочки советских шрифтов (подгружаются из assets/fonts/ при старте)
-FONT_POSTER    = ("Russo One", "PT Sans Narrow", "PT Sans", "DejaVu Sans")
-FONT_BOOK      = ("Oranienbaum", "PT Serif", "Georgia", "DejaVu Serif")
+# Oranienbaum — тонкая антиква: строго для крупных заголовков >= 18pt (FONT_DISPLAY),
+# а интерфейс работает на широких экранных PT Sans / PT Serif / PT Mono без мыльного сжатия.
+FONT_POSTER    = ("Russo One", "PT Sans", "DejaVu Sans")
+FONT_DISPLAY   = ("Oranienbaum", "PT Serif", "Georgia", "DejaVu Serif")
+FONT_BOOK      = ("PT Serif", "Georgia", "Liberation Serif", "DejaVu Serif")
 FONT_HAND      = ("Marck Script", "PT Serif", "Georgia", "DejaVu Serif")
 FONT_CONDENSED = ("PT Sans Narrow", "Russo One", "PT Sans", "DejaVu Sans")
-FONT_SANS      = ("PT Sans", "PT Serif", "Liberation Sans", "DejaVu Sans")
-FONT_HEADER    = ("Oranienbaum", "PT Serif", "PT Sans", "Georgia", "DejaVu Serif")
+FONT_SANS      = ("PT Sans", "Liberation Sans", "DejaVu Sans")
+FONT_HEADER    = ("PT Sans", "Liberation Sans", "DejaVu Sans")
 FONT_BODY      = ("PT Serif", "Georgia", "Liberation Serif", "DejaVu Serif")
 FONT_MONO      = ("PT Mono", "Courier Prime", "Courier New", "Liberation Mono", "DejaVu Sans Mono")
+
+
+def clip_text(text: str, max_chars: int) -> str:
+    """Аккуратная обрезка текста с многоточием по целым символам."""
+    if len(text) <= max_chars:
+        return text
+    if max_chars <= 3:
+        return text[:max_chars]
+    return text[: max_chars - 1].rstrip() + "…"
 
 
 def register_soviet_fonts(font_dir: Path) -> None:
@@ -55,7 +68,6 @@ def register_soviet_fonts(font_dir: Path) -> None:
         logger.info("Загружены советские шрифты: %s", ", ".join(loaded))
 
 
-
 def draw_star(cx: float, cy: float, radius: float, color: tuple) -> None:
     pts = []
     for i in range(10):
@@ -66,28 +78,30 @@ def draw_star(cx: float, cy: float, radius: float, color: tuple) -> None:
 
 
 def draw_stamp_oval(cx: float, cy: float, rx: float, ry: float, color: tuple) -> None:
-    arcade.draw_ellipse_outline(cx, cy, rx * 2, ry * 2, color, 2)
-    arcade.draw_ellipse_outline(cx, cy, rx * 1.82, ry * 1.82, color, 1)
+    arcade.draw_ellipse_outline(round(cx), round(cy), rx * 2, ry * 2, color, 2)
+    arcade.draw_ellipse_outline(round(cx), round(cy), rx * 1.82, ry * 1.82, color, 1)
 
 
 def draw_dossier_panel(x: float, y: float, w: float, h: float, title_bar: bool = False) -> None:
     """Строгий советский бланк ГОСТ: тонкая графлёная рамка, плотная бумага, без тяжёлых теней."""
-    arcade.draw_lrbt_rectangle_filled(x + 2, x + w + 2, y - 2, y + h - 2, (*PALETTE["shadow"], 150))
-    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, (*PALETTE["paper"], 248))
-    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["ink"], 1)
-    arcade.draw_lrbt_rectangle_outline(x + 4, x + w - 4, y + 4, y + h - 4, (*PALETTE["ink_soft"], 140), 1)
+    ix, iy, iw, ih = round(x), round(y), round(w), round(h)
+    arcade.draw_lrbt_rectangle_filled(ix + 2, ix + iw + 2, iy - 2, iy + ih - 2, (*PALETTE["shadow"], 150))
+    arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (*PALETTE["paper"], 250))
+    arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["ink"], 1)
+    arcade.draw_lrbt_rectangle_outline(ix + 4, ix + iw - 4, iy + 4, iy + ih - 4, (*PALETTE["ink_soft"], 140), 1)
     if title_bar:
-        arcade.draw_lrbt_rectangle_filled(x + 1, x + w - 1, y + h - 32, y + h - 1, PALETTE["paper_dark"])
-        arcade.draw_line(x + 6, y + h - 32, x + w - 6, y + h - 32, PALETTE["red_dim"], 1)
+        arcade.draw_lrbt_rectangle_filled(ix + 1, ix + iw - 1, iy + ih - 32, iy + ih - 1, PALETTE["paper_dark"])
+        arcade.draw_line(ix + 6, iy + ih - 32, ix + iw - 6, iy + ih - 32, PALETTE["red_dim"], 1)
 
 
 def draw_ledger_panel(x: float, y: float, w: float, h: float, title_bar: bool = True) -> None:
     """Тёмная строгая панель дежурного стола (металл/сукно/бакелит) с чёткой графлёной сеткой."""
-    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, (*PALETTE["slate_dark"], 238))
-    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["slate_border"], 1)
+    ix, iy, iw, ih = round(x), round(y), round(w), round(h)
+    arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (*PALETTE["slate_dark"], 242))
+    arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["slate_border"], 1)
     if title_bar:
-        arcade.draw_lrbt_rectangle_filled(x + 1, x + w - 1, y + h - 28, y + h - 1, (34, 36, 32, 245))
-        arcade.draw_line(x + 1, y + h - 28, x + w - 1, y + h - 28, PALETTE["red_dim"], 1)
+        arcade.draw_lrbt_rectangle_filled(ix + 1, ix + iw - 1, iy + ih - 28, iy + ih - 1, (34, 36, 32, 248))
+        arcade.draw_line(ix + 1, iy + ih - 28, ix + iw - 1, iy + ih - 28, PALETTE["red_dim"], 1)
 
 
 class UIButton:
@@ -97,39 +111,67 @@ class UIButton:
         self, x: float, y: float, w: float, h: float, label: str, action_id: str,
         bg_color: tuple = PALETTE["paper_dark"], hover_color: tuple = PALETTE["paper"],
         border_color: tuple = PALETTE["ink_soft"], text_color: tuple = PALETTE["ink"],
-        font_size: int = 12, font_name: tuple = FONT_SANS, align_left: bool = False,
-        bold: bool = True,
+        font_size: int = 13, font_name: tuple = FONT_SANS, align_left: bool = False,
+        bold: bool = True, enabled: bool = True, badge: str = "",
     ):
-        self.x = x
-        self.y = y
-        self.w = w
-        self.h = h
+        self.x = round(x)
+        self.y = round(y)
+        self.w = round(w)
+        self.h = round(h)
         self.action_id = action_id
         self.bg_color = bg_color
         self.hover_color = hover_color
         self.border_color = border_color
+        self.text_color = text_color
         self.hovered = False
         self.visible = True
+        self.enabled = enabled
         self.align_left = align_left
+        self.badge = badge
 
-        tx = (x + 12) if align_left else (x + w / 2)
+        tx = round(self.x + 12) if align_left else round(self.x + self.w / 2)
+        ty = round(self.y + self.h / 2)
         anchor_x = "left" if align_left else "center"
-        self.text_obj = arcade.Text(
-            label, tx, y + h / 2, text_color, font_size,
+        safe_size = max(12, int(font_size))
+        self.text_obj = CrispText(
+            label, tx, ty, text_color, safe_size,
             anchor_x=anchor_x, anchor_y="center", bold=bold, font_name=font_name,
+        )
+        self.badge_obj = CrispText(
+            badge, round(self.x + self.w - 10), ty, PALETTE["amber_dial"], 12,
+            anchor_x="right", anchor_y="center", bold=True, font_name=FONT_SANS,
         )
 
     def set_label(self, new_label: str) -> None:
         self.text_obj.text = new_label
 
+    def set_badge(self, badge: str, color: tuple | None = None) -> None:
+        self.badge = badge
+        self.badge_obj.text = badge
+        if color is not None:
+            self.badge_obj.color = color
+
+    def set_enabled(self, enabled: bool) -> None:
+        self.enabled = bool(enabled)
+        if not self.enabled:
+            self.hovered = False
+
     def set_position(self, x: float, y: float) -> None:
-        self.x = x
-        self.y = y
-        self.text_obj.x = (x + 12) if self.align_left else (x + self.w / 2)
-        self.text_obj.y = y + self.h / 2
+        self.x = round(x)
+        self.y = round(y)
+        ty = round(self.y + self.h / 2)
+        self.text_obj.x = round(self.x + 12) if self.align_left else round(self.x + self.w / 2)
+        self.text_obj.y = ty
+        self.badge_obj.x = round(self.x + self.w - 8)
+        self.badge_obj.y = ty
 
     def contains(self, px: float, py: float) -> bool:
-        return self.visible and (self.x <= px <= self.x + self.w) and (self.y <= py <= self.y + self.h)
+        return (
+            self.visible
+            and self.enabled
+            and (self.x <= px <= self.x + self.w)
+            and (self.y <= py <= self.y + self.h)
+        )
 
     def on_mouse_motion(self, px: float, py: float) -> None:
         self.hovered = self.contains(px, py)
@@ -137,57 +179,77 @@ class UIButton:
     def draw(self) -> None:
         if not self.visible:
             return
-        col = self.hover_color if self.hovered else self.bg_color
+        if not self.enabled:
+            col = (
+                max(18, int(self.bg_color[0] * 0.58)),
+                max(18, int(self.bg_color[1] * 0.58)),
+                max(18, int(self.bg_color[2] * 0.58)),
+            )
+            b_col = (64, 62, 54)
+            self.text_obj.color = (128, 122, 108)
+        else:
+            col = self.hover_color if self.hovered else self.bg_color
+            b_col = PALETTE["gold"] if self.hovered else self.border_color
+            self.text_obj.color = self.text_color
+
         arcade.draw_lrbt_rectangle_filled(self.x, self.x + self.w, self.y, self.y + self.h, col)
-        b_col = PALETTE["gold"] if self.hovered else self.border_color
         arcade.draw_lrbt_rectangle_outline(self.x, self.x + self.w, self.y, self.y + self.h, b_col, 1)
-        if self.hovered:
+        if self.enabled and self.hovered:
             arcade.draw_line(self.x + 2, self.y + 2, self.x + self.w - 2, self.y + 2, PALETTE["gold"], 1)
         self.text_obj.draw()
+        if self.badge and self.enabled:
+            self.badge_obj.draw()
 
 
 class TypewriterDialogueBox:
-    """Стенограмма допроса с жёсткой постраничной пагинацией — крупный чёткий шрифт без обрезания."""
+    """Стенограмма допроса с жёсткой постраничной пагинацией и резкой FreeType-типографикой."""
 
-    def __init__(self, x: float, y: float, w: float, h: float):
-        self.x = x
-        self.y = y
-        self.w = w
-        self.h = h
+    def __init__(self, x: float, y: float, w: float, h: float, dark_mode: bool = False):
+        self.x = round(x)
+        self.y = round(y)
+        self.w = round(w)
+        self.h = round(h)
+        self.dark_mode = bool(dark_mode)
         self.pages: list[str] = [""]
         self.page_idx = 0
         self.full_text = ""
+        self._wrapped_full_text = ""
         self.shown_chars = 0.0
-        self.speed = 68.0
+        self.speed = 78.0
 
-        self.stamp_text = arcade.Text(
+        hdr_y = self.y + self.h - 20
+        hdr_col = PALETTE["amber_dial"] if self.dark_mode else PALETTE["red_dim"]
+        body_col = PALETTE["paper"] if self.dark_mode else PALETTE["ink"]
+        hint_col = PALETTE["paper_dark"] if self.dark_mode else PALETTE["ink_soft"]
+
+        self.stamp_text = CrispText(
             "ПРОТОКОЛ // ЗАРЯ-12",
-            x + w - 14, y + h - 16, PALETTE["red_dim"], 10,
+            self.x + self.w - 16, hdr_y, hint_col, 12,
             anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
         )
-        self.speaker_text = arcade.Text(
-            "", x + 14, y + h - 16, PALETTE["red_dim"], 12,
+        self.speaker_text = CrispText(
+            "", self.x + 16, hdr_y, hdr_col, 13,
             anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
-        self.body_text = arcade.Text(
-            "", x + 14, y + h - 40, PALETTE["ink"], 13,
-            width=int(w - 30), multiline=True, anchor_y="top", font_name=FONT_BODY,
+        self.body_text = CrispText(
+            "", self.x + 16, self.y + self.h - 48, body_col, 15 if self.dark_mode else 14,
+            width=int(self.w - 34), multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
-        self.page_hint_text = arcade.Text(
-            "", x + w - 14, y + 8, PALETTE["ink_soft"], 10,
+        self.page_hint_text = CrispText(
+            "", self.x + self.w - 16, self.y + 10, hint_col, 12,
             anchor_x="right", anchor_y="bottom", bold=True, font_name=FONT_MONO,
         )
 
     def _compute_limits(self) -> tuple[int, int]:
-        # Для PT Serif 13pt при ширине ~808px безопасно до 62 символов в строке и до 3 строк
-        max_chars = max(40, int((self.w - 36) // 12.2))
-        avail_h = max(50.0, self.h - 68.0)
+        max_chars = max(42, int((self.w - 40) // 11.4))
+        avail_h = max(64.0, self.h - 78.0)
         max_lines = max(2, min(4, int(avail_h // 25.0)))
         return max_chars, max_lines
 
     def _start_page(self, idx: int) -> None:
         self.page_idx = max(0, min(idx, len(self.pages) - 1))
         self.full_text = self.pages[self.page_idx]
+        self._wrapped_full_text = self.body_text.wrap_text(self.full_text)
         self.shown_chars = 0.0
         self.body_text.text = ""
         self._sync_page_hint()
@@ -195,9 +257,9 @@ class TypewriterDialogueBox:
     def _sync_page_hint(self) -> None:
         if len(self.pages) > 1:
             if self.page_idx + 1 < len(self.pages):
-                self.page_hint_text.text = f"СТР. {self.page_idx + 1}/{len(self.pages)}  [КЛИК / ПРОБЕЛ >>]"
+                self.page_hint_text.text = f"СТР. {self.page_idx + 1}/{len(self.pages)}  [ПРОБЕЛ >>]"
             else:
-                self.page_hint_text.text = f"СТР. {self.page_idx + 1}/{len(self.pages)}  [КОНЕЦ ЗАПИСИ]"
+                self.page_hint_text.text = f"СТР. {self.page_idx + 1}/{len(self.pages)}"
         else:
             self.page_hint_text.text = ""
 
@@ -209,7 +271,7 @@ class TypewriterDialogueBox:
             "neutral": "сдержан",
         }
         m_lbl = mood_map.get(mood, "")
-        self.speaker_text.text = f"СОБЕСЕДНИК: {speaker.upper()}" + (f"  ({m_lbl})" if m_lbl else "")
+        self.speaker_text.text = f"{speaker.upper()}" + (f"  ·  {m_lbl}" if m_lbl else "")
         mc, ml = self._compute_limits()
         self.pages = paginate_text(f"«{text}»", max_chars_per_line=mc, max_lines_per_page=ml)
         self._start_page(0)
@@ -225,9 +287,10 @@ class TypewriterDialogueBox:
 
     def skip_animation(self) -> bool:
         """Допечатывает текущую страницу или перелистывает на следующую. Возвращает True, если действие обработано."""
-        if self.shown_chars < len(self.full_text):
-            self.shown_chars = float(len(self.full_text))
-            self.body_text.text = self.full_text
+        target = self._wrapped_full_text or self.full_text
+        if self.shown_chars < len(target):
+            self.shown_chars = float(len(target))
+            self.body_text.text = target
             return True
         if self.has_more_pages():
             self._start_page(self.page_idx + 1)
@@ -235,17 +298,27 @@ class TypewriterDialogueBox:
         return False
 
     def update(self, dt: float) -> None:
-        if self.shown_chars < len(self.full_text):
-            self.shown_chars = min(float(len(self.full_text)), self.shown_chars + self.speed * dt)
-            self.body_text.text = self.full_text[: int(self.shown_chars)]
+        target = self._wrapped_full_text or self.full_text
+        if self.shown_chars < len(target):
+            self.shown_chars = min(float(len(target)), self.shown_chars + self.speed * dt)
+            self.body_text.text = target[: int(self.shown_chars)]
 
     def draw(self) -> None:
-        if not self.full_text and not self.speaker_text.text:
-            return
-        draw_dossier_panel(self.x, self.y, self.w, self.h, title_bar=True)
-        self.speaker_text.draw()
+        if self.dark_mode:
+            ix, iy, iw, ih = self.x, self.y, self.w, self.h
+            arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (16, 17, 15, 240))
+            arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["slate_border"], 1)
+            arcade.draw_line(ix + 12, iy + ih - 36, ix + iw - 12, iy + ih - 36, (58, 56, 48), 1)
+        else:
+            if not self.full_text and not self.speaker_text.text:
+                return
+            draw_dossier_panel(self.x, self.y, self.w, self.h, title_bar=True)
+
+        if self.speaker_text.text:
+            self.speaker_text.draw()
         self.stamp_text.draw()
-        self.body_text.draw()
+        if self.body_text.text:
+            self.body_text.draw()
         if self.page_hint_text.text:
             self.page_hint_text.draw()
 
@@ -257,12 +330,12 @@ class AchievementBanner:
         self.screen_w = screen_w
         self.screen_h = screen_h
         self.timer = 0.0
-        self.title_txt = arcade.Text(
-            "", screen_w - 395, screen_h - 82, PALETTE["red_dim"], 12,
+        self.title_txt = CrispText(
+            "", round(screen_w - 395), round(screen_h - 82), PALETTE["red_dim"], 13,
             bold=True, font_name=FONT_HEADER,
         )
-        self.desc_txt = arcade.Text(
-            "", screen_w - 395, screen_h - 106, PALETTE["ink"], 11,
+        self.desc_txt = CrispText(
+            "", round(screen_w - 395), round(screen_h - 106), PALETTE["ink"], 12,
             width=365, multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
 
@@ -278,31 +351,41 @@ class AchievementBanner:
     def draw(self) -> None:
         if self.timer <= 0:
             return
-        draw_dossier_panel(self.screen_w - 390, self.screen_h - 154, 375, 96)
+        draw_dossier_panel(self.screen_w - 406, self.screen_h - 164, 392, 106)
         self.title_txt.draw()
         self.desc_txt.draw()
 
 
-_CALENDAR_CACHE: dict[tuple[int, int, int], tuple[arcade.Text, arcade.Text, arcade.Text]] = {}
+_CALENDAR_CACHE: dict[tuple[int, int, int], tuple[CrispText, CrispText, CrispText]] = {}
 
 
 def draw_soviet_calendar(x: float, y: float, day: int) -> None:
     """Классический советский отрывной календарь (ОКТЯБРЬ 1986)."""
+    ix, iy = round(x), round(y)
     w, h = 92, 92
-    arcade.draw_lrbt_rectangle_filled(x + 2, x + w + 2, y - 2, y + h - 2, (*PALETTE["shadow"], 180))
-    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, PALETTE["paper"])
-    arcade.draw_lrbt_rectangle_filled(x, x + w, y + h - 24, y + h, PALETTE["banner_red"])
-    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["ink"], 1)
-    arcade.draw_circle_filled(x + 18, y + h - 6, 3, PALETTE["gold"])
-    arcade.draw_circle_filled(x + w - 18, y + h - 6, 3, PALETTE["gold"])
+    arcade.draw_lrbt_rectangle_filled(ix + 2, ix + w + 2, iy - 2, iy + h - 2, (*PALETTE["shadow"], 180))
+    arcade.draw_lrbt_rectangle_filled(ix, ix + w, iy, iy + h, PALETTE["paper"])
+    arcade.draw_lrbt_rectangle_filled(ix, ix + w, iy + h - 24, iy + h, PALETTE["banner_red"])
+    arcade.draw_lrbt_rectangle_outline(ix, ix + w, iy, iy + h, PALETTE["ink"], 1)
+    arcade.draw_circle_filled(ix + 18, iy + h - 6, 3, PALETTE["gold"])
+    arcade.draw_circle_filled(ix + w - 18, iy + h - 6, 3, PALETTE["gold"])
 
-    key = (int(x), int(y), int(day))
+    key = (ix, iy, int(day))
     cached = _CALENDAR_CACHE.get(key)
     if cached is None:
         date_num = min(31, 11 + max(1, day))
-        t_month = arcade.Text("ОКТЯБРЬ", x + w / 2, y + h - 13, PALETTE["paper"], 10, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_CONDENSED)
-        t_num = arcade.Text(str(date_num), x + w / 2, y + 36, PALETTE["ink"], 26, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER)
-        t_sub = arcade.Text("1986 · ЧТ" if day % 2 else "1986 · СР", x + w / 2, y + 11, PALETTE["ink_soft"], 9, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_MONO)
+        t_month = CrispText(
+            "ОКТЯБРЬ", ix + w // 2, iy + h - 13, PALETTE["paper"], 12,
+            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+        )
+        t_num = CrispText(
+            str(date_num), ix + w // 2, iy + 37, PALETTE["ink"], 26,
+            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+        )
+        t_sub = CrispText(
+            "1986 · ЧТ" if day % 2 else "1986 · СР", ix + w // 2, iy + 11, PALETTE["ink_soft"], 12,
+            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_SANS,
+        )
         cached = (t_month, t_num, t_sub)
         _CALENDAR_CACHE[key] = cached
     for t in cached:
@@ -311,41 +394,64 @@ def draw_soviet_calendar(x: float, y: float, day: int) -> None:
 
 def draw_ritual_gauge(x: float, y: float, w: float, h: float, progress: int, max_val: int = 100) -> None:
     """Советский приборный индикатор тревоги со шкалой и делениями."""
-    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, (26, 22, 18))
-    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["gold"], 1)
+    ix, iy, iw, ih = round(x), round(y), round(w), round(h)
+    arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (26, 22, 18))
+    arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["gold"], 1)
     frac = max(0.0, min(1.0, progress / max(1, max_val)))
     fill_col = PALETTE["baize_hover"] if progress < 35 else (PALETTE["gold"] if progress < 70 else PALETTE["stamp_red"])
     if frac > 0:
-        arcade.draw_lrbt_rectangle_filled(x + 2, x + 2 + (w - 4) * frac, y + 2, y + h - 2, fill_col)
+        arcade.draw_lrbt_rectangle_filled(ix + 2, ix + 2 + round((iw - 4) * frac), iy + 2, iy + ih - 2, fill_col)
     for mark in (0.25, 0.50, 0.75):
-        mx = x + w * mark
-        arcade.draw_line(mx, y, mx, y + h, (*PALETTE["paper_dark"], 170), 1)
+        mx = ix + round(iw * mark)
+        arcade.draw_line(mx, iy, mx, iy + ih, (*PALETTE["paper_dark"], 170), 1)
 
 
 def draw_trust_bar(x: float, y: float, w: float, h: float, relation: int) -> None:
     """Наглядная шкала доверия жителя (-100..+100)."""
-    arcade.draw_lrbt_rectangle_filled(x, x + w, y, y + h, (32, 28, 24))
-    arcade.draw_lrbt_rectangle_outline(x, x + w, y, y + h, PALETTE["slate_border"], 1)
+    ix, iy, iw, ih = round(x), round(y), round(w), round(h)
+    arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (32, 28, 24))
+    arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["slate_border"], 1)
     norm = max(0.0, min(1.0, (relation + 100.0) / 200.0))
     fill_col = PALETTE["stamp_red"] if relation < -10 else (PALETTE["gold"] if relation < 35 else PALETTE["baize_hover"])
-    arcade.draw_lrbt_rectangle_filled(x + 2, x + 2 + (w - 4) * norm, y + 2, y + h - 2, fill_col)
-    mid_x = x + w * 0.5
-    arcade.draw_line(mid_x, y, mid_x, y + h, PALETTE["paper_dark"], 1)
+    arcade.draw_lrbt_rectangle_filled(ix + 2, ix + 2 + round((iw - 4) * norm), iy + 2, iy + ih - 2, fill_col)
+    mid_x = ix + iw // 2
+    arcade.draw_line(mid_x, iy, mid_x, iy + ih, PALETTE["paper_dark"], 1)
+
+
+def draw_composure_bar(x: float, y: float, w: float, h: float, composure: int, nerve_state: str = "calm") -> None:
+    """Индикатор выдержки / нервного напряжения жителя (0..100)."""
+    ix, iy, iw, ih = round(x), round(y), round(w), round(h)
+    arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (32, 28, 24))
+    arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["slate_border"], 1)
+    norm = max(0.0, min(1.0, composure / 100.0))
+    if nerve_state == "cracked" or composure < 25:
+        fill_col = PALETTE["stamp_red"]
+    elif nerve_state == "shaken" or composure < 50:
+        fill_col = (214, 118, 44)
+    elif nerve_state == "tense" or composure < 75:
+        fill_col = PALETTE["gold"]
+    else:
+        fill_col = PALETTE["baize_hover"]
+    if norm > 0:
+        arcade.draw_lrbt_rectangle_filled(ix + 2, ix + 2 + round((iw - 4) * norm), iy + 2, iy + ih - 2, fill_col)
+    for mark in (0.25, 0.50, 0.75):
+        mx = ix + round(iw * mark)
+        arcade.draw_line(mx, iy, mx, iy + ih, (*PALETTE["shadow"], 180), 1)
 
 
 class InkStampEffect:
     """Живой оттиск казённого штампа поверх экрана при важном решении."""
 
     def __init__(self, screen_w: int, screen_h: int):
-        self.cx = screen_w * 0.5
-        self.cy = screen_h * 0.56
+        self.cx = round(screen_w * 0.5)
+        self.cy = round(screen_h * 0.56)
         self.timer = 0.0
         self.duration = 1.35
         self.label = ""
         self.color = PALETTE["stamp_red"]
-        self._text = arcade.Text(
-            "", self.cx, self.cy, self.color, 16,
-            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_CONDENSED,
+        self._text = CrispText(
+            "", self.cx, self.cy, self.color, 18,
+            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_POSTER,
         )
 
     def trigger(self, label: str, is_positive: bool = True) -> None:
@@ -363,12 +469,13 @@ class InkStampEffect:
             return
         alpha = int(255 * min(1.0, self.timer / 0.45))
         bw, bh = max(250, len(self.label) * 16 + 44), 60
-        x0, x1 = self.cx - bw / 2, self.cx + bw / 2
-        y0, y1 = self.cy - bh / 2, self.cy + bh / 2
+        x0, x1 = self.cx - bw // 2, self.cx + bw // 2
+        y0, y1 = self.cy - bh // 2, self.cy + bh // 2
         arcade.draw_lrbt_rectangle_filled(x0, x1, y0, y1, (*PALETTE["paper"], min(240, alpha)))
         arcade.draw_lrbt_rectangle_outline(x0, x1, y0, y1, (*self.color, alpha), 3)
         arcade.draw_lrbt_rectangle_outline(x0 + 4, x1 - 4, y0 + 4, y1 - 4, (*self.color, alpha), 1)
         self._text.color = (*self.color, alpha)
         self._text.draw()
+
 
 

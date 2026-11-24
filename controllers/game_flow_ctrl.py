@@ -211,12 +211,16 @@ class GameFlowController:
     def _finish_game(self, ending_code: str, summary: str) -> None:
         if not self.state:
             return
+        from core.rules import compute_character_epilogues
+
         self.state.phase = "ending"
         self.state.ending_code = ending_code
         self.state.ending_summary = summary
         if ending_code.startswith("victory"):
             ep_title, ep_body = compute_village_epilogue(self.state)
-            self.state.village_epilogue = f"{ep_title}\n{ep_body}"
+            char_eps = compute_character_epilogues(self.state)
+            highlights = "\n".join(char_eps[:4])
+            self.state.village_epilogue = f"{ep_title}\n{ep_body}\n{highlights}"
         else:
             self.state.village_epilogue = ""
         self.db.record_match(self.state)
@@ -235,56 +239,75 @@ class GameFlowController:
         self.db.save_game(self.state)
         self.bus.publish("GAME_ENDED", ending_code=ending_code, summary=summary)
 
+    def start_interactive_raid(self) -> None:
+        if not self.state:
+            return
+        self.state.raid_phase = 1
+        self.state.raid_log = []
+        self.state.raid_stealth = True
+        self.state.raid_shots = 0
+        self.state.raid_gromov_rescued = False
+
+    def advance_raid_stage(self, action: str) -> dict:
+        """Пошагово проводит 3-этапный ночной рейд и завершает игру на 3-м этапе."""
+        if not self.state:
+            return {"done": True, "ok": False, "summary": "Нет активного дела."}
+
+        from core.night_sim import CULT_LOCATIONS
+        from core.rules import step_raid_stage
+        from core.rules.endings import evaluate_raid_outcome
+
+        if getattr(self.state, "raid_phase", 0) <= 0:
+            self.start_interactive_raid()
+
+        site_name = CULT_LOCATIONS[max(0, min(2, self.state.cult_site_index))][2]
+        res = step_raid_stage(self.state, action, site_name)
+        if not res.get("done"):
+            return res
+
+        self.state.raid_completed = True
+        cult_alive = [c for c in get_living_residents(self.state) if c.layer2_faction == "cult"]
+        ok, code, summary = evaluate_raid_outcome(
+            self.state,
+            res["cult_alive_count"],
+            res["stealth_approach"],
+            res["used_bullets"],
+            res["allies_count"],
+            site_name,
+        )
+        if ok:
+            for c in cult_alive:
+                c.alive = False
+        self._finish_game(code, summary)
+        res["ok"] = ok
+        res["code"] = code
+        res["summary"] = summary
+        return res
+
     def resolve_night_raid(self, stealth_approach: bool, shots_fired: int) -> tuple[bool, str]:
-        """Разрешает финальный ночной рейд на просеку/мельницу с учётом патронов и союзников."""
+        """Разрешает финальный ночной рейд на просеку/мельницу (совместимый прямой вызов)."""
         if not self.state:
             return False, "Нет активного дела."
 
         from core.rules import get_raid_allies
         from core.night_sim import CULT_LOCATIONS
+        from core.rules.endings import evaluate_raid_outcome
 
         cult_alive = [c for c in get_living_residents(self.state) if c.layer2_faction == "cult"]
         allies = get_raid_allies(self.state)
 
         used_bullets = max(0, min(self.state.bullets, shots_fired))
         self.state.bullets -= used_bullets
-
-        # Сила группы: наган (пули) + союзники + внезапность при тихом подходе
-        power = used_bullets * 2 + len(allies) * 2 + (2 if stealth_approach else 1)
-        resistance = len(cult_alive) * 2 + (1 if self.state.ritual_progress >= 80 else 0)
-
         self.state.raid_completed = True
         site_name = CULT_LOCATIONS[max(0, min(2, self.state.cult_site_index))][2]
 
-        if power >= resistance or len(cult_alive) == 0:
+        ok, code, summary = evaluate_raid_outcome(
+            self.state, len(cult_alive), stealth_approach, used_bullets, len(allies), site_name
+        )
+        if ok:
             for c in cult_alive:
                 c.alive = False
-            gromov_saved = (self.state.ritual_progress < 85 and len(self.state.unjustified_victims) == 0)
-            if len(self.state.unjustified_victims) >= 2:
-                code = "victory_bloody_purge"
-                summary = (
-                    f"Ночной рейд в секторе «{site_name}» сокрушил остатки культа. "
-                    f"Печь потушена, но прошлые бессудные расправы в дежурке вылились в прокурорскую проверку."
-                )
-            elif gromov_saved:
-                code = "victory_cult_destroyed_gromov_saved"
-                summary = (
-                    f"Ночной рейд ({'тихий обход' if stealth_approach else 'лобовой штурм'}) застал сектантов врасплох: {site_name.lower()}. "
-                    f"Печь Первого Хлеба разрушена, а лейтенант Пётр Громов вытащен живым из-под пола!"
-                )
-            else:
-                code = "victory_cult_destroyed"
-                summary = (
-                    f"В ходе ночного рейда ({site_name.lower()}) ячейка Культа Колобка полностью ликвидирована, "
-                    f"однако обряд успел зайти слишком далеко — Громова нашли уже без сознания, но посёлок спасён."
-                )
-            self._finish_game(code, summary)
-            return True, summary
+        self._finish_game(code, summary)
+        return ok, summary
 
-        summary = (
-            f"На подступах к точке «{site_name}» не хватило огневой мощи и поддержки "
-            f"(патронов потрачено: {used_bullets}, союзников: {len(allies)}). Сектанты отбили атаку и завершили обряд."
-        )
-        self._finish_game("defeat_raid_failed", summary)
-        return False, summary
 

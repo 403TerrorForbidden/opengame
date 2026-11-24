@@ -1,18 +1,30 @@
-"""Продвижение сюжетной линии пропавшего лейтенанта Громова."""
+"""Продвижение сюжетной линии пропавшего лейтенанта Громова (8 глав по 3 актам)."""
 
 from typing import List
 
 from ..models.entities import GameState
 from data.dialogue_db import GROMOV_CHAPTERS
 
+
 def advance_gromov_story(state: GameState, logs: List[str]) -> None:
+    found_clues = len([cl for cl in state.clues.values() if cl.discovered_by_player])
+    leads_found = len([ld for ld in getattr(state, "leads", {}).values() if ld.discovered])
     target_ch = 1
-    if state.day >= 1 and (len([cl for cl in state.clues.values() if cl.discovered_by_player]) >= 2 or state.day >= 2):
+
+    if state.day >= 2 or found_clues >= 2 or leads_found >= 2:
         target_ch = 2
-    if state.day >= 2 and (state.ritual_progress >= 35 or state.day >= 3):
+    if state.day >= 3 or leads_found >= 3:
         target_ch = 3
-    if state.ritual_progress >= 65 or len(state.proven_cult_ids) >= 2:
+    if state.day >= 4 or state.ritual_progress >= 28:
         target_ch = 4
+    if state.day >= 5 or leads_found >= 5 or state.ritual_progress >= 38:
+        target_ch = 5
+    if state.day >= 6 or state.known_cult_site_ray > 0 or state.ritual_progress >= 48:
+        target_ch = 6
+    if state.day >= 8 or state.ritual_progress >= 60 or len(state.proven_cult_ids) >= 2:
+        target_ch = 7
+    if state.day >= 9 or state.ritual_progress >= 72 or len(state.proven_cult_ids) >= 2:
+        target_ch = 8
 
     while state.gromov_chapter < target_ch and (state.gromov_chapter + 1) in GROMOV_CHAPTERS:
         state.gromov_chapter += 1

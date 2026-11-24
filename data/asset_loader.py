@@ -405,7 +405,7 @@ class AsyncAssetLoader:
         if label:
             from PIL import ImageFont
             font = None
-            for fname in ("PTSansNarrow-Bold.ttf", "PTSans-Bold.ttf", "PTSerif-Bold.ttf"):
+            for fname in ("PTSans-Bold.ttf", "PTSerif-Bold.ttf", "PTSans-Regular.ttf"):
                 fpath = self.asset_dir / "fonts" / fname
                 if fpath.exists():
                     try:

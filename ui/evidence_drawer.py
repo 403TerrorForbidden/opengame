@@ -2,7 +2,7 @@ import arcade
 from core.entities import Clue, GameState
 from data.asset_loader import AsyncAssetLoader
 from data.repositories import SceneRepository
-from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, UIButton, draw_dossier_panel
+from ui.widgets import FONT_BODY, FONT_HEADER, FONT_SANS, PALETTE, CrispText, UIButton, draw_dossier_panel
 
 
 class EvidenceDrawerWidget:
@@ -14,7 +14,7 @@ class EvidenceDrawerWidget:
         self.loader = loader
         self.cfg = repo.get_drawer_layout()
 
-        self.closed_x = float(self.cfg.get("closed_x", 1340.0))
+        self.closed_x = min(float(self.cfg.get("closed_x", 1235.0)), 1245.0)
         self.open_x = float(self.cfg.get("open_x", 1040.0))
         self.y = float(self.cfg.get("y", 340.0))
         self.scale = float(self.cfg.get("scale", 0.65))
@@ -27,6 +27,7 @@ class EvidenceDrawerWidget:
         self.is_open = False
         self.cur_x = self.closed_x
         self.page = 0
+        self.total_pages = 1
 
         self.drawer_list = arcade.SpriteList()
         self.drawer_sp = arcade.Sprite()
@@ -43,22 +44,31 @@ class EvidenceDrawerWidget:
         self.clue_sprites = arcade.SpriteList()
         self.clue_map: list[tuple[Clue, arcade.Sprite]] = []
         self.hovered_clue: Clue | None = None
+        self.found_count = 0
 
-        self.prev_btn = UIButton(self.open_x - 120, 110, 105, 32, "< Назад", "prev_page", font_size=11, font_name=FONT_SANS)
-        self.next_btn = UIButton(self.open_x + 15, 110, 105, 32, "Далее >", "next_page", font_size=11, font_name=FONT_SANS)
-        self.page_txt = arcade.Text("", self.open_x, 154, PALETTE["paper"], 12, anchor_x="center", bold=True, font_name=FONT_SANS)
+        # Компактная ручка ящика без текстовых подсказок
+        self.tab_btn = UIButton(
+            1224, round(self.y - 32), 44, 64, "«", "toggle_drawer",
+            bg_color=PALETTE["bakelite"], hover_color=PALETTE["slate_hover"],
+            border_color=PALETTE["slate_border"], text_color=PALETTE["amber_dial"],
+            font_size=14, font_name=FONT_SANS,
+        )
+        self.prev_btn = UIButton(round(self.open_x - 110), 110, 96, 32, "< Назад", "prev_page", font_size=12, font_name=FONT_SANS)
+        self.next_btn = UIButton(round(self.open_x + 14), 110, 96, 32, "Далее >", "next_page", font_size=12, font_name=FONT_SANS)
+        self.page_txt = CrispText("", round(self.open_x), 154, PALETTE["paper"], 13, anchor_x="center", bold=True, font_name=FONT_SANS)
 
-        self.tip_title = arcade.Text("", 0, 0, PALETTE["red_dim"], 13, bold=True, font_name=FONT_HEADER)
-        self.tip_desc = arcade.Text("", 0, 0, PALETTE["ink"], 12, width=560, multiline=True, anchor_y="top", font_name=FONT_BODY)
-        self.tip_detail = arcade.Text("", 0, 0, PALETTE["ink_soft"], 11, width=560, multiline=True, anchor_y="top", font_name=FONT_SANS)
+        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, bold=True, font_name=FONT_HEADER)
+        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, width=540, multiline=True, anchor_y="top", font_name=FONT_BODY)
+        self.tip_detail = CrispText("", 0, 0, PALETTE["ink_soft"], 12, width=540, multiline=True, anchor_y="top", font_name=FONT_SANS)
         self.rebuild_clues()
 
     def rebuild_clues(self) -> None:
         self.clue_sprites = arcade.SpriteList()
         self.clue_map.clear()
         found = [cl for cl in self.state.clues.values() if cl.discovered_by_player]
-        total_pages = max(1, (len(found) + 5) // 6)
-        self.page = max(0, min(self.page, total_pages - 1))
+        self.found_count = len(found)
+        self.total_pages = max(1, (len(found) + 5) // 6)
+        self.page = max(0, min(self.page, self.total_pages - 1))
         chunk = found[self.page * 6 : self.page * 6 + 6]
 
         for cl in chunk:
@@ -73,14 +83,20 @@ class EvidenceDrawerWidget:
             self.clue_sprites.append(sp)
             self.clue_map.append((cl, sp))
 
-        self.page_txt.text = f"Ящик: стр. {self.page + 1}/{total_pages} (всего {len(found)})"
-        self.prev_btn.visible = self.is_open and total_pages > 1 and self.page > 0
-        self.next_btn.visible = self.is_open and total_pages > 1 and self.page + 1 < total_pages
+        self.page_txt.text = f"{self.page + 1} / {self.total_pages}" if self.total_pages > 1 else ""
+        if self.is_open:
+            self.tab_btn.set_label("»")
+        else:
+            self.tab_btn.set_label(f"« {self.found_count}" if self.found_count > 0 else "«")
+        self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
+        self.next_btn.visible = self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
         self._sync_positions()
 
     def _sync_positions(self) -> None:
         self.drawer_sp.center_x = self.cur_x
         self.drawer_sp.center_y = self.y
+        tab_x = min(1224, max(820, round(self.drawer_sp.left - 34))) if self.is_open else 1224
+        self.tab_btn.set_position(tab_x, round(self.y - 32))
         for idx, (_, sp) in enumerate(self.clue_map):
             pair = self.offsets[idx] if idx < len(self.offsets) else [0.0, 0.0]
             dx, dy = (float(pair[0]), float(pair[1])) if isinstance(pair, (list, tuple)) and len(pair) >= 2 else (0.0, 0.0)
@@ -98,6 +114,7 @@ class EvidenceDrawerWidget:
             self._sync_positions()
 
     def on_mouse_motion(self, x: float, y: float) -> None:
+        self.tab_btn.on_mouse_motion(x, y)
         self.hovered_clue = None
         if not self.is_open:
             return
@@ -109,6 +126,9 @@ class EvidenceDrawerWidget:
                 break
 
     def on_mouse_press(self, x: float, y: float) -> bool:
+        if self.tab_btn.contains(x, y):
+            self.toggle()
+            return True
         if self.is_open:
             if self.prev_btn.contains(x, y):
                 self.page = max(0, self.page - 1)
@@ -126,8 +146,10 @@ class EvidenceDrawerWidget:
     def draw(self) -> None:
         self.drawer_list.draw()
         self.clue_sprites.draw()
+        self.tab_btn.draw()
         if self.is_open:
-            self.page_txt.draw()
+            if self.page_txt.text:
+                self.page_txt.draw()
             self.prev_btn.draw()
             self.next_btn.draw()
 
@@ -139,7 +161,7 @@ class EvidenceDrawerWidget:
             elif cl.verified_by_archivist is False:
                 ver = "   [ЭКСПЕРТИЗА: ФАЛЬШИВКА!]"
 
-            bx, by, bw, bh = 300, 420, 600, 245
+            bx, by, bw, bh = 240, 410, 580, 240
             draw_dossier_panel(bx, by, bw, bh, title_bar=True)
 
             self.tip_title.text = f"ВЕЩДОК: {cl.title}{ver}"
@@ -156,3 +178,5 @@ class EvidenceDrawerWidget:
                 self.tip_detail.x, self.tip_detail.y = bx + 14, by + bh - 134
                 self.tip_detail.width = bw - 28
                 self.tip_detail.draw()
+
+

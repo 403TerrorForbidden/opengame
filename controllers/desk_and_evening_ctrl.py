@@ -71,6 +71,7 @@ class DeskAndEveningController:
         agent = self.state.detectives.get(agent_id)
         if not agent or not agent.alive or half not in (1, 2):
             return False
+        agent.orders.clear()
         agent.orders[half] = {"action": action, "target_id": target_id, "lethal": lethal}
         self.bus.publish("DETECTIVE_ORDER_SET", agent_id=agent_id, half=half, action=action, target_id=target_id)
         return True

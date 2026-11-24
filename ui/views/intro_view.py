@@ -1,7 +1,7 @@
 import arcade
 from core.audio_manager import AudioManager
 from data.asset_loader import AsyncAssetLoader
-from ui.widgets import FONT_BODY, FONT_CONDENSED, FONT_MONO, FONT_SANS, PALETTE, UIButton
+from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, CrispText, UIButton
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
@@ -51,14 +51,14 @@ class IntroCutsceneView(arcade.View):
         self.bg_list = arcade.SpriteList()
         self.bg_sprite: arcade.Sprite | None = None
 
-        self.title_txt = arcade.Text(
-            "", SCREEN_WIDTH // 2, 192, PALETTE["amber_dial"], 18, anchor_x="center", bold=True, font_name=FONT_CONDENSED
+        self.title_txt = CrispText(
+            "", SCREEN_WIDTH // 2, 192, PALETTE["amber_dial"], 19, anchor_x="center", bold=True, font_name=FONT_HEADER
         )
-        self.body_txt = arcade.Text(
-            "", SCREEN_WIDTH // 2, 162, PALETTE["paper"], 14, width=940, multiline=True,
+        self.body_txt = CrispText(
+            "", SCREEN_WIDTH // 2, 162, PALETTE["paper"], 15, width=940, multiline=True,
             anchor_x="center", anchor_y="top", align="center", font_name=FONT_BODY
         )
-        self.hint_txt = arcade.Text(
+        self.hint_txt = CrispText(
             "Кликните мышью или нажмите ПРОБЕЛ для следующего кадра...",
             SCREEN_WIDTH // 2, 32, PALETTE["paper_dark"], 12, anchor_x="center", font_name=FONT_MONO
         )

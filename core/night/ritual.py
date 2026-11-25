@@ -16,9 +16,9 @@ def simulate_ritual_progress(
     prev_stage, _ = get_ritual_stage_info(state.ritual_progress)
 
     role_weights: Dict[str, int] = {
-        "Глава Культа": 4,
-        "Брат Колобок": 3,
-        "Младший брат": 2,
+        "Глава Культа": 13,
+        "Брат Колобок": 8,
+        "Младший брат": 4,
     }
     active_cult_walkers = []
     gain = 0

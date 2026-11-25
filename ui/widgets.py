@@ -210,6 +210,7 @@ class TypewriterDialogueBox:
         self.w = round(w)
         self.h = round(h)
         self.dark_mode = bool(dark_mode)
+        self.show_stamp = True
         self.pages: list[str] = [""]
         self.page_idx = 0
         self.full_text = ""
@@ -217,33 +218,33 @@ class TypewriterDialogueBox:
         self.shown_chars = 0.0
         self.speed = 78.0
 
-        hdr_y = self.y + self.h - 20
+        hdr_y = self.y + self.h - 18
         hdr_col = PALETTE["amber_dial"] if self.dark_mode else PALETTE["red_dim"]
         body_col = PALETTE["paper"] if self.dark_mode else PALETTE["ink"]
         hint_col = PALETTE["paper_dark"] if self.dark_mode else PALETTE["ink_soft"]
 
         self.stamp_text = CrispText(
             "ПРОТОКОЛ // ЗАРЯ-12",
-            self.x + self.w - 16, hdr_y, hint_col, 12,
+            self.x + self.w - 14, hdr_y, hint_col, 12,
             anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
         )
         self.speaker_text = CrispText(
-            "", self.x + 16, hdr_y, hdr_col, 13,
+            "", self.x + 14, hdr_y, hdr_col, 13,
             anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.body_text = CrispText(
-            "", self.x + 16, self.y + self.h - 48, body_col, 15 if self.dark_mode else 14,
-            width=int(self.w - 34), multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "", self.x + 14, self.y + self.h - 42, body_col, 14,
+            width=int(self.w - 30), multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
         self.page_hint_text = CrispText(
-            "", self.x + self.w - 16, self.y + 10, hint_col, 12,
+            "", self.x + self.w - 14, self.y + 8, hint_col, 12,
             anchor_x="right", anchor_y="bottom", bold=True, font_name=FONT_MONO,
         )
 
     def _compute_limits(self) -> tuple[int, int]:
-        max_chars = max(42, int((self.w - 40) // 11.4))
-        avail_h = max(64.0, self.h - 78.0)
-        max_lines = max(2, min(4, int(avail_h // 25.0)))
+        max_chars = max(44, int((self.w - 36) // 10.6))
+        avail_h = max(48.0, self.h - 66.0)
+        max_lines = max(2, min(4, int(avail_h // 24.0)))
         return max_chars, max_lines
 
     def _start_page(self, idx: int) -> None:
@@ -306,9 +307,9 @@ class TypewriterDialogueBox:
     def draw(self) -> None:
         if self.dark_mode:
             ix, iy, iw, ih = self.x, self.y, self.w, self.h
-            arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (16, 17, 15, 240))
+            arcade.draw_lrbt_rectangle_filled(ix, ix + iw, iy, iy + ih, (16, 17, 15, 238))
             arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["slate_border"], 1)
-            arcade.draw_line(ix + 12, iy + ih - 36, ix + iw - 12, iy + ih - 36, (58, 56, 48), 1)
+            arcade.draw_line(ix + 10, iy + ih - 34, ix + iw - 10, iy + ih - 34, (58, 56, 48), 1)
         else:
             if not self.full_text and not self.speaker_text.text:
                 return
@@ -316,7 +317,8 @@ class TypewriterDialogueBox:
 
         if self.speaker_text.text:
             self.speaker_text.draw()
-        self.stamp_text.draw()
+        if self.show_stamp:
+            self.stamp_text.draw()
         if self.body_text.text:
             self.body_text.draw()
         if self.page_hint_text.text:

@@ -64,6 +64,7 @@ class DatabaseManager:
     def save_game(self, state: GameState, slot_id: int = 1) -> None:
         raw = asdict(state)
         raw["proven_cult_ids"] = list(state.proven_cult_ids)
+        raw["presented_council_clues"] = list(getattr(state, "presented_council_clues", set()))
         raw["contradiction_targets"] = list(state.contradiction_targets)
         raw["revealed_sins"] = list(state.revealed_sins)
         raw["coerced_ids"] = list(state.coerced_ids)
@@ -125,6 +126,7 @@ class DatabaseManager:
             ammo_bought_tonight=data.get("ammo_bought_tonight", False),
             psycho_contact_unlocked=data.get("psycho_contact_unlocked", False),
             proven_cult_ids=set(data.get("proven_cult_ids", [])),
+            presented_council_clues=set(data.get("presented_council_clues", [])),
             contradiction_targets=set(data.get("contradiction_targets", [])),
             revealed_sins=set(data.get("revealed_sins", [])),
             unjustified_victims=data.get("unjustified_victims", []),

@@ -80,12 +80,17 @@ class TacticService:
         if incident is not None:
             return f"{incident.text}", ("angry" if incident.kind == "enemy_accusation" else "neutral")
 
+        gift_flag = f"moon_gift_d{self.state.day}"
+        if not hasattr(ch, "memory_flags") or ch.memory_flags is None:
+            ch.memory_flags = []
         if (
             ch.layer1_faction == "moonshiners"
             and ch.layer2_faction != "cult"
             and ch.player_relation >= 45
+            and gift_flag not in ch.memory_flags
             and random.random() < 0.50
         ):
+            ch.memory_flags.append(gift_flag)
             if random.random() < 0.55:
                 self.state.vodka += 1
                 gift_note = "Держи бутылку первача — от меня лично, по дружбе."
@@ -181,7 +186,18 @@ class TacticService:
                 v.background_notes.append(v.bio)
             if v.player_relation >= -15:
                 v.player_relation = clamp(v.player_relation + 6)
-        self.bus.publish("SHOW_DIALOGUE", text=v.bio, emotion="neutral")
+            self.bus.publish("SHOW_DIALOGUE", text=v.bio, emotion="neutral")
+            return
+        if v.player_relation >= 25:
+            reply = "Я про свою жизнь уже всё рассказал(а) в прошлый раз, начальник. Спрашивай по делу."
+            emo = "happy"
+        elif v.player_relation <= -15:
+            reply = "Анкету мою ты уже знаешь. Задавай вопросы по протоколу и не тяни время."
+            emo = "angry"
+        else:
+            reply = "Мы уже знакомились, товарищ уполномоченный. Моя биография в деле давно подшита."
+            emo = "neutral"
+        self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
 
     def talk_heart_to_heart(self, v: Character) -> bool:
         close_ids = set(v.friend_ids) | ({v.love_id} if v.love_id else set())

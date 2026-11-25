@@ -68,6 +68,7 @@ class InterrogationController:
             self.state.calls_left_today = self.queue_service.remaining_call_budget()
         self.state.visitor_actions_left = 3
         self.current_visitor = ch
+        self.dialogue_engine.start_conversation(ch)
         incident = self.get_current_incident()
         greeting, emo = self.tactic_service.build_opening_greeting(ch, incident)
         self.bus.publish(
@@ -99,6 +100,7 @@ class InterrogationController:
             return False
 
         self.current_visitor = ch
+        self.dialogue_engine.start_conversation(ch)
         incident = self.get_current_incident()
         greeting, emo = self.tactic_service.build_opening_greeting(ch, incident)
         self.bus.publish(
@@ -144,6 +146,18 @@ class InterrogationController:
             return None
         topics = self.get_contextual_topics()
         topic = next((t for t in topics if t.topic_id == topic_id), None)
+        if topic_id.startswith("arc:"):
+            can_arc, _ = self.dialogue_engine.can_advance_arc(v)
+            if not can_arc:
+                turn = self.dialogue_engine.start_topic(v, topic_id)
+                self.bus.publish(
+                    "SHOW_DIALOGUE",
+                    text=turn.text,
+                    emotion=turn.emotion,
+                    choices=turn.choices,
+                    speaker=turn.speaker_name,
+                )
+                return turn
         if topic and topic.cost > 0 and not self._consume_action():
             return None
         turn = self.dialogue_engine.start_topic(v, topic_id)

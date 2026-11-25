@@ -433,6 +433,158 @@ class OverhaulGameTests(unittest.TestCase):
         self.assertIn("hud_tab:evidence", hud_src)
         self.assertIn("hud_tab:pressure", hud_src)
 
+        # Ящик стола открывается прямым кликом без визуальной кнопки
+        self.assertNotIn("tab_btn", drawer_src)
+        self.assertIn("self.drawer_sp.collides_with_point", drawer_src)
+
+        # Собеседник в центре не перекрывается: тонкая плашка снизу, ветки ответа справа, жалоба слева
+        self.assertIn("dialogue_rect = (18, 10, 764, 144)", hud_src)
+        self.assertIn("804, by, 450, 32", hud_src)
+        self.assertIn("draw_ledger_panel(18, 164, 336, 110", hud_src)
+        self.assertIn("self.dialogue_box.show_stamp = (self.inter_ctrl.current_visitor is None)", duty_view_src)
+
+    def test_dialogue_memory_prevents_relation_farming_and_evolves(self):
+        self.state.phase = "day_duty"
+        ch = self.state.characters["chairman"]
+        ch.player_relation = 0
+        self.inter.call_resident_to_window(ch.char_id)
+
+        # Повторное проигрывание intro и выбор intro_warm даёт бонус только один раз
+        t1 = self.inter.start_topic(f"intro:{ch.char_id}")
+        self.assertEqual(len(t1.choices), 2)
+        self.inter.choose_dialogue_branch("intro_warm")
+        rel_after_intro = ch.player_relation
+        self.assertEqual(rel_after_intro, 12)  # +6 за первое знакомство +6 за тёплый тон
+
+        t1_repeat = self.inter.start_topic(f"intro:{ch.char_id}")
+        self.assertEqual(t1_repeat.choices, [])
+        self.assertEqual(ch.player_relation, rel_after_intro)
+
+        # Повторные клики по mood: не набивают отношения бесконечно
+        mood_id = f"mood:{ch.char_id}:d{self.state.day}"
+        self.inter.start_topic(mood_id)
+        rel_after_mood1 = ch.player_relation
+        self.assertEqual(rel_after_mood1, rel_after_intro + 4)
+        self.inter.start_topic(mood_id)
+        self.inter.start_topic(mood_id)
+        self.assertEqual(ch.player_relation, rel_after_mood1)
+
+        # Проработка всех веток probe: переводит слот 1 в живой контекстный followup:
+        topics = self.inter.get_contextual_topics()
+        self.assertTrue(topics[0].topic_id.startswith("probe:"))
+        while True:
+            cur_topics = self.inter.get_contextual_topics()
+            if not cur_topics[0].topic_id.startswith("probe:"):
+                break
+            turn = self.inter.start_topic(cur_topics[0].topic_id)
+            if not turn.choices:
+                break
+            self.inter.choose_dialogue_branch(turn.choices[0].choice_id)
+
+        topics_after = self.inter.get_contextual_topics()
+        self.assertTrue(topics_after[0].topic_id.startswith(f"followup:{ch.char_id}:"))
+        turn_fu = self.inter.start_topic(topics_after[0].topic_id)
+        self.assertEqual(len(turn_fu.choices), 2)
+        self.inter.choose_dialogue_branch(turn_fu.choices[0].choice_id)
+        rel_after_fu = ch.player_relation
+        # Повторный вызов followup в тот же день не даёт повторной награды
+        turn_fu2 = self.inter.start_topic(topics_after[0].topic_id)
+        self.assertTrue(turn_fu2.completed)
+        self.assertEqual(ch.player_relation, rel_after_fu)
+
+    def test_all_audited_exploits_blocked(self):
+        self.state.phase = "day_duty"
+
+        # 1. Самогонщик даёт приветственную бутылку/подарок максимум 1 раз за смену
+        from unittest.mock import patch
+        moon = next(c for c in self.state.characters.values() if c.layer1_faction == "moonshiners")
+        moon.layer2_faction = "peaceful"
+        moon.intimidated_by_cult = False
+        moon.player_relation = 60
+        vodka_start = self.state.vodka
+        with patch("controllers.tactic_service.random.random", return_value=0.1):
+            self.inter.tactic_service.build_opening_greeting(moon, None)
+            self.assertEqual(self.state.vodka, vodka_start + 1)
+            self.inter.tactic_service.build_opening_greeting(moon, None)
+            self.assertEqual(self.state.vodka, vodka_start + 1)
+
+        # 2. Нельзя бесконечно вымогать водку и ронять нервы одним шантажом/уликой
+        target = self.state.characters["postman"]
+        target.alive = True
+        target.exiled = False
+        target.in_kpz = False
+        target.layer2_faction = "peaceful"
+        target.has_key = True
+        target.known_sightings.clear()
+        target.last_night_schedule.clear()
+        target.composure = 100
+        target.layer1_faction = "civilian"
+        target.sin_level = 3
+        cl = Clue("bm_test", target.char_id, "sin", "Квитанция", "Улика", discovered_by_player=True)
+        self.state.clues["bm_test"] = cl
+        self.inter.call_resident_to_window(target.char_id)
+
+        v_before = self.state.vodka
+        self.inter.apply_tactic("blackmail", extra="bm_test")
+        comp_after_1 = target.composure
+        self.assertEqual(self.state.vodka, v_before + 1)
+        self.assertLess(comp_after_1, 100)
+
+        self.inter.apply_tactic("blackmail", extra="bm_test")
+        self.assertEqual(self.state.vodka, v_before + 1)
+        self.assertEqual(target.composure, comp_after_1)
+
+        # Повторный показ одной и той же улики культисту не роняет нервы бесконечно
+        cult_c = next(c for c in self.state.characters.values() if c.layer2_faction == "cult")
+        cult_c.alive = True
+        cult_c.exiled = False
+        cult_c.in_kpz = False
+        cult_c.composure = 100
+        self.state.calls_used_today = 0
+        self.inter.call_resident_to_window(cult_c.char_id)
+        cult_cl = Clue("cult_cl_test", cult_c.char_id, "explicit_cult", "Нож", "Улика", discovered_by_player=True)
+        self.state.clues["cult_cl_test"] = cult_cl
+        self.inter.show_or_give_clue("cult_cl_test", transfer=False)
+        comp_c1 = cult_c.composure
+        self.assertLess(comp_c1, 100)
+        self.inter.show_or_give_clue("cult_cl_test", transfer=False)
+        self.assertEqual(cult_c.composure, comp_c1)
+
+        # 3. Заблокированная доверием арка не сжигает visitor_actions_left
+        arc_c = self.state.characters["milkmaid"]
+        arc_c.arc_stage = 1
+        arc_c.player_relation = 0
+        self.state.calls_used_today = 0
+        self.inter.call_resident_to_window(arc_c.char_id)
+        actions_before = self.state.visitor_actions_left
+        self.inter.start_topic(f"arc:{arc_c.char_id}:1")
+        self.assertEqual(self.state.visitor_actions_left, actions_before)
+
+        # 4. Улику можно предъявить Совету села только один раз (нельзя фармить +12)
+        self.state.phase = "morning_report"
+        council_cl = Clue("council_cl_test", cult_c.char_id, "explicit_cult", "Талисман", "Улика", discovered_by_player=True)
+        self.state.clues["council_cl_test"] = council_cl
+        self.state.village_anger = 30
+        self.assertTrue(self.flow.present_cult_clue_to_council("council_cl_test"))
+        anger_after_1 = self.state.village_anger
+        self.assertLess(anger_after_1, 30)
+        self.assertFalse(self.flow.present_cult_clue_to_council("council_cl_test"))
+        self.assertEqual(self.state.village_anger, anger_after_1)
+
+        # Сохранение и загрузка сохраняют presented_council_clues
+        self.db.save_game(self.state)
+        loaded = self.db.load_game()
+        self.assertIn("council_cl_test", loaded.presented_council_clues)
+
+        # 5. Сеновал нельзя посетить дважды за одну ночь
+        arc_c.hayloft_unlocked = True
+        self.state.hayloft_visited_tonight = False
+        scene1 = self.desk.go_to_hayloft(arc_c.char_id)
+        self.assertIsNotNone(scene1)
+        self.assertTrue(self.state.hayloft_visited_tonight)
+        scene2 = self.desk.go_to_hayloft(arc_c.char_id)
+        self.assertIsNone(scene2)
+
 
 if __name__ == "__main__":
     unittest.main()

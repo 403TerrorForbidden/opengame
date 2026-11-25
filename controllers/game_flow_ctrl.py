@@ -111,12 +111,20 @@ class GameFlowController:
         if not clue or not clue.discovered_by_player or clue.category != "explicit_cult":
             return False
 
+        if not hasattr(self.state, "presented_council_clues"):
+            self.state.presented_council_clues = set()
+        if clue_id in self.state.presented_council_clues:
+            msg = "Эта улика уже приобщена к протоколу Совета — повторно расклад она не изменит."
+            self.state.council_feedback = msg
+            return False
+
         target = self.state.characters.get(clue.target_id)
         if not target:
             return False
 
         is_fake = clue.is_planted or (clue.verified_by_archivist is False)
         if is_fake:
+            self.state.presented_council_clues.add(clue_id)
             self.state.village_anger = min(100, self.state.village_anger + 15)
             for c in get_living_residents(self.state):
                 c.player_relation = clamp(c.player_relation - 10)
@@ -132,6 +140,7 @@ class GameFlowController:
             self._check_win_loss_conditions()
             return False
 
+        self.state.presented_council_clues.add(clue_id)
         self.state.proven_cult_ids.add(target.char_id)
         target.player_relation = clamp(target.player_relation - 60)
         for c in get_living_residents(self.state):

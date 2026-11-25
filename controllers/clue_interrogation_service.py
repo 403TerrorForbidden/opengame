@@ -76,6 +76,16 @@ class ClueInterrogationService:
         if not clue:
             return TACTIC_RESPONSES["blackmail_success"]
 
+        if not hasattr(v, "memory_flags") or v.memory_flags is None:
+            v.memory_flags = []
+        bm_flag = f"blackmailed_clue:{clue.clue_id}"
+        if bm_flag in v.memory_flags:
+            return (
+                "Вы эту бумагу уже досуха выжали, начальник! Больше мне ни добавить, ни откупиться нечем.",
+                "angry" if v.player_relation < 0 else "afraid",
+            )
+        v.memory_flags.append(bm_flag)
+
         if v.layer2_faction == "cult":
             if clue.is_planted:
                 return (
@@ -166,9 +176,15 @@ class ClueInterrogationService:
                 "afraid",
             )
 
-        self.state.vodka += 1
+        if "blackmail_vodka_given" not in v.memory_flags:
+            v.memory_flags.append("blackmail_vodka_given")
+            self.state.vodka += 1
+            return (
+                f"{prefix}\n\nДержи бутылку чистой — только положи эту бумагу обратно в стол и забудь.",
+                "afraid",
+            )
         return (
-            f"{prefix}\n\nДержи бутылку чистой — только положи эту бумагу обратно в стол и забудь.",
+            f"{prefix}\n\nБольше мне отдать нечего, начальник — и так уже всё выложил(а).",
             "afraid",
         )
 
@@ -198,7 +214,21 @@ class ClueInterrogationService:
             return
 
         clue.examined = True
+        if not hasattr(v, "memory_flags") or v.memory_flags is None:
+            v.memory_flags = []
+        shown_flag = f"shown_clue:{clue_id}"
+        already_shown = shown_flag in v.memory_flags
+        if not already_shown:
+            v.memory_flags.append(shown_flag)
+
         if clue.target_id == v.char_id:
+            if already_shown:
+                self.bus.publish(
+                    "SHOW_DIALOGUE",
+                    text="Вы мне эту же бумагу уже тыкали в лицо, начальник. Нового к сказанному не добавлю.",
+                    emotion="angry",
+                )
+                return
             if clue.category == "explicit_cult":
                 shift_composure(v, -28)
                 if not clue.is_planted:
@@ -278,7 +308,20 @@ class ClueInterrogationService:
 
         if matched_pair:
             f1, f2 = matched_pair
-            shift_composure(v, -26)
+            if not hasattr(v, "memory_flags") or v.memory_flags is None:
+                v.memory_flags = []
+            conf_flag = f"confronted:{f1.day}:{f1.half}"
+            already_confronted = conf_flag in v.memory_flags
+            if not already_confronted:
+                v.memory_flags.append(conf_flag)
+                shift_composure(v, -26)
+            else:
+                self.bus.publish(
+                    "SHOW_DIALOGUE",
+                    text="Мы эту нестыковку по ночному времени уже разбирали! Не надо гонять одно и то же по кругу.",
+                    emotion="angry" if v.layer2_faction == "cult" else "afraid",
+                )
+                return True
             self.state.contradiction_targets.add(v.char_id)
             clue_id = f"contradiction_{v.char_id}_d{self.state.day}_h{f1.half}"
             if clue_id not in self.state.clues:

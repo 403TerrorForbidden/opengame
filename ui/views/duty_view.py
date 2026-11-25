@@ -195,6 +195,7 @@ class DutyView(arcade.View):
             round(SCREEN_HEIGHT / 2 + self.cam_y + sy),
         )
 
+        self.dialogue_box.show_stamp = (self.inter_ctrl.current_visitor is None)
         self.hud.update(dt, self.inter_ctrl.current_visitor, mood=self.current_mood)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
@@ -258,7 +259,7 @@ class DutyView(arcade.View):
             self.flow_ctrl.proceed_to_evening()
             return
 
-        if not self.looking_at_desk and self.hud.choice_buttons:
+        if not self.looking_at_desk and self.hud.choice_buttons and self.hud.active_tab == "ask":
             for b in self.hud.choice_buttons:
                 if b.contains(x, y):
                     _, choice_id = b.action_id.split(":", 1)
@@ -359,9 +360,10 @@ class DutyView(arcade.View):
         self.ui_camera.use()
         if self.looking_at_desk:
             self.drawer.draw()
-        self.hud.draw(self.looking_at_desk, draw_modals=False)
         if not self.looking_at_desk:
             self.dialogue_box.draw()
+        self.hud.draw(self.looking_at_desk, draw_modals=False)
+        if not self.looking_at_desk:
             self.revolver_fx.draw(active=self.state.revolver_drawn)
         self.hud.draw_modals()
         self.ink_stamp.draw()

@@ -6,7 +6,7 @@ from ui.widgets import FONT_BODY, FONT_HEADER, FONT_SANS, PALETTE, CrispText, UI
 
 
 class EvidenceDrawerWidget:
-    """Выдвижной ящик вещдоков с постраничным перелистыванием и криминалистической справкой."""
+    """Выдвижной ящик вещдоков: открывается и закрывается прямым кликом по самому ящику."""
 
     def __init__(self, state: GameState, repo: SceneRepository, loader: AsyncAssetLoader):
         self.state = state
@@ -44,15 +44,9 @@ class EvidenceDrawerWidget:
         self.clue_sprites = arcade.SpriteList()
         self.clue_map: list[tuple[Clue, arcade.Sprite]] = []
         self.hovered_clue: Clue | None = None
+        self.drawer_hovered = False
         self.found_count = 0
 
-        # Компактная ручка ящика без текстовых подсказок
-        self.tab_btn = UIButton(
-            1224, round(self.y - 32), 44, 64, "«", "toggle_drawer",
-            bg_color=PALETTE["bakelite"], hover_color=PALETTE["slate_hover"],
-            border_color=PALETTE["slate_border"], text_color=PALETTE["amber_dial"],
-            font_size=14, font_name=FONT_SANS,
-        )
         self.prev_btn = UIButton(round(self.open_x - 110), 110, 96, 32, "< Назад", "prev_page", font_size=12, font_name=FONT_SANS)
         self.next_btn = UIButton(round(self.open_x + 14), 110, 96, 32, "Далее >", "next_page", font_size=12, font_name=FONT_SANS)
         self.page_txt = CrispText("", round(self.open_x), 154, PALETTE["paper"], 13, anchor_x="center", bold=True, font_name=FONT_SANS)
@@ -84,10 +78,6 @@ class EvidenceDrawerWidget:
             self.clue_map.append((cl, sp))
 
         self.page_txt.text = f"{self.page + 1} / {self.total_pages}" if self.total_pages > 1 else ""
-        if self.is_open:
-            self.tab_btn.set_label("»")
-        else:
-            self.tab_btn.set_label(f"« {self.found_count}" if self.found_count > 0 else "«")
         self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
         self.next_btn.visible = self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
         self._sync_positions()
@@ -95,8 +85,6 @@ class EvidenceDrawerWidget:
     def _sync_positions(self) -> None:
         self.drawer_sp.center_x = self.cur_x
         self.drawer_sp.center_y = self.y
-        tab_x = min(1224, max(820, round(self.drawer_sp.left - 34))) if self.is_open else 1224
-        self.tab_btn.set_position(tab_x, round(self.y - 32))
         for idx, (_, sp) in enumerate(self.clue_map):
             pair = self.offsets[idx] if idx < len(self.offsets) else [0.0, 0.0]
             dx, dy = (float(pair[0]), float(pair[1])) if isinstance(pair, (list, tuple)) and len(pair) >= 2 else (0.0, 0.0)
@@ -114,8 +102,8 @@ class EvidenceDrawerWidget:
             self._sync_positions()
 
     def on_mouse_motion(self, x: float, y: float) -> None:
-        self.tab_btn.on_mouse_motion(x, y)
         self.hovered_clue = None
+        self.drawer_hovered = bool(self.drawer_sp.collides_with_point((x, y)))
         if not self.is_open:
             return
         self.prev_btn.on_mouse_motion(x, y)
@@ -126,9 +114,6 @@ class EvidenceDrawerWidget:
                 break
 
     def on_mouse_press(self, x: float, y: float) -> bool:
-        if self.tab_btn.contains(x, y):
-            self.toggle()
-            return True
         if self.is_open:
             if self.prev_btn.contains(x, y):
                 self.page = max(0, self.page - 1)
@@ -138,6 +123,9 @@ class EvidenceDrawerWidget:
                 self.page += 1
                 self.rebuild_clues()
                 return True
+            for _, sp in reversed(self.clue_map):
+                if sp.collides_with_point((x, y)):
+                    return True
         if self.drawer_sp.collides_with_point((x, y)):
             self.toggle()
             return True
@@ -146,7 +134,12 @@ class EvidenceDrawerWidget:
     def draw(self) -> None:
         self.drawer_list.draw()
         self.clue_sprites.draw()
-        self.tab_btn.draw()
+        if self.drawer_hovered and not self.is_open:
+            arcade.draw_lrbt_rectangle_outline(
+                round(self.drawer_sp.left), round(self.drawer_sp.right),
+                round(self.drawer_sp.bottom), round(self.drawer_sp.top),
+                (224, 172, 82, 190), 2,
+            )
         if self.is_open:
             if self.page_txt.text:
                 self.page_txt.draw()
@@ -178,5 +171,3 @@ class EvidenceDrawerWidget:
                 self.tip_detail.x, self.tip_detail.y = bx + 14, by + bh - 134
                 self.tip_detail.width = bw - 28
                 self.tip_detail.draw()
-
-

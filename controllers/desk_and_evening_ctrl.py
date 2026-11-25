@@ -100,12 +100,20 @@ class DeskAndEveningController:
         return True, f"Приобретено в сельпо: {item_name}."
 
     def go_to_hayloft(self, target_id: str) -> Optional[str]:
+        if self.state.hayloft_visited_tonight:
+            return None
         target = self.state.characters.get(target_id)
-        if not target or not target.alive or target.gender != "F":
+        if not target or not target.alive or target.exiled or target.in_kpz or target.gender != "F":
             return None
         if target.flirt_count >= 3 and target.player_relation >= 60:
-            target.player_relation = 100
-            target.has_key = True
+            self.state.hayloft_visited_tonight = True
+            if not hasattr(target, "memory_flags") or target.memory_flags is None:
+                target.memory_flags = []
+            first_visit = "hayloft_visited" not in target.memory_flags
+            if first_visit:
+                target.memory_flags.append("hayloft_visited")
+                target.player_relation = 100
+                target.has_key = True
             self.state.achievements_unlocked.add("hayloft_romance")
             self.db.unlock_achievement(
                 "hayloft_romance",
@@ -123,7 +131,7 @@ class DeskAndEveningController:
                 ),
                 None,
             )
-            if cultist:
+            if cultist and first_visit:
                 secret_tip = (
                     f"«Берегись, милый... Мне показалось, что {cultist.name} в последнее время "
                     f"по ночам пробирается к лесной просеке. Проверь, ради меня...»\n"

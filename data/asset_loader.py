@@ -7,6 +7,11 @@ import arcade
 from PIL import Image, ImageDraw, ImageEnhance
 
 from core.logging_config import get_logger
+from data.procedural_assets import (
+    build_bullets_prop_bytes,
+    build_contour_outline_image,
+    build_gunsmoke_puff_bytes,
+)
 
 logger = get_logger(__name__)
 
@@ -89,7 +94,7 @@ class AsyncAssetLoader:
 
         import numpy as np
 
-        base = np.array([232, 217, 185], dtype=np.float32) if tone == "paper" else np.array([194, 170, 130], dtype=np.float32)
+        base = np.array([234, 224, 184], dtype=np.float32) if tone == "paper" else np.array([204, 182, 136], dtype=np.float32)
         rng = np.random.default_rng(1986 if tone == "paper" else 1934)
         grain = rng.integers(-6, 7, size=(height, width, 1), dtype=np.int16).astype(np.float32)
 
@@ -424,6 +429,57 @@ class AsyncAssetLoader:
         tex = arcade.load_texture(buf)
         self._textures[full_key] = tex
         return tex
+
+    def get_bullets_prop_texture(self, count: int) -> arcade.Texture:
+        """Возвращает реальный PNG патронов (desk_ready/bullets.png|ammo.png) или процедурную пачку с гильзами."""
+        for rel in ("desk_ready/bullets.png", "desk_ready/ammo.png"):
+            real_tex = self.get_texture(rel)
+            if real_tex is not None:
+                return real_tex
+        safe_count = max(0, int(count))
+        key = f"proc_bullets:{safe_count}"
+        if key in self._textures:
+            return self._textures[key]
+        raw = build_bullets_prop_bytes(safe_count, font_dir=self.asset_dir / "fonts")
+        tex = arcade.load_texture(io.BytesIO(raw))
+        self._textures[key] = tex
+        return tex
+
+    def get_gunsmoke_puff_texture(self, size: int = 128) -> arcade.Texture:
+        """Возвращает объёмный рваный клуб порохового дыма."""
+        key = f"proc_gunsmoke:{size}"
+        if key in self._textures:
+            return self._textures[key]
+        raw = build_gunsmoke_puff_bytes(size=size)
+        tex = arcade.load_texture(io.BytesIO(raw))
+        self._textures[key] = tex
+        return tex
+
+    def get_contour_highlight_texture(
+        self,
+        tex: arcade.Texture,
+        cache_key: str,
+        color: Tuple[int, int, int, int] = (232, 178, 84, 240),
+        width: int = 4,
+    ) -> Optional[arcade.Texture]:
+        """Генерирует и кэширует обводку строго по альфа-контуру предмета (без квадратной рамки)."""
+        full_key = f"contour:{cache_key}:{width}:{color}"
+        if full_key in self._textures:
+            return self._textures[full_key]
+        pil_img = getattr(tex, "image", None)
+        if pil_img is None:
+            return None
+        try:
+            outline_img = build_contour_outline_image(pil_img, color=color, width=width)
+            buf = io.BytesIO()
+            outline_img.save(buf, format="PNG")
+            buf.seek(0)
+            out_tex = arcade.load_texture(buf)
+            self._textures[full_key] = out_tex
+            return out_tex
+        except Exception as exc:
+            logger.warning("contour highlight '%s': %s", cache_key, exc)
+            return None
 
     def shutdown(self) -> None:
         self._executor.shutdown(wait=False)

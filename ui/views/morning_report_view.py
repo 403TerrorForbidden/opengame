@@ -8,22 +8,28 @@ from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
     FONT_MONO,
-    FONT_SANS,
     PALETTE,
     CrispText,
     UIButton,
     clip_text,
     draw_dossier_panel,
-    draw_ritual_gauge,
     draw_soviet_calendar,
 )
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 
+# Атмосферные строки тревоги без цифр и процентов
+STAGE_ATMOSPHERE_TEXT = {
+    1: "В лесу пока тихо — по просекам стелется лишь сырой октябрьский туман.",
+    2: "С просеки тянет сладкой гарью; в избах шепчутся о тепле из-под половиц.",
+    3: "Древнее зло близко — тесто само поднимается в кадках, а люди прячут глаза.",
+    4: "День Теста вот-вот наступит. Поторопись — печь уже растоплена!",
+}
+
 
 class MorningReportView(arcade.View):
-    """Утренний отчёт перед Советом: чистые блоки без переполнения и с крупной типографикой."""
+    """Утренний отчёт перед Советом: состаренная бумага, засечковая типографика, без технических цифр обряда."""
 
     def __init__(
         self,
@@ -37,7 +43,7 @@ class MorningReportView(arcade.View):
         self.audio = audio
         self.on_continue = on_continue
         self.lamp_tex = loader.get_lamp_vignette_texture(SCREEN_WIDTH, SCREEN_HEIGHT) if loader else None
-        self.paper_tex = loader.get_soviet_paper_texture(SCREEN_WIDTH - 310, 324, tone="paper") if loader else None
+        self.paper_tex = loader.get_soviet_paper_texture(SCREEN_WIDTH - 310, 326, tone="paper") if loader else None
 
         self.audio.play_music("day_ambient", volume=0.35)
 
@@ -50,70 +56,72 @@ class MorningReportView(arcade.View):
         self.type_speed = 64.0
         self.click_sound_acc = 0.0
 
-        stage_num, stage_name = get_ritual_stage_info(state.ritual_progress)
-        rem_pct = max(0, state.ritual_max - state.ritual_progress)
+        stage_num, _stage_name = get_ritual_stage_info(state.ritual_progress)
+        omen_str = STAGE_ATMOSPHERE_TEXT.get(stage_num, STAGE_ATMOSPHERE_TEXT[1])
+        omen_col = PALETTE["stamp_red"] if stage_num >= 3 else PALETTE["red_dim"]
         self.danger_title = CrispText(
-            f"ЭТАП {stage_num}/4 ({stage_name.upper()})  ·  ДО ЗАВЕРШЕНИЯ ОБРЯДА ОСТАЛОСЬ {rem_pct}%",
-            SCREEN_WIDTH // 2, SCREEN_HEIGHT - 46, PALETTE["amber_dial"], 16,
-            anchor_x="center", bold=True, font_name=FONT_HEADER,
+            omen_str,
+            698, SCREEN_HEIGHT - 68, omen_col, 15,
+            anchor_x="center", anchor_y="center", bold=True, italic=True, font_name=FONT_BODY,
         )
+
         act_num = getattr(state, "act", 1)
         self.sheet_header = CrispText(
             f"УТРЕННЯЯ СВОДКА // АКТ {act_num}/3 · СМЕНА {state.day}  ·  ДЕЛО ГРОМОВА: ГЛАВА {state.gromov_chapter}/8",
-            175, 584, PALETTE["red_dim"], 14, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            188, 579, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.report_txt = CrispText(
-            "", 175, 554, PALETTE["ink"], 14, width=930,
+            "", 188, 544, PALETTE["ink"], 14, width=904,
             multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
         self.page_info = CrispText(
-            "", SCREEN_WIDTH - 175, 286, PALETTE["ink_soft"], 12,
+            "", SCREEN_WIDTH - 178, 286, PALETTE["ink_soft"], 12,
             anchor_x="right", bold=True, font_name=FONT_MONO,
         )
 
         if state.last_night_findings:
             f_title = f"НАХОДКИ ОПЕРАТИВНИКОВ ЗА НОЧЬ ({len(state.last_night_findings)}):"
-            f_body = clip_text("  |  ".join(state.last_night_findings[:3]), 152)
+            f_body = clip_text("  |  ".join(state.last_night_findings[:3]), 150)
             f_col = PALETTE["stamp_red"]
         else:
             f_title = "ДОКЛАДЫ ОПЕРАТИВНИКОВ:"
             f_body = "Новых вещдоков за ночь не доставлено (назначайте обыски и слежку вечером по рации «Лён-В»)."
             f_col = PALETTE["ink_soft"]
-        self.findings_header = CrispText(f_title, 175, 246, f_col, 13, bold=True, font_name=FONT_HEADER)
+        self.findings_header = CrispText(f_title, 188, 244, f_col, 13, bold=True, font_name=FONT_HEADER)
         self.findings_txt = CrispText(
-            f_body, 175, 224, PALETTE["ink"], 13, width=930, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            f_body, 188, 222, PALETTE["ink"], 13, width=904, multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
 
         inc_count = len([i for i in state.daily_incidents if not i.resolved])
         inc_hint = f" (На смене ждут заявления: {inc_count})" if inc_count else ""
         crisis = getattr(state, "pending_crisis_text", "").strip()
         if crisis:
-            note_str = clip_text(f"[СОБЫТИЕ АКТА {act_num}] {crisis}{inc_hint}", 165)
+            note_str = clip_text(f"[СОБЫТИЕ АКТА {act_num}] {crisis}{inc_hint}", 162)
             note_col = PALETTE["stamp_red"]
             note_bold = True
         elif state.active_note:
-            note_str = clip_text(f"{state.active_note.text}{inc_hint}", 165)
+            note_str = clip_text(f"{state.active_note.text}{inc_hint}", 162)
             note_col = PALETTE["red_dim"]
             note_bold = True
         else:
-            note_str = clip_text(f"Утром под дверью дежурной части анонимных записок не обнаружено.{inc_hint}", 165)
+            note_str = clip_text(f"Утром под дверью дежурной части анонимных записок не обнаружено.{inc_hint}", 162)
             note_col = PALETTE["ink_soft"]
             note_bold = False
         self.note_txt = CrispText(
-            note_str, 175, 144, note_col,
-            13, width=930, multiline=True, anchor_y="top", bold=note_bold, font_name=FONT_BODY,
+            note_str, 188, 140, note_col,
+            13, width=904, multiline=True, anchor_y="top", bold=note_bold, font_name=FONT_BODY,
         )
 
         self.page_btn = UIButton(
             155, 20, 270, 42, "След. лист сводки >>", "next_page",
             bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"],
-            font_size=13, font_name=FONT_SANS,
+            font_size=13, font_name=FONT_HEADER,
         )
         self.page_btn.visible = len(self.pages) > 1
         self.next_btn = UIButton(
             460, 20, 390, 42, "Перейти в зал Совета Деревни >>", "next",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
-            font_size=13, font_name=FONT_SANS,
+            font_size=13, font_name=FONT_HEADER,
         )
         self._sync_page_label()
 
@@ -177,17 +185,19 @@ class MorningReportView(arcade.View):
             arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT, PALETTE["panel_dark"])
 
         draw_soviet_calendar(34, SCREEN_HEIGHT - 122, self.state.day)
-        draw_ritual_gauge(155, SCREEN_HEIGHT - 104, SCREEN_WIDTH - 310, 32, self.state.ritual_progress, self.state.ritual_max)
+        # Вместо технической шкалы с процентами — атмосферная карточка утренней обстановки на состаренной бумаге
+        draw_dossier_panel(155, SCREEN_HEIGHT - 98, SCREEN_WIDTH - 310, 56, title_bar=False, ruled=False)
         self.danger_title.draw()
 
-        draw_dossier_panel(155, 276, SCREEN_WIDTH - 310, 324, title_bar=True)
+        draw_dossier_panel(155, 274, SCREEN_WIDTH - 310, 322, title_bar=True, ruled=True, margin_line=True)
         if self.paper_tex:
             arcade.draw_texture_rect(
                 self.paper_tex,
-                arcade.XYWH(SCREEN_WIDTH // 2, 276 + 324 / 2 - 14, SCREEN_WIDTH - 322, 286),
+                arcade.XYWH(SCREEN_WIDTH // 2, 274 + 322 / 2 - 14, SCREEN_WIDTH - 328, 278),
+                alpha=70,
             )
-        draw_dossier_panel(155, 168, SCREEN_WIDTH - 310, 98, title_bar=False)
-        draw_dossier_panel(155, 76, SCREEN_WIDTH - 310, 82, title_bar=False)
+        draw_dossier_panel(155, 166, SCREEN_WIDTH - 310, 98, title_bar=False, margin_line=True)
+        draw_dossier_panel(155, 76, SCREEN_WIDTH - 310, 80, title_bar=False, margin_line=True)
 
         self.sheet_header.draw()
         self.report_txt.draw()

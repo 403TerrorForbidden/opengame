@@ -306,40 +306,68 @@ def get_contextual_quip(
     dominant_hostile: bool,
     day: int,
     notes_count: int,
+    act: int = 1,
+    ritual_progress: int = 0,
+    used_quips: set[str] | None = None,
 ) -> Tuple[str, str]:
-    from data.dialogues.voices import CHARACTER_QUIPS
+    from data.dialogues.voices import CHARACTER_QUIPS, UNCANNY_DREAD_LINES
 
-    if dominant_faction and day >= 2 and (day + notes_count) % 2 == 0:
+    seen = used_quips or set()
+
+    def _pick_fresh(candidates: List[Tuple[str, str]]) -> Tuple[str, str] | None:
+        fresh = [item for item in candidates if item[0] not in seen]
+        if fresh:
+            return fresh[(day + notes_count) % len(fresh)]
+        return None
+
+    if dominant_faction and day >= 2 and (day + notes_count) % 3 == 0:
         if dominant_faction == char_faction:
             if dominant_hostile:
-                return (
+                cand = (
                     "Голос стал ледяным: «Вы сами дали нам силу в Совете, а теперь пошли против своих. На ближайшем сходе вам это вспомнят».",
                     "angry",
                 )
-            return (
-                "Уверенно опирается на стойку: «Наши люди в Совете теперь задают тон. Держите слово — и весь посёлок пойдёт за вами».",
-                "happy",
-            )
+            else:
+                cand = (
+                    "Уверенно опирается на стойку: «Наши люди в Совете теперь задают тон. Держите слово — и весь посёлок пойдёт за вами».",
+                    "happy",
+                )
         elif char_faction != "civilian":
             fname = "Самогонщики" if dominant_faction == "moonshiners" else "Интеллигенция"
-            return (
+            cand = (
                 f"Хмурится, глядя в сторону: «{fname} подмяли сельсовет вашими же бумагами. Как бы нам всем боком не вышло...»",
                 "afraid" if relation >= 15 else "angry",
             )
         else:
             fname = "артель самогонщиков" if dominant_faction == "moonshiners" else "кружок интеллигенции"
-            return (
+            cand = (
                 f"Говорит вполголоса: «Люди боятся слово поперёк сказать — {fname} кого угодно на Совете прижмёт компроматом».",
                 "neutral",
             )
+        if cand[0] not in seen:
+            return cand
 
     if relation <= -25:
-        return (
-            "Смотрит исподлобья и молчит пару секунд: «Пишите свой протокол, товарищ начальник. Доброго слова от меня не ждите».",
-            "angry",
-        )
+        neg_pool = [
+            ("Смотрит исподлобья и молчит пару секунд: «Пишите свой протокол, товарищ начальник. Доброго слова от меня не ждите».", "angry"),
+            ("Отворачивается к двери: «После ваших допросов по посёлку шёпот пошёл. Говорите коротко, пока не ушёл(ла)».", "angry"),
+        ]
+        picked = _pick_fresh(neg_pool)
+        if picked:
+            return picked
 
-    quips = CHARACTER_QUIPS.get(char_id, [])
+    # По мере развития актов и роста обряда прорывается зловещая долина и мотив тёплого пола/закваски
+    effective_act = max(act, 3 if ritual_progress >= 65 else (2 if ritual_progress >= 28 else 1))
+    dread_pool = UNCANNY_DREAD_LINES.get(effective_act, UNCANNY_DREAD_LINES[1])
+    if effective_act >= 2 and (day + notes_count) % 2 == 1:
+        picked = _pick_fresh(dread_pool)
+        if picked:
+            return picked
+
+    quips = list(CHARACTER_QUIPS.get(char_id, [])) + list(dread_pool)
+    picked = _pick_fresh(quips)
+    if picked:
+        return picked
     if quips:
         return quips[(day + notes_count) % len(quips)]
     return ("Кивает вам сдержанно и поправляет воротник.", "neutral")

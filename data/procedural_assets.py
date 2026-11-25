@@ -1,7 +1,15 @@
 import io
+import math
 from pathlib import Path
 from typing import Optional, Tuple
-from PIL import Image, ImageDraw, ImageFont
+
+try:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+except ImportError:  # pragma: no cover
+    Image = None  # type: ignore
+    ImageDraw = None  # type: ignore
+    ImageFilter = None  # type: ignore
+    ImageFont = None  # type: ignore
 
 from core.logging_config import get_logger
 
@@ -58,7 +66,7 @@ SVG_DIVIDER = """
 def build_soviet_paper_bytes(width: int = 920, height: int = 580, tone: str = "paper") -> bytes:
     import numpy as np
 
-    base = np.array([232, 217, 185], dtype=np.float32) if tone == "paper" else np.array([194, 170, 130], dtype=np.float32)
+    base = np.array([234, 224, 184], dtype=np.float32) if tone == "paper" else np.array([204, 182, 136], dtype=np.float32)
     rng = np.random.default_rng(1986 if tone == "paper" else 1934)
     grain = rng.integers(-6, 7, size=(height, width, 1), dtype=np.int16).astype(np.float32)
 
@@ -163,6 +171,140 @@ def build_window_fallback_bytes(width: int = 1280, height: int = 720) -> bytes:
     return buf.getvalue()
 
 
+def build_bullets_prop_bytes(
+    count: int,
+    font_dir: Optional[Path] = None,
+    width: int = 168,
+    height: int = 112,
+) -> bytes:
+    """Процедурная коробочка патронов 7.62 Наган + латунные патроны на столе (если нет PNG-ассета)."""
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    # Небольшая картонная коробка боеприпасов слева
+    bx0, by0, bx1, by1 = 10, 16, 98, 92
+    draw.rounded_rectangle((bx0 + 3, by0 + 4, bx1 + 3, by1 + 4), radius=4, fill=(14, 12, 10, 145))
+    draw.rounded_rectangle((bx0, by0, bx1, by1), radius=4, fill=(96, 98, 66, 255), outline=(42, 40, 28, 255), width=2)
+    draw.rectangle((bx0 + 6, by0 + 10, bx1 - 6, by1 - 10), fill=(224, 212, 168, 255), outline=(128, 30, 25, 255), width=1)
+    draw.rectangle((bx0 + 6, by0 + 10, bx1 - 6, by0 + 24), fill=(128, 30, 25, 255))
+
+    font_sm = None
+    font_lg = None
+    if font_dir:
+        for fname in ("PTSerif-Bold.ttf", "PTSans-Bold.ttf"):
+            fp = font_dir / fname
+            if fp.exists():
+                try:
+                    font_sm = ImageFont.truetype(str(fp), size=11)
+                    font_lg = ImageFont.truetype(str(fp), size=16)
+                    break
+                except Exception:
+                    pass
+    if font_sm is None:
+        font_sm = ImageFont.load_default()
+        font_lg = font_sm
+
+    draw.text(((bx0 + bx1) // 2, by0 + 17), "7.62 НАГАН", fill=(234, 224, 184, 255), font=font_sm, anchor="mm")
+    draw.text(((bx0 + bx1) // 2, by0 + 44), f"{max(0, int(count))} ШТ.", fill=(28, 22, 17, 255), font=font_lg, anchor="mm")
+
+    # Латунные патроны, разложенные веером справа от пачки
+    visible_shells = max(0, min(7, int(count)))
+    for i in range(visible_shells):
+        sx = 108 + (i % 4) * 14
+        sy = 24 + (i // 4) * 40
+        # Тень гильзы
+        draw.rounded_rectangle((sx + 2, sy + 2, sx + 11, sy + 34), radius=2, fill=(14, 12, 10, 120))
+        # Гильза (латунь)
+        draw.rectangle((sx, sy + 7, sx + 9, sy + 32), fill=(198, 158, 66, 255), outline=(88, 66, 26, 255), width=1)
+        draw.line((sx + 3, sy + 9, sx + 3, sy + 30), fill=(242, 214, 126, 220), width=1)
+        # Пуля (медь/свинец)
+        draw.polygon([(sx + 1, sy + 7), (sx + 4.5, sy), (sx + 8, sy + 7)], fill=(156, 86, 48, 255))
+        # Закраина
+        draw.rectangle((sx - 1, sy + 30, sx + 10, sy + 33), fill=(172, 134, 52, 255), outline=(64, 48, 20, 255), width=1)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def build_gunsmoke_puff_bytes(size: int = 128) -> bytes:
+    """Объёмный многолопастной клуб порохового дыма с зернистыми завитками и мягкой полупрозрачностью."""
+    import numpy as np
+
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    cx = (xx - size * 0.5) / (size * 0.44)
+    cy = (yy - size * 0.5) / (size * 0.44)
+
+    # Складываем несколько смещённых облачных долей для рваного силуэта
+    lobes = (
+        (0.0, 0.0, 1.0, 0.92),
+        (-0.26, -0.18, 0.68, 0.72),
+        (0.28, -0.12, 0.64, 0.65),
+        (-0.18, 0.28, 0.62, 0.60),
+        (0.24, 0.24, 0.56, 0.55),
+    )
+    density = np.zeros((size, size), dtype=np.float32)
+    for lx, ly, rad, weight in lobes:
+        d = np.sqrt(((cx - lx) / rad) ** 2 + ((cy - ly) / rad) ** 2)
+        density += np.clip(1.0 - d, 0.0, 1.0) ** 1.75 * weight
+
+    ang = np.arctan2(cy, cx)
+    curl = 0.84 + 0.16 * np.sin(ang * 5.0 + np.sqrt(cx * cx + cy * cy) * 4.5)
+    rng = np.random.default_rng(198604)
+    wisps = rng.uniform(0.86, 1.10, size=(size, size)).astype(np.float32)
+
+    alpha = np.clip(density * curl * wisps * 195.0, 0, 225).astype(np.uint8)
+    arr = np.empty((size, size, 4), dtype=np.uint8)
+    # Тёплый серо-жемчужный пороховой оттенок
+    arr[:, :, 0] = 224
+    arr[:, :, 1] = 219
+    arr[:, :, 2] = 208
+    arr[:, :, 3] = alpha
+
+    img = Image.fromarray(arr, mode="RGBA").filter(ImageFilter.GaussianBlur(radius=2.2))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def build_contour_outline_image(
+    pil_img: "Image.Image",
+    color: Tuple[int, int, int, int] = (232, 178, 84, 240),
+    width: int = 4,
+) -> "Image.Image":
+    """Строит контурную обводку строго по альфа-силуэту предмета (без квадратной рамки)."""
+    rgba = pil_img.convert("RGBA")
+    pad = max(2, int(width) + 2)
+    canvas_w = rgba.width + pad * 2
+    canvas_h = rgba.height + pad * 2
+
+    # Переносим альфу на холст с отступом, чтобы контур не обрезался у краёв текстуры
+    alpha_padded = Image.new("L", (canvas_w, canvas_h), 0)
+    alpha_padded.paste(rgba.getchannel("A"), (pad, pad))
+
+    # Бинаризуем силуэт (alpha > 20)
+    mask = alpha_padded.point(lambda a: 255 if a > 20 else 0)
+    ksize = max(3, int(width) * 2 + 1)
+    if ksize % 2 == 0:
+        ksize += 1
+    outer = mask.filter(ImageFilter.MaxFilter(ksize))
+    inner = mask.filter(ImageFilter.MaxFilter(3)) if width >= 4 else mask
+
+    # Вычитаем внутреннюю часть — остаётся только внешний контур силуэта
+    import numpy as np
+
+    out_arr = np.asarray(outer, dtype=np.int16)
+    in_arr = np.asarray(inner, dtype=np.int16)
+    ring = np.clip(out_arr - in_arr, 0, 255).astype(np.uint8)
+    ring_img = Image.fromarray(ring, mode="L").filter(ImageFilter.GaussianBlur(radius=0.8))
+
+    # Окрашиваем контур и применяем итоговую альфу
+    ring_alpha = (np.asarray(ring_img, dtype=np.float32) * (color[3] / 255.0)).clip(0, 255).astype(np.uint8)
+    out_rgba = Image.new("RGBA", (canvas_w, canvas_h), (color[0], color[1], color[2], 0))
+    out_rgba.putalpha(Image.fromarray(ring_alpha, mode="L"))
+    return out_rgba
+
+
 def build_fallback_card_bytes(
     font_dir: Path,
     width: int,
@@ -171,13 +313,15 @@ def build_fallback_card_bytes(
     border_rgba: Tuple[int, int, int, int] = (28, 22, 17, 255),
     label: str = "",
 ) -> bytes:
-    img = Image.new("RGBA", (width, height), fill_rgba)
+    # Небольшой прозрачный отступ по краям, чтобы альфа-контур обрисовывал силуэт карточки, а не край холста
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    draw.rectangle((0, 0, width - 1, height - 1), outline=border_rgba, width=4)
-    draw.rectangle((6, 6, width - 7, height - 7), outline=(186, 148, 66, 180), width=2)
+    pad = 4
+    draw.rounded_rectangle((pad, pad, width - 1 - pad, height - 1 - pad), radius=6, fill=fill_rgba, outline=border_rgba, width=3)
+    draw.rounded_rectangle((pad + 5, pad + 5, width - 6 - pad, height - 6 - pad), radius=4, outline=(192, 152, 68, 180), width=1)
     if label:
         font = None
-        for fname in ("PTSans-Bold.ttf", "PTSerif-Bold.ttf", "PTSansNarrow-Bold.ttf"):
+        for fname in ("PTSerif-Bold.ttf", "PTSans-Bold.ttf", "PTSansNarrow-Bold.ttf"):
             fpath = font_dir / fname
             if fpath.exists():
                 try:
@@ -188,7 +332,7 @@ def build_fallback_card_bytes(
         if font is None:
             font = ImageFont.load_default()
         luma = 0.299 * fill_rgba[0] + 0.587 * fill_rgba[1] + 0.114 * fill_rgba[2]
-        text_col = (28, 22, 17, 255) if luma > 140 else (230, 218, 190, 255)
+        text_col = (28, 22, 17, 255) if luma > 140 else (234, 224, 184, 255)
         draw.multiline_text((width // 2, height // 2), label, fill=text_col, font=font, anchor="mm", align="center")
     buf = io.BytesIO()
     img.save(buf, format="PNG")

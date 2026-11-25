@@ -22,6 +22,14 @@ class DeskAndEveningController:
             self.bus.publish("OPEN_OVERLAY", overlay="notebook")
         elif "phone" in key:
             self.bus.publish("OPEN_OVERLAY", overlay="phone")
+        elif "bullet" in key or "ammo" in key:
+            self.bus.publish(
+                "SYSTEM_MSG",
+                text=(
+                    f"Боекомплект нагана: осталось {self.state.bullets} патр. "
+                    "(пополнить можно вечером в сельпо за 2 бутылки водки)."
+                ),
+            )
         elif "gun" in key or "revolver" in key:
             self.state.revolver_drawn = not self.state.revolver_drawn
             self.bus.publish("TOGGLE_REVOLVER", drawn=self.state.revolver_drawn)

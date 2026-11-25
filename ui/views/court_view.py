@@ -8,14 +8,17 @@ from data.asset_loader import AsyncAssetLoader
 from data.repositories import SceneRepository
 from ui.widgets import (
     FONT_BODY,
+    FONT_BOOK,
     FONT_HEADER,
-    FONT_SANS,
+    FONT_MONO,
+    FONT_POSTER,
     CrispText,
     InkStampEffect,
     PALETTE,
     UIButton,
     clip_text,
     draw_dossier_panel,
+    draw_ledger_panel,
     draw_soviet_calendar,
 )
 
@@ -24,7 +27,7 @@ SCREEN_HEIGHT = 720
 
 
 class CourtView(arcade.View):
-    """Утренний Совет Деревни в зале суда: сукно, календарь, оттиск печати и учёт досье по жителям."""
+    """Утренний Совет Деревни в зале суда: сукно, архивный бланк, календарь, печать и учёт досье."""
 
     def __init__(
         self,
@@ -58,33 +61,48 @@ class CourtView(arcade.View):
         self.resident_slots: list[tuple[str, arcade.Sprite]] = []
         self._build_court_residents()
 
+        self._sel_outline_list = arcade.SpriteList()
+        self._sel_outline_sprite = arcade.Sprite(arcade.make_soft_square_texture(4, (0, 0, 0, 0), outer_alpha=0))
+        self._sel_outline_list.append(self._sel_outline_sprite)
+
         self.selected_char_id: str | None = None
         self.clue_picker_open = False
         self.clue_picker_btns: list[UIButton] = []
 
-        self.header_text = CrispText("", 22, SCREEN_HEIGHT - 24, PALETTE["paper"], 15, bold=True, font_name=FONT_HEADER)
-        self.standing_text = CrispText("", 22, SCREEN_HEIGHT - 52, PALETTE["paper_dark"], 13, font_name=FONT_SANS)
-        self.log_text = CrispText("", 24, 134, PALETTE["paper"], 13, width=785, multiline=True, anchor_y="top", font_name=FONT_BODY)
-        self.sel_text = CrispText("Кликните по жителю на трибуне для выбора цели", 24, 166, PALETTE["amber_dial"], 13, bold=True, font_name=FONT_HEADER)
+        self.header_text = CrispText("", 24, SCREEN_HEIGHT - 24, PALETTE["paper"], 15, bold=True, font_name=FONT_HEADER)
+        self.standing_text = CrispText("", 24, SCREEN_HEIGHT - 51, PALETTE["paper_dark"], 13, font_name=FONT_MONO)
+        self.sel_text = CrispText(
+            "Кликните по жителю на трибуне для выбора цели",
+            32, 166, PALETTE["red_dim"], 13, bold=True, font_name=FONT_HEADER,
+        )
+        self.log_text = CrispText(
+            "", 32, 134, PALETTE["ink"], 13, width=770, multiline=True, anchor_y="top", font_name=FONT_BODY,
+        )
         self.feedback_text = CrispText(
             clip_text(state.council_feedback, 72) if state.council_feedback else "",
-            640, SCREEN_HEIGHT - 108, PALETTE["amber_dial"], 13, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER
+            640, SCREEN_HEIGHT - 108, PALETTE["amber_dial"], 13,
+            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.picker_title = CrispText(
             "ПРЕДЪЯВИТЬ ПРЯМУЮ УЛИКУ СОВЕТУ",
-            SCREEN_WIDTH // 2, SCREEN_HEIGHT - 196, PALETTE["red_dim"], 14, anchor_x="center", bold=True, font_name=FONT_HEADER,
+            SCREEN_WIDTH // 2, SCREEN_HEIGHT - 196, PALETTE["red_dim"], 14,
+            anchor_x="center", bold=True, font_name=FONT_POSTER,
         )
 
         self.exile_btn = UIButton(
             830, 134, 424, 40, "Изгнать решением Совета (нужно 2/3)", "exile",
-            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS
+            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
+            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_BOOK,
         )
         self.present_clue_btn = UIButton(
-            830, 82, 424, 40, "Предъявить прямую улику (лишить голоса)", "clue", font_size=12, font_name=FONT_SANS
+            830, 82, 424, 40, "Предъявить прямую улику (лишить голоса)", "clue",
+            bg_color=PALETTE["paper"], hover_color=(244, 236, 200),
+            border_color=PALETTE["ink_soft"], text_color=PALETTE["ink"], font_size=12, font_name=FONT_BOOK,
         )
         self.to_duty_btn = UIButton(
             830, 24, 424, 44, "Открыть дежурное окошко (День) >>", "start_day",
-            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_SANS
+            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"],
+            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_HEADER,
         )
         self._bindings: list[tuple[str, callable]] = []
 
@@ -169,10 +187,17 @@ class CourtView(arcade.View):
             ver = " [ПОДЛИННИК]" if cl.verified_by_archivist is True else (" [ФАЛЬШИВКА]" if cl.verified_by_archivist is False else "")
             y = SCREEN_HEIGHT - 252 - i * 46
             self.clue_picker_btns.append(
-                UIButton(240, y, 800, 38, clip_text(f"{cl.title}{ver}", 68), f"present:{cl.clue_id}", font_size=12, font_name=FONT_SANS)
+                UIButton(
+                    240, y, 800, 38, clip_text(f"{cl.title}{ver}", 68), f"present:{cl.clue_id}",
+                    font_size=12, font_name=FONT_BOOK,
+                )
             )
         self.clue_picker_btns.append(
-            UIButton(SCREEN_WIDTH // 2 - 90, SCREEN_HEIGHT - 256 - len(matching[:6]) * 46, 180, 38, "Отмена", "cancel", bg_color=PALETTE["red_dim"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS)
+            UIButton(
+                SCREEN_WIDTH // 2 - 90, SCREEN_HEIGHT - 256 - len(matching[:6]) * 46, 180, 38,
+                "Отмена", "cancel", bg_color=PALETTE["red_dim"], text_color=PALETTE["paper"],
+                font_size=12, font_name=FONT_BOOK,
+            )
         )
 
     def on_update(self, delta_time: float) -> None:
@@ -250,9 +275,21 @@ class CourtView(arcade.View):
         if self.selected_char_id:
             for cid, sp in self.resident_slots:
                 if cid == self.selected_char_id:
-                    arcade.draw_lrbt_rectangle_outline(round(sp.left), round(sp.right), round(sp.bottom), round(sp.top), PALETTE["gold"], 3)
+                    outline_tex = self.loader.get_contour_highlight_texture(
+                        sp.texture, f"court:{cid}:{id(sp.texture)}", color=(232, 178, 84, 240), width=4
+                    )
+                    if outline_tex is not None:
+                        hl = self._sel_outline_sprite
+                        hl.texture = outline_tex
+                        hl.center_x = sp.center_x
+                        hl.center_y = sp.center_y
+                        hl.scale_x = sp.scale_x
+                        hl.scale_y = sp.scale_y
+                        hl.angle = sp.angle
+                        self._sel_outline_list.draw()
+                    break
 
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 72, SCREEN_HEIGHT, (*PALETTE["panel_dark"], 244))
+        draw_ledger_panel(0, SCREEN_HEIGHT - 72, SCREEN_WIDTH, 72, title_bar=False)
         arcade.draw_line(0, SCREEN_HEIGHT - 72, SCREEN_WIDTH, SCREEN_HEIGHT - 72, PALETTE["gold"], 1)
         standing = check_council_standing(self.state)
         bal = get_council_balance(self.state)
@@ -275,7 +312,6 @@ class CourtView(arcade.View):
         self.header_text.draw()
         self.standing_text.draw()
 
-        # Календарь расположен строго ниже верхней панели и правее баннера отзывов — нулевое пересечение
         draw_soviet_calendar(SCREEN_WIDTH - 108, SCREEN_HEIGHT - 172, self.state.day)
 
         if self.feedback_text.text:
@@ -283,9 +319,10 @@ class CourtView(arcade.View):
             arcade.draw_lrbt_rectangle_outline(120, SCREEN_WIDTH - 130, SCREEN_HEIGHT - 126, SCREEN_HEIGHT - 90, PALETTE["red_dim"], 2)
             self.feedback_text.draw()
 
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, 194, (*PALETTE["panel_dark"], 246))
-        arcade.draw_lrbt_rectangle_filled(12, 816, 10, 184, (*PALETTE["baize"], 45))
-        arcade.draw_line(0, 194, SCREEN_WIDTH, 194, PALETTE["gold"], 2)
+        # Нижняя консоль: слева архивная справка Совета, справа выпуклые тактильные кнопки
+        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, 196, (*PALETTE["baize"], 236))
+        arcade.draw_line(0, 196, SCREEN_WIDTH, 196, PALETTE["gold"], 2)
+        draw_dossier_panel(14, 14, 800, 172, title_bar=False, ruled=True, margin_line=True)
         self.sel_text.draw()
         if self.state.last_night_findings:
             self.log_text.text = clip_text("Находки оперативников: " + " | ".join(self.state.last_night_findings[:2]), 165)
@@ -312,7 +349,7 @@ class CourtView(arcade.View):
 
         if self.clue_picker_open:
             arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT, (*PALETTE["shadow"], 185))
-            draw_dossier_panel(210, 160, SCREEN_WIDTH - 420, SCREEN_HEIGHT - 320, title_bar=True)
+            draw_dossier_panel(210, 160, SCREEN_WIDTH - 420, SCREEN_HEIGHT - 320, title_bar=True, ruled=True)
             self.picker_title.draw()
             for b in self.clue_picker_btns:
                 b.draw()

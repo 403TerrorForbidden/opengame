@@ -13,6 +13,7 @@ from core.models.entities import (
 )
 from core.night.story_director import discover_lead, seed_story_leads
 from core.rules import (
+    can_overcome_intimidation,
     clamp,
     get_dominant_faction,
     is_faction_hostile,
@@ -409,22 +410,31 @@ class DialogueEngine:
         if topic_id.startswith("followup:"):
             return self._handle_followup_topic(visitor, topic_id, first_time_this_visit)
 
-        # 3. Снятие запугивания культа
+        # 3. Снятие запугивания культа (не снимается в 1 клик при низком доверии/без доказательств силы)
         if topic_id.startswith("reassure:"):
-            if visitor.player_relation >= 10:
+            ok_reassure, reason_or_msg = can_overcome_intimidation(self.state, visitor)
+            flags = self._ensure_memory_flags(visitor)
+            pledge_key = f"reassure_pledge:{visitor.char_id}"
+            if pledge_key not in flags:
+                flags.append(pledge_key)
+                if self._claim_reward(visitor, f"dlg_reward:reassure_pledge:{visitor.char_id}"):
+                    visitor.player_relation = clamp(visitor.player_relation + 5)
+                    shift_composure(visitor, +5)
+
+            if ok_reassure:
                 visitor.intimidated_by_cult = False
                 if self._claim_reward(visitor, f"dlg_reward:reassure:{visitor.char_id}"):
                     visitor.player_relation = clamp(visitor.player_relation + 8)
                     shift_composure(visitor, +12)
                 insight = _extract_sighting_fact(self.state, visitor, tag="Запуганный свидетель")
                 if insight:
-                    txt = f"Ладно, начальник, верю — не бросишь нас... Раз поклялся защитить: {insight}"
+                    txt = f"Раз ты на деле показал(а), что не отступишь... Слушай: {insight}"
                 else:
-                    txt = "Спасибо за твёрдое слово, товарищ следователь. Выдохнул(а) — не стану я перед ними прогибаться!"
+                    txt = "Вижу, за тобой сила и дело, товарищ следователь. Выдохнул(а) — не стану больше молчать!"
                 return DialogueTurn(speaker_name=visitor.name, text=txt, emotion="happy", speaker_id=visitor.char_id, topic_id=topic_id)
             return DialogueTurn(
                 speaker_name=visitor.name,
-                text="Нет, начальник... Пока не уверен(а), что ты реально прикроешь от тех, кто с печью связан, лишнего слова не скажу.",
+                text=reason_or_msg,
                 emotion="afraid",
                 speaker_id=visitor.char_id,
                 topic_id=topic_id,
@@ -518,10 +528,18 @@ class DialogueEngine:
                     visitor.player_relation = clamp(visitor.player_relation + 4)
             dom_f = get_dominant_faction(self.state)
             dom_hostile = bool(dom_f and is_faction_hostile(self.state, dom_f))
+            flags = self._ensure_memory_flags(visitor)
+            used_quips = {f[5:] for f in flags if f.startswith("quip:")}
             q_text, q_emo = get_contextual_quip(
                 visitor.char_id, visitor.player_relation, visitor.layer1_faction,
                 dom_f, dom_hostile, self.state.day, len(visitor.background_notes),
+                act=getattr(self.state, "act", 1),
+                ritual_progress=self.state.ritual_progress,
+                used_quips=used_quips,
             )
+            q_marker = f"quip:{q_text}"
+            if q_marker not in flags:
+                flags.append(q_marker)
             return DialogueTurn(
                 speaker_name=visitor.name, text=q_text, emotion=q_emo,
                 speaker_id=visitor.char_id, topic_id=topic_id,
@@ -598,17 +616,23 @@ class DialogueEngine:
         ]
         if self.state.act >= 3:
             prompt = (
-                f"Все понимают, что к сгоревшей мельнице дело идёт — обряд уже на {self.state.ritual_progress}%. "
-                "Люди либо запираются на три засова, либо ждут, кто первый сорвётся."
+                "Пол в избах стал пугающе тёплым — будто под землёй прямо сейчас дышит большая печь, "
+                "а с просеки тянет сладковатым жаром. Все понимают, что развязка у мельницы близко."
             )
         elif self.state.act == 2:
-            prompt = "После всех этих историй с мукой и ночными следами в «Заре-12» никто никому больше на слово не верит."
+            prompt = (
+                "После историй с самоподнимающимся тестом, сладковатой сухостью во рту и тёплыми половицами "
+                "в «Заре-12» никто никому больше на слово не верит."
+            )
         else:
-            prompt = "Пока дорога на район размыта, посёлок живёт слухами. Каждый глядит на соседа искоса."
+            prompt = (
+                "Пока дорога на район размыта, посёлок живёт шёпотом. Люди порой повторяют чужие слова слово в слово, "
+                "будто их кто-то накрутил с вечера."
+            )
         return DialogueTurn(
             speaker_name=v.name,
             text=prompt,
-            emotion="neutral",
+            emotion="afraid" if self.state.act >= 2 else "neutral",
             choices=choices,
             speaker_id=v.char_id,
             topic_id=topic_id,

@@ -124,3 +124,43 @@ def get_nerve_tier_label(nerve_state: str) -> str:
         "cracked": "Надломлен",
     }.get(nerve_state, "Спокоен")
 
+
+def can_overcome_intimidation(state: GameState, char: Character) -> tuple[bool, str]:
+    """Снятие страха перед культом требует доказанной силы следствия или высокого личного доверия."""
+    if not getattr(char, "intimidated_by_cult", False):
+        return True, ""
+
+    has_proven = len(getattr(state, "proven_cult_ids", set())) >= 1
+    has_enforcement = any(
+        c.in_kpz or ((not c.alive or c.exiled) and c.layer2_faction == "cult")
+        for c in state.characters.values()
+    )
+    has_gun_force = bool(getattr(state, "revolver_drawn", False) and getattr(state, "bullets", 0) > 0)
+    flags = getattr(char, "memory_flags", None) or []
+    pledge_given = f"reassure_pledge:{char.char_id}" in flags
+
+    if (has_proven or has_enforcement) and char.player_relation >= 20:
+        return True, "proof"
+    if char.player_relation >= 45 and pledge_given:
+        return True, "deep_trust"
+    if char.player_relation >= 35 and has_gun_force and pledge_given:
+        return True, "armed_backing"
+
+    if char.player_relation < 20:
+        return (
+            False,
+            "Пока я вам совсем не доверяю... Нам хотя бы нужно человеческое доверие (20+) "
+            "и доказательство, что вы умеете зажимать сектантов.",
+        )
+    if not (has_proven or has_enforcement):
+        return (
+            False,
+            "Одни слова не защитят от топора ночью! Покажите делом — посадите подозреваемого в КПЗ, "
+            "предъявите железобетонную улику или закрепите доверие (45+ и повторная встреча).",
+        )
+    return (
+        False,
+        "Мне ещё нужно убедиться, что вы не отступите... Приходите ещё раз, когда страсти чуть улягутся.",
+    )
+
+

@@ -39,11 +39,45 @@ def _roll_psychotypes(chars: Dict[str, Character]) -> None:
 
 
 def _moon_fit(c: Character) -> float:
-    return c.greed * 1.5 + c.resilience * 1.0 + c.strength * 0.7 - c.intelligence * 0.3 + 4.0
+    base = c.greed * 1.45 + c.resilience * 0.95 + c.strength * 0.8 - c.intelligence * 0.25 + 3.5
+    if c.char_id == "chairman":
+        base *= 0.65
+    return max(0.8, base)
 
 
 def _intel_fit(c: Character) -> float:
-    return c.intelligence * 1.7 + (10 - c.greed) * 0.6 + c.resilience * 0.4 + 4.0
+    base = c.intelligence * 1.65 + (10 - c.greed) * 0.55 + c.resilience * 0.45 + 3.5
+    if c.char_id == "chairman":
+        base *= 0.65
+    return max(0.8, base)
+
+
+def _civ_fit(c: Character) -> float:
+    base = 14.0 + c.bravery * 0.35 + (10 - abs(c.greed - 5)) * 0.4
+    if c.char_id == "chairman":
+        base += 8.0
+    return max(1.0, base)
+
+
+def _cult_leader_fit(c: Character) -> float:
+    base = c.intelligence * 1.55 + c.resilience * 1.35 + c.bravery * 0.75 + 2.0
+    if c.char_id == "chairman":
+        base *= 0.72
+    return max(1.0, base)
+
+
+def _cult_member_fit(c: Character) -> float:
+    base = (10 - c.bravery) * 0.35 + c.resilience * 0.95 + c.greed * 0.75 + c.intelligence * 0.65 + 2.5
+    if c.char_id == "chairman":
+        base *= 0.72
+    return max(1.0, base)
+
+
+def _psycho_fit(c: Character) -> float:
+    base = c.bravery * 1.4 + c.strength * 1.35 + (10 - c.resilience) * 0.45 + 2.0
+    if c.char_id == "chairman":
+        base *= 0.65
+    return max(1.0, base)
 
 
 def _weighted_pick(pool: List[Character], weight_fn, exclude: set) -> Character | None:
@@ -62,13 +96,8 @@ def _weighted_pick(pool: List[Character], weight_fn, exclude: set) -> Character 
 
 
 def _assign_layer1_factions(chars: Dict[str, Character]) -> None:
-    """Рандомизация layer1 без перезаписи личной биографии и бытовых грехов."""
-    chairman = chars.get("chairman")
-    if chairman:
-        chairman.layer1_faction = "civilian"
-        chairman.layer1_role = "Глава поселения"
-
-    candidates = [c for c in chars.values() if c.char_id != "chairman"]
+    """Стат-взвешенная вероятностная рандомизация layer1 для всех 11 жителей (включая председателя)."""
+    candidates = list(chars.values())
     used: set[str] = set()
 
     moon_leader = _weighted_pick(candidates, _moon_fit, used)
@@ -88,12 +117,15 @@ def _assign_layer1_factions(chars: Dict[str, Character]) -> None:
     for c in candidates:
         if c.char_id in used:
             continue
-        mw, iw = _moon_fit(c), _intel_fit(c)
-        roll = random.random()
-        if roll < 0.55:
+        mw = _moon_fit(c)
+        iw = _intel_fit(c)
+        cw = _civ_fit(c)
+        total = cw + mw + iw
+        roll = random.random() * total
+        if roll < cw:
             c.layer1_faction = "civilian"
-            c.layer1_role = c.profession
-        elif mw > iw:
+            c.layer1_role = "Глава поселения" if c.char_id == "chairman" else c.profession
+        elif roll < cw + mw:
             c.layer1_faction = "moonshiners"
             c.layer1_role = random.choice(_MOON_ROLES)
         else:
@@ -102,43 +134,45 @@ def _assign_layer1_factions(chars: Dict[str, Character]) -> None:
 
 
 def _assign_layer2_roles(chars: Dict[str, Character]) -> None:
-    """Назначает 3 культистов и с 50% шансом Психа — без спойлеров в personal secret."""
-    candidates = [cid for cid in chars.keys() if cid != "chairman"]
-    random.shuffle(candidates)
+    """Стат-взвешенное назначение 3 культистов и Психа (50%) среди всех жителей без клонирования статов."""
+    candidates = list(chars.values())
+    used: set[str] = set()
 
-    leader_id = candidates.pop(0)
-    junior_id = candidates.pop(0)
-    brother_id = candidates.pop(0)
-
-    leader = chars[leader_id]
+    leader = _weighted_pick(candidates, _cult_leader_fit, used)
+    assert leader is not None
+    used.add(leader.char_id)
     leader.layer2_faction = "cult"
     leader.layer2_role = "Глава Культа"
     leader.is_faction_leader = True
-    leader.intelligence = 10
-    leader.resilience = 10
-    leader.bravery = max(leader.bravery, 8)
+    # Лёгкая закалка главаря без стирания индивидуальных статов персонажа
+    leader.intelligence = min(10, leader.intelligence + 1)
+    leader.resilience = min(10, leader.resilience + 1)
+    leader.bravery = min(10, max(leader.bravery, 6))
 
-    junior = chars[junior_id]
+    junior = _weighted_pick(candidates, _cult_member_fit, used)
+    assert junior is not None
+    used.add(junior.char_id)
     junior.layer2_faction = "cult"
     junior.layer2_role = "Младший брат"
 
-    brother = chars[brother_id]
+    brother = _weighted_pick(candidates, _cult_member_fit, used)
+    assert brother is not None
+    used.add(brother.char_id)
     brother.layer2_faction = "cult"
     brother.layer2_role = "Брат Колобок"
 
-    # Ровно 50% шанс появления Психа, как и задумано
-    psycho_id: str | None = None
-    if random.random() < 0.50 and candidates:
-        psycho_id = candidates.pop(0)
-        psycho = chars[psycho_id]
-        psycho.layer2_faction = "psycho"
-        psycho.layer2_role = "Псих-одиночка"
-        psycho.bravery = max(psycho.bravery, 8)
-        psycho.strength = max(psycho.strength, 7)
+    # Ровно 50% шанс появления Психа среди оставшихся (взвешенно по смелости и силе)
+    if random.random() < 0.50:
+        psycho = _weighted_pick(candidates, _psycho_fit, used)
+        if psycho:
+            used.add(psycho.char_id)
+            psycho.layer2_faction = "psycho"
+            psycho.layer2_role = "Псих-одиночка"
+            psycho.bravery = min(10, psycho.bravery + 1)
+            psycho.strength = min(10, psycho.strength + 1)
 
-    cult_ids = {leader_id, junior_id, brother_id}
-    for cid, ch in chars.items():
-        if cid in cult_ids or cid == psycho_id:
+    for ch in candidates:
+        if ch.char_id in used:
             continue
         ch.layer2_faction = "peaceful"
         ch.layer2_role = "Мирный житель"
@@ -164,37 +198,70 @@ def _assign_observable_traits(chars: Dict[str, Character]) -> None:
 
 
 def _assign_social_ties(chars: Dict[str, Character]) -> None:
+    """Формирует плотную сеть родственных/дружеских и враждебных связей, усложняющую слепое прикрытие."""
     females = [c for c in chars.values() if c.gender == "F"]
     males = [c for c in chars.values() if c.gender == "M"]
     random.shuffle(females)
     random.shuffle(males)
 
-    paired: set[str] = set()
+    paired_love: set[str] = set()
     if females and males:
         fl = females.pop(0)
         ml = males.pop(0)
         fl.love_id = ml.char_id
         ml.love_id = fl.char_id
-        paired.add(fl.char_id)
-        paired.add(ml.char_id)
+        paired_love.add(fl.char_id)
+        paired_love.add(ml.char_id)
 
-    free_fr = [c for c in chars.values() if c.char_id not in paired]
+    def _link_friends(a: Character, b: Character) -> None:
+        if a.char_id == b.char_id or b.char_id == a.love_id or b.char_id in a.enemy_ids:
+            return
+        if b.char_id not in a.friend_ids:
+            a.friend_ids.append(b.char_id)
+        if a.char_id not in b.friend_ids:
+            b.friend_ids.append(a.char_id)
+
+    def _link_enemies(a: Character, b: Character) -> None:
+        if a.char_id == b.char_id or b.char_id == a.love_id or b.char_id in a.friend_ids:
+            return
+        if b.char_id not in a.enemy_ids:
+            a.enemy_ids.append(b.char_id)
+        if a.char_id not in b.enemy_ids:
+            b.enemy_ids.append(a.char_id)
+
+    # 2 устойчивые дружеские пары + сопряжённые связи по соседству/работе
+    free_fr = [c for c in chars.values() if c.char_id not in paired_love]
     random.shuffle(free_fr)
-    if len(free_fr) >= 2:
-        f1 = free_fr.pop(0)
-        f2 = free_fr.pop(0)
-        f1.friend_ids.append(f2.char_id)
-        f2.friend_ids.append(f1.char_id)
-        paired.add(f1.char_id)
-        paired.add(f2.char_id)
+    if len(free_fr) >= 4:
+        _link_friends(free_fr[0], free_fr[1])
+        _link_friends(free_fr[2], free_fr[3])
+        if len(free_fr) >= 6:
+            _link_friends(free_fr[4], free_fr[5])
+    elif len(free_fr) >= 2:
+        _link_friends(free_fr[0], free_fr[1])
 
-    free_en = [c for c in chars.values() if c.char_id not in paired]
-    random.shuffle(free_en)
-    if len(free_en) >= 2:
-        e1 = free_en.pop(0)
-        e2 = free_en.pop(0)
-        e1.enemy_ids.append(e2.char_id)
-        e2.enemy_ids.append(e1.char_id)
+    # Вражда/конфликты интересов: 2 пары взаимных недругов (из разных кругов)
+    pool_en = list(chars.values())
+    random.shuffle(pool_en)
+    enemy_pairs = 0
+    used_en: set[str] = set()
+    for a in pool_en:
+        if a.char_id in used_en:
+            continue
+        for b in pool_en:
+            if (
+                b.char_id != a.char_id
+                and b.char_id not in used_en
+                and b.char_id != a.love_id
+                and b.char_id not in a.friend_ids
+            ):
+                _link_enemies(a, b)
+                used_en.add(a.char_id)
+                used_en.add(b.char_id)
+                enemy_pairs += 1
+                break
+        if enemy_pairs >= 2:
+            break
 
 
 def _seed_zero_night(state: GameState) -> None:

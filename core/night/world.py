@@ -20,7 +20,13 @@ MOONSHINE_LOCATIONS: List[Tuple[int, str, str]] = [
     (3, "shed", "Заброшенный сарай на востоке"),
 ]
 
-INTEL_SPECIAL_LOC: Tuple[int, str, str] = (3, "archive", "Читальный зал архива на востоке")
+INTEL_LOCATIONS: List[Tuple[int, str, str]] = [
+    (1, "lab", "Теплица-лаборатория на западе"),
+    (2, "clinic", "Медпункт у площади на севере"),
+    (3, "archive", "Читальный зал архива на востоке"),
+]
+
+INTEL_SPECIAL_LOC: Tuple[int, str, str] = INTEL_LOCATIONS[2]
 
 
 def direction_label(ray: int) -> str:

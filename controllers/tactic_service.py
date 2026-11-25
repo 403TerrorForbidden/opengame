@@ -6,11 +6,13 @@ from core.entities import Character, GameState, StatementFact, WindowIncident
 from core.event_bus import EventBus
 from core.rules import (
     can_justify_execution,
+    can_overcome_intimidation,
     clamp,
     evaluate_tactic,
     get_dominant_faction,
     is_faction_hostile,
     mark_faction_quarrel,
+    shift_composure,
     shift_faction_relation,
     will_cover_for,
 )
@@ -475,25 +477,31 @@ class TacticService:
 
     def chat_or_specialist(self, v: Character) -> bool:
         if v.intimidated_by_cult:
-            if v.player_relation >= 10:
+            if not hasattr(v, "memory_flags") or v.memory_flags is None:
+                v.memory_flags = []
+            ok_reassure, reason_or_msg = can_overcome_intimidation(self.state, v)
+            pledge_key = f"reassure_pledge:{v.char_id}"
+            if pledge_key not in v.memory_flags:
+                v.memory_flags.append(pledge_key)
+                v.player_relation = clamp(v.player_relation + 5)
+                shift_composure(v, +5)
+
+            if ok_reassure:
                 v.intimidated_by_cult = False
                 v.player_relation = clamp(v.player_relation + 8)
+                shift_composure(v, +12)
                 extracted = self.extract_insight_to_notebook(v, tag="Запуганный свидетель")
                 if extracted:
                     subj_name, half_num, loc_lbl = extracted
                     msg = (
-                        f"Ладно, начальник, верю — не бросишь нас... Раз уж поклялся защитить: "
+                        f"Раз ты на деле показал(а), что не отступишь... Слушай: "
                         f"в {half_num}-ю пол. ночи {subj_name} {loc_lbl}."
                     )
                 else:
-                    msg = "Спасибо за твёрдое слово, товарищ следователь. Выдохнул(а) — не стану я перед ними прогибаться!"
+                    msg = "Вижу, за тобой сила и дело, товарищ следователь. Выдохнул(а) — не стану больше молчать!"
                 self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="happy")
                 return True
-            self.bus.publish(
-                "SHOW_DIALOGUE",
-                text="Нет, начальник... Пока я не уверен(а), что ты нас реально прикроешь, я лишнего слова вслух не скажу.",
-                emotion="afraid",
-            )
+            self.bus.publish("SHOW_DIALOGUE", text=reason_or_msg, emotion="afraid")
             return True
 
         spec_traits = [k for k, info in CULT_TRAIT_CATALOG.items() if info["specialist"] == v.char_id]
@@ -548,12 +556,21 @@ class TacticService:
             v.last_quip_day = self.state.day
             if v.player_relation >= -20:
                 v.player_relation = clamp(v.player_relation + 4)
+        if not hasattr(v, "memory_flags") or v.memory_flags is None:
+            v.memory_flags = []
+        used_quips = {f[5:] for f in v.memory_flags if f.startswith("quip:")}
         dom_f = get_dominant_faction(self.state)
         dom_hostile = bool(dom_f and is_faction_hostile(self.state, dom_f))
         q_text, q_emo = get_contextual_quip(
             v.char_id, v.player_relation, v.layer1_faction,
             dom_f, dom_hostile, self.state.day, len(v.background_notes),
+            act=getattr(self.state, "act", 1),
+            ritual_progress=self.state.ritual_progress,
+            used_quips=used_quips,
         )
+        q_marker = f"quip:{q_text}"
+        if q_marker not in v.memory_flags:
+            v.memory_flags.append(q_marker)
         self.bus.publish("SHOW_DIALOGUE", text=q_text, emotion=q_emo)
         return True
 

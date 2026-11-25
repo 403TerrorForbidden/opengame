@@ -55,7 +55,10 @@ def check_council_standing(state: GameState) -> Dict[str, object]:
         }
 
     needed = (2 * total + 2) // 3
-    support_ids = {c.char_id for c in living if c.player_relation >= 35}
+    support_ids = {
+        c.char_id for c in living
+        if c.player_relation >= (55 if c.intimidated_by_cult else 35)
+    }
     against_ids = {c.char_id for c in living if c.player_relation <= -35}
 
     dominant = get_dominant_faction(state)

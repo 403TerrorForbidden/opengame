@@ -297,6 +297,7 @@ class GameState:
     leads: Dict[str, Lead] = field(default_factory=dict)
     facts: List[StatementFact] = field(default_factory=list)
     proven_cult_ids: Set[str] = field(default_factory=set)
+    presented_council_clues: Set[str] = field(default_factory=set)
     contradiction_targets: Set[str] = field(default_factory=set)
     revealed_sins: Set[str] = field(default_factory=set)
     unjustified_victims: List[str] = field(default_factory=list)

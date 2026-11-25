@@ -1,3 +1,4 @@
+import math
 import arcade
 
 from controllers.interrogation_ctrl import InterrogationController
@@ -5,18 +6,22 @@ from core.entities import GameState
 from core.rules import find_contradiction_pairs_for_char
 from ui.widgets import (
     FONT_BODY,
+    FONT_BOOK,
     FONT_HEADER,
-    FONT_SANS,
+    FONT_MONO,
     PALETTE,
     CrispText,
+    TypewriterActionItem,
     UIButton,
     clip_text,
+    draw_bakelite_casing,
     draw_dossier_panel,
+    draw_paper_slip,
 )
 
 
 class DayPhoneOverlay:
-    """Дневной телефон-коммутатор: жёсткий лимит до 6 свидетелей на всю дневную смену."""
+    """Телефон-коммутатор дежурного «Пост-1»: штекерный планшет абонентов, дисковый ТА-68 и талон вызова."""
 
     def __init__(self, state: GameState, inter_ctrl: InterrogationController, screen_w: int, screen_h: int):
         self.state = state
@@ -36,27 +41,29 @@ class DayPhoneOverlay:
 
         cx, cy = screen_w // 2, screen_h // 2
         self.close_btn = UIButton(
-            cx + 250, cy + 256, 146, 36, "Закрыть (ESC)", "close",
+            cx + 250, cy + 256, 146, 36, "Отбой (ESC)", "close",
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"],
-            font_size=12, font_name=FONT_SANS,
+            font_size=12, font_name=FONT_HEADER,
         )
         self.confirm_btn = UIButton(
             cx + 56, cy - 270, 340, 44, "Утвердить и вызвать 1-го >>", "confirm",
-            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
-            font_size=13, font_name=FONT_SANS,
+            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"],
+            border_color=PALETTE["gold"], text_color=PALETTE["paper"],
+            font_size=13, font_name=FONT_HEADER,
         )
         self.title_text = CrispText(
-            "ТЕЛЕФОН ДЕЖУРНОГО: ВЫЗОВ СВИДЕТЕЛЕЙ НА СМЕНУ",
-            cx - 396, cy + 274, PALETTE["red_dim"], 14, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "КОММУТАТОР «ПОСТ-1» // ВЫЗОВ СВИДЕТЕЛЕЙ НА СМЕНУ",
+            cx - 396, cy + 274, PALETTE["amber_dial"], 14, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.budget_text = CrispText(
-            "", cx + 56, cy + 232, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "", cx + 68, cy + 230, PALETTE["vfd_green"], 13, anchor_y="center", bold=True, font_name=FONT_MONO,
         )
         self.queue_text = CrispText(
-            "", cx + 56, cy + 206, PALETTE["ink"], 13, width=340, multiline=True,
+            "", cx + 72, cy + 88, PALETTE["ink"], 13, width=308, multiline=True,
             anchor_y="top", bold=True, font_name=FONT_BODY,
         )
-        self.char_btns: list[UIButton] = []
+        self.char_btns: list[TypewriterActionItem] = []
+        self._jack_coords: list[tuple[int, int, bool]] = []
         self.rebuild()
 
     def _remaining_budget(self) -> int:
@@ -65,6 +72,7 @@ class DayPhoneOverlay:
 
     def rebuild(self) -> None:
         self.char_btns.clear()
+        self._jack_coords.clear()
         remaining = self._remaining_budget()
         if len(self.draft_queue) > remaining:
             self.draft_queue = self.draft_queue[:remaining]
@@ -74,9 +82,9 @@ class DayPhoneOverlay:
         cx, cy = self.screen_w // 2, self.screen_h // 2
 
         for idx, c in enumerate(avail[:11]):
-            y = cy + 206 - idx * 42
+            y = cy + 196 - idx * 42
             in_q = c.char_id in self.draft_queue
-            num_str = f"[{self.draft_queue.index(c.char_id) + 1}] " if in_q else "+ "
+            num_str = f"[{self.draft_queue.index(c.char_id) + 1}] " if in_q else f"{idx + 1:02d}. "
             tags = []
             if c.char_id in inc_visitors:
                 tags.append("ЗАЯВЛ.")
@@ -86,19 +94,19 @@ class DayPhoneOverlay:
                 tags.append("НЕСТЫК.")
             elif c.cleared_by_alibi:
                 tags.append("ЧИСТ")
-            tag_s = f" [{' | '.join(tags)}]" if tags else ""
-            bg = PALETTE["gold"] if in_q else PALETTE["paper_dark"]
+            tag_s = f"[{'|'.join(tags)}]" if tags else ""
             can_add = in_q or (len(self.draft_queue) < remaining)
+            self._jack_coords.append((cx - 384, y + 16, in_q))
             self.char_btns.append(
-                UIButton(
-                    cx - 396, y, 430, 35,
-                    clip_text(f"{num_str}{c.name}{tag_s}", 38), f"toggle:{c.char_id}",
-                    bg_color=bg, font_size=12, font_name=FONT_SANS, align_left=True, enabled=can_add,
+                TypewriterActionItem(
+                    cx - 358, y, 388, 32,
+                    clip_text(f"{num_str}{c.name}", 29), f"toggle:{c.char_id}",
+                    font_size=12, font_name=FONT_BOOK, bold=in_q, badge=tag_s, selected=in_q, enabled=can_add,
                 )
             )
 
         used_today = min(6, max(0, int(getattr(self.state, "calls_used_today", 0))))
-        self.budget_text.text = f"ОСТАЛОСЬ ВЫЗОВОВ: {remaining}/6 (ВЫЗВАНО: {used_today})"
+        self.budget_text.text = f"ЛИМИТ СМЕНЫ: {remaining}/6 (ЗВОНКОВ: {used_today})"
 
         if remaining <= 0:
             self.queue_text.text = (
@@ -120,7 +128,7 @@ class DayPhoneOverlay:
             )
             self.confirm_btn.set_enabled(True)
         else:
-            self.queue_text.text = f"Выберите до {remaining} свидетелей слева.\n\nПовторно набирать сверх 6 в день нельзя."
+            self.queue_text.text = f"Вставьте штекер до {remaining} жит. слева.\n\nСверх 6 вызовов в смену линия не пропустит."
             self.confirm_btn.set_label("Очистить очередь вызовов")
             self.confirm_btn.set_enabled(True)
 
@@ -155,10 +163,40 @@ class DayPhoneOverlay:
                 return "stay"
         return "stay"
 
+    def _draw_rotary_dial(self, dcx: int, dcy: int) -> None:
+        """Дисковый номеронабиратель советского телефонного аппарата ТА-68."""
+        arcade.draw_circle_filled(dcx, dcy, 44, (24, 21, 18))
+        arcade.draw_circle_outline(dcx, dcy, 44, PALETTE["gold"], 2)
+        arcade.draw_circle_outline(dcx, dcy, 20, PALETTE["slate_border"], 1)
+        for idx in range(10):
+            ang = math.radians(-50 + idx * 27)
+            hx = dcx + round(31 * math.cos(ang))
+            hy = dcy + round(31 * math.sin(ang))
+            arcade.draw_circle_filled(hx, hy, 5, (210, 202, 182))
+            arcade.draw_circle_outline(hx, hy, 5, PALETTE["ink"], 1)
+        arcade.draw_line(dcx + 16, dcy - 18, dcx + 38, dcy - 32, PALETTE["gold"], 3)
+
     def draw(self) -> None:
-        arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (12, 10, 8, 182))
+        arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (10, 9, 8, 188))
         cx, cy = self.screen_w // 2, self.screen_h // 2
-        draw_dossier_panel(cx - 420, cy - 305, 840, 610, title_bar=True)
+        draw_bakelite_casing(cx - 426, cy - 308, 852, 616, screen_h=44)
+
+        # Поле абонентского планшета слева (штекерные гнёзда + бумажная карточка списка)
+        arcade.draw_lrbt_rectangle_filled(cx - 404, cx + 42, cy - 270, cy + 240, (30, 26, 22))
+        arcade.draw_lrbt_rectangle_outline(cx - 404, cx + 42, cy - 270, cy + 240, PALETTE["gold"], 1)
+        draw_dossier_panel(cx - 364, cy - 262, 398, 494, title_bar=False, ruled=True)
+        for jx, jy, plugged in self._jack_coords:
+            arcade.draw_circle_filled(jx, jy, 8, (22, 18, 14))
+            arcade.draw_circle_outline(jx, jy, 8, PALETTE["gold"], 1)
+            if plugged:
+                arcade.draw_circle_filled(jx, jy, 4, PALETTE["amber_dial"])
+
+        # Табло лимита + дисковый набиратель + квитанция наряда справа
+        arcade.draw_lrbt_rectangle_filled(cx + 56, cx + 396, cy + 210, cy + 246, PALETTE["vfd_bg"])
+        arcade.draw_lrbt_rectangle_outline(cx + 56, cx + 396, cy + 210, cy + 246, PALETTE["amber_dial"], 1)
+        self._draw_rotary_dial(cx + 226, cy + 154)
+        draw_paper_slip(cx + 56, cy - 216, 340, 316, title_bar=False)
+
         self.title_text.draw()
         self.budget_text.draw()
         self.queue_text.draw()

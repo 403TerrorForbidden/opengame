@@ -14,7 +14,7 @@
   - victory_bloody_purge.png
   - victory_default.png                      (общая картинка победы, если нет точной)
 
-Поражения: 
+Поражения:
   - defeat_ritual_complete.png
   - defeat_council_shame.png
   - defeat_shame_exile.png

@@ -7,8 +7,8 @@ from core.rules import get_living_residents, get_raid_allies, get_ritual_stage_i
 from data.asset_loader import AsyncAssetLoader
 from ui.widgets import (
     FONT_BODY,
+    FONT_BOOK,
     FONT_HEADER,
-    FONT_SANS,
     CrispText,
     InkStampEffect,
     PALETTE,
@@ -56,7 +56,7 @@ class NightRaidView(arcade.View):
 
         self.top_bar = CrispText(
             f"ОПЕРАТИВНЫЙ ВЫЕЗД · ОКТЯБРЬ 1986 · ОБЪЕКТ: {self.site_name.upper()}",
-            28, SCREEN_HEIGHT - 22, PALETTE["paper"], 13, anchor_y="center", bold=True, font_name=FONT_SANS,
+            28, SCREEN_HEIGHT - 22, PALETTE["paper"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.sheet_title = CrispText(
             "ПЛАН НОЧНОГО ЗАХВАТА КАПИЩА (ПРИКАЗ № 14)",
@@ -79,7 +79,7 @@ class NightRaidView(arcade.View):
         self.btn_back = UIButton(
             SCREEN_WIDTH // 2 - 180, 44, 360, 40, "Отложить выезд и вернуться в кабинет", "back",
             bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"],
-            font_size=12, font_name=FONT_SANS,
+            font_size=12, font_name=FONT_BOOK,
         )
         self._rebuild_stage_ui()
 
@@ -152,7 +152,7 @@ class NightRaidView(arcade.View):
             hov = PALETTE["baize_hover"] if bg == PALETTE["baize"] else (PALETTE["stamp_red"] if bg == PALETTE["red_dim"] else PALETTE["paper"])
             y = 224 - i * 48
             self.stage_buttons.append(
-                UIButton(240, y, 800, 40, lbl, act_id, bg_color=bg, hover_color=hov, text_color=fg, font_size=13, font_name=FONT_SANS, enabled=en)
+                UIButton(240, y, 800, 40, lbl, act_id, bg_color=bg, hover_color=hov, text_color=fg, font_size=13, font_name=FONT_BOOK, enabled=en)
             )
 
     def _run_stage_action(self, act_id: str) -> None:

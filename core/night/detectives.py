@@ -93,10 +93,14 @@ def run_detective_actions(
                                 logs.append(f"ТРАГЕДИЯ! Сектанты застрелили следователя ({agent.name}) в темноте!")
 
             elif order["action"] == "search":
-                is_empty = (t_loc != "home")
-                silent = target.has_key and is_empty
+                has_key = bool(target.has_key)
+                silent = has_key
 
-                if not silent:
+                if has_key:
+                    logs.append(
+                        f"КЛЮЧ В ДЕЛЕ: {agent.name} бесшумно отпер(ла) замок ({target.name}) запасным ключом — без взлома и скандала."
+                    )
+                else:
                     target.player_relation = clamp(target.player_relation - 30)
                     shift_faction_relation(state, target.layer1_faction, -8)
                     mark_faction_quarrel(state, target, severity=2)
@@ -111,6 +115,37 @@ def run_detective_actions(
                         finding = f"{agent.name} нашёл при обыске ({target.name}): «{cl.title}»"
                         state.last_night_findings.append(finding)
                         logs.append(f"НАЙДЕНА УЛИКА! {agent.name} нашёл при обыске ({target.name}) улику: «{cl.title}»!")
+
+                # Запасной ключ позволяет без спешки осмотреть запертый ящик и блокноты хозяина
+                if has_key:
+                    key_fact_id = f"key_note_{target.char_id}_d{state.day}"
+                    if not any(f.fact_id == key_fact_id for f in state.facts):
+                        sched_note = schedules.get(target.char_id, {}).get(half)
+                        if sched_note and sched_note[1] not in ("home", "kpz", "dead"):
+                            note_txt = f"[Ключ-обыск ({target.name})] В {half}-ю пол. ночи изба пустовала — жилец уходил ({sched_note[2]})."
+                            state.facts.append(
+                                StatementFact(
+                                    fact_id=key_fact_id,
+                                    speaker_id=agent.agent_id,
+                                    subject_id=target.char_id,
+                                    day=state.day,
+                                    half=half,
+                                    ray=sched_note[0],
+                                    location_type=sched_note[1],
+                                    summary=note_txt,
+                                )
+                            )
+                            state.last_night_findings.append(f"По ключу зафиксировано отсутствие ({target.name}): {sched_note[2]}")
+                            logs.append(f"ТИХИЙ ОСМОТР ПО КЛЮЧУ: {note_txt}")
+                            found_any = True
+                        elif getattr(target, "cult_trait", "") or getattr(target, "false_lead_trait", ""):
+                            trait_note = f"[Ключ-обыск ({target.name})] В чулане замечены следы бытовой/обрядовой утвари; личный грех не тронут."
+                            if trait_note not in target.background_notes:
+                                target.background_notes.append(trait_note)
+                                state.last_night_findings.append(f"По ключу осмотрен чулан ({target.name}) — добавлена заметка в досье.")
+                                logs.append(f"ТИХИЙ ОСМОТР ПО КЛЮЧУ: в доме ({target.name}) проверен запертый сундук без следов взлома.")
+                                found_any = True
+
                 if not found_any:
                     logs.append(f"{agent.name} обыскал дом ({target.name}), но ничего нового не нашёл.")
 

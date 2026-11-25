@@ -24,18 +24,18 @@ FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 
 # Карта локальных TTF-файлов (обычный, жирный, курсив)
 FONT_FILE_MAP: dict[str, tuple[str, str, str]] = {
-    "PT Sans": ("PTSans-Regular.ttf", "PTSans-Bold.ttf", "PTSans-Regular.ttf"),
     "PT Serif": ("PTSerif-Regular.ttf", "PTSerif-Bold.ttf", "PTSerif-Italic.ttf"),
     "PT Mono": ("PTMono-Regular.ttf", "PTMono-Regular.ttf", "PTMono-Regular.ttf"),
-    "Russo One": ("RussoOne-Regular.ttf", "RussoOne-Regular.ttf", "RussoOne-Regular.ttf"),
     "Oranienbaum": ("Oranienbaum-Regular.ttf", "Oranienbaum-Regular.ttf", "Oranienbaum-Regular.ttf"),
+    "Russo One": ("RussoOne-Regular.ttf", "RussoOne-Regular.ttf", "RussoOne-Regular.ttf"),
     "Marck Script": ("MarckScript-Regular.ttf", "MarckScript-Regular.ttf", "MarckScript-Regular.ttf"),
+    "PT Sans": ("PTSans-Regular.ttf", "PTSans-Bold.ttf", "PTSans-Regular.ttf"),
     "PT Sans Narrow": ("PTSansNarrow-Bold.ttf", "PTSansNarrow-Bold.ttf", "PTSansNarrow-Bold.ttf"),
 }
 
 _FONT_OBJ_CACHE: dict[tuple[str, int], Any] = {}
 _TEXTURE_CACHE: OrderedDict[tuple, tuple[Any, int, int]] = OrderedDict()
-_MAX_CACHED_TEXTURES = 640
+_MAX_CACHED_TEXTURES = 768
 _DRAW_RECT_PARAMS: set[str] | None = None
 
 
@@ -66,7 +66,11 @@ def _get_pixel_ratio() -> float:
     return 1.0
 
 
-def resolve_font_path(font_name: str | tuple[str, ...] | list[str] | None, bold: bool = False, italic: bool = False) -> Path | None:
+def resolve_font_path(
+    font_name: str | tuple[str, ...] | list[str] | None,
+    bold: bool = False,
+    italic: bool = False,
+) -> Path | None:
     """Подбирает локальный TTF из assets/fonts/ с учётом семейства и начертания."""
     names: list[str] = []
     if isinstance(font_name, str):
@@ -85,7 +89,7 @@ def resolve_font_path(font_name: str | tuple[str, ...] | list[str] | None, bold:
             if fallback.exists():
                 return fallback
 
-    default_name = "PTSans-Bold.ttf" if bold else "PTSans-Regular.ttf"
+    default_name = "PTSerif-Bold.ttf" if bold else ("PTSerif-Italic.ttf" if italic else "PTSerif-Regular.ttf")
     default_path = FONT_DIR / default_name
     if default_path.exists():
         return default_path
@@ -115,8 +119,8 @@ def _load_pil_font(font_path: Path | None, px_size: int) -> Any:
 
 
 def _pt_to_px(font_size: int) -> int:
-    """Переводит пункты (как в pyglet 96 DPI) в чёткие пиксели FreeType."""
-    return max(14, round(int(font_size) * 1.28))
+    """Переводит пункты в чёткие пиксели FreeType для засечковой типографики."""
+    return max(15, round(int(font_size) * 1.32))
 
 
 def wrap_text_by_pixel_width(
@@ -127,7 +131,7 @@ def wrap_text_by_pixel_width(
     bold: bool = False,
     italic: bool = False,
 ) -> list[str]:
-    """Разбивает текст по строкам с точным измерением ширины глифов через FreeType (или эвристику в headless)."""
+    """Разбивает текст по строкам с точным измерением ширины глифов через FreeType."""
     if not text:
         return [""]
     if not max_width or max_width <= 0:
@@ -143,7 +147,7 @@ def wrap_text_by_pixel_width(
             except Exception:
                 bbox = font.getbbox(sample)
                 return float(max(0, bbox[2] - bbox[0]))
-        return len(sample) * (px_size * 0.54)
+        return len(sample) * (px_size * 0.56)
 
     out_lines: list[str] = []
     for raw_para in text.split("\n"):
@@ -157,7 +161,6 @@ def wrap_text_by_pixel_width(
                 if _measure(word) <= max_width:
                     cur = word
                 else:
-                    # Разбиваем сверхдлинное слово посимвольно
                     part = ""
                     for ch in word:
                         if part and _measure(part + ch) > max_width:
@@ -201,11 +204,13 @@ def _render_rgba_text_image(
     bold: bool,
     italic: bool,
 ) -> tuple[Any, int, int]:
-    """Рендерит текст в L-маску FreeType и переносит её в чистый RGBA без тёмных ореолов по краям."""
+    """Рендерит советский шрифт с 2x суперсэмплингом в L-маску FreeType и чистый RGBA."""
     if Image is None or ImageDraw is None:
         return None, 0, 0
 
-    scaled_px = max(12, round(px_size * scale))
+    ss = 2.0
+    hi_scale = scale * ss
+    scaled_px = max(24, round(px_size * hi_scale))
     font = _load_pil_font(font_path, scaled_px)
     if font is None:
         return None, 0, 0
@@ -224,7 +229,7 @@ def _render_rgba_text_image(
         ascent, descent = int(scaled_px * 0.8), int(scaled_px * 0.25)
 
     line_h = max(scaled_px, ascent + descent)
-    step_y = max(line_h + max(2, round(2 * scale)), round(scaled_px * 1.34))
+    step_y = max(line_h + max(4, round(3 * hi_scale)), round(scaled_px * 1.36))
 
     line_widths: list[int] = []
     for ln in lines:
@@ -236,28 +241,31 @@ def _render_rgba_text_image(
         line_widths.append(w)
 
     content_w = max(line_widths) if line_widths else 1
-    pad_x = max(2, round(2 * scale))
-    pad_y = max(2, round(2 * scale))
+    pad_x = max(4, round(2.5 * hi_scale))
+    pad_y = max(4, round(2.5 * hi_scale))
     if multiline and wrap_width and wrap_width > 0 and align in ("center", "right"):
-        base_img_w = max(math.ceil(wrap_width * scale), content_w)
+        base_img_w = max(math.ceil(wrap_width * hi_scale), content_w)
     else:
         base_img_w = content_w
 
-    img_w = max(4, base_img_w + pad_x * 2)
-    img_h = max(4, pad_y * 2 + ascent + descent + max(0, len(lines) - 1) * step_y)
-    logical_w = max(2, math.ceil(img_w / scale))
-    logical_h = max(2, math.ceil(img_h / scale))
+    hi_w = max(8, base_img_w + pad_x * 2)
+    hi_h = max(8, pad_y * 2 + ascent + descent + max(0, len(lines) - 1) * step_y)
 
-    mask = Image.new("L", (img_w, img_h), 0)
+    target_w = max(4, math.ceil(hi_w / ss))
+    target_h = max(4, math.ceil(hi_h / ss))
+    logical_w = max(2, math.ceil(target_w / scale))
+    logical_h = max(2, math.ceil(target_h / scale))
+
+    mask = Image.new("L", (hi_w, hi_h), 0)
     draw = ImageDraw.Draw(mask)
     for idx, ln in enumerate(lines):
         if not ln:
             continue
         lw = line_widths[idx]
         if align == "center":
-            tx = max(pad_x, (img_w - lw) // 2)
+            tx = max(pad_x, (hi_w - lw) // 2)
         elif align == "right":
-            tx = max(pad_x, img_w - pad_x - lw)
+            tx = max(pad_x, hi_w - pad_x - lw)
         else:
             tx = pad_x
         baseline_y = pad_y + ascent + idx * step_y
@@ -266,8 +274,10 @@ def _render_rgba_text_image(
         except Exception:
             draw.text((tx, pad_y + idx * step_y), ln, fill=255, font=font)
 
-    rgba = Image.new("RGBA", (img_w, img_h), (int(rgb[0]), int(rgb[1]), int(rgb[2]), 0))
-    rgba.putalpha(mask)
+    # Ланцош-даунсэмплинг маски сохраняет чёткие засечки без тёмных ореолов по контуру
+    mask_final = mask.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    rgba = Image.new("RGBA", (target_w, target_h), (int(rgb[0]), int(rgb[1]), int(rgb[2]), 0))
+    rgba.putalpha(mask_final)
     return rgba, logical_w, logical_h
 
 
@@ -276,18 +286,18 @@ def clear_text_cache() -> None:
 
 
 class CrispText:
-    """Резкий FreeType-рендерер текста поверх кэшированных RGBA-текстур (совместим с API arcade.Text)."""
+    """Резкий FreeType-рендерер советской типографики поверх PIL/RGBA-текстур."""
 
     def __init__(
         self,
         text: str,
         x: float,
         y: float,
-        color: tuple[int, ...] = (230, 218, 190),
+        color: tuple[int, ...] = (234, 224, 184),
         font_size: int = 13,
         width: int = 0,
         align: str = "left",
-        font_name: str | tuple[str, ...] | list[str] = ("PT Sans",),
+        font_name: str | tuple[str, ...] | list[str] = ("PT Serif", "Oranienbaum", "DejaVu Serif"),
         bold: bool = False,
         italic: bool = False,
         anchor_x: str = "left",
@@ -311,7 +321,7 @@ class CrispText:
         self.shadow = bool(shadow)
 
     def wrap_text(self, raw_text: str) -> str:
-        """Возвращает текст с предрасставленными переносами под текущую ширину, исключая скачки слов."""
+        """Возвращает текст с предрасставленными переносами под текущую ширину."""
         if not self.width or self.width <= 0:
             return raw_text
         lines = wrap_text_by_pixel_width(
@@ -323,6 +333,21 @@ class CrispText:
             italic=self.italic,
         )
         return "\n".join(lines)
+
+    def measure_pixel_width(self) -> float:
+        if not self.text:
+            return 0.0
+        px_size = _pt_to_px(self.font_size)
+        font = _load_pil_font(
+            resolve_font_path(self.font_name, bold=self.bold, italic=self.italic), px_size
+        )
+        if font is not None:
+            try:
+                return float(font.getlength(self.text))
+            except Exception:
+                bbox = font.getbbox(self.text)
+                return float(max(0, bbox[2] - bbox[0]))
+        return len(self.text) * (px_size * 0.54)
 
     def _get_cached_texture(self) -> tuple[Any, int, int]:
         if not self.text or arcade is None or Image is None:
@@ -405,7 +430,6 @@ class CrispText:
         elif self.anchor_y == "bottom":
             bottom = round(self.y)
         else:
-            # baseline: смещаем чуть вниз под выносные элементы
             bottom = round(self.y - max(3, round(self.font_size * 0.25)))
 
         rect = arcade.XYWH(left + lw / 2.0, bottom + lh / 2.0, lw, lh)

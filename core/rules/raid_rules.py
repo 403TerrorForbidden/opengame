@@ -7,16 +7,30 @@ from .relations import get_living_residents
 
 
 def is_raid_ready(state: GameState) -> Tuple[bool, str]:
-    """Ночной рейд на капище доступен при знании сектора обряда, 2+ уликах, 7+ главе дела или высокой угрозе."""
+    """Ночной рейд на капище доступен только в III акте / развязке (нельзя пропустить кампанию на 2-3 день)."""
     if state.raid_completed:
         return False, "Рейд уже проведён."
+
+    late_enough = (
+        state.day >= 7
+        or getattr(state, "act", 1) >= 3
+        or state.ritual_progress >= 75
+        or state.gromov_chapter >= 7
+    )
+    if not late_enough:
+        return (
+            False,
+            "Выходить на штурм капища пока рано: рейд открывается в III акте (с 7-го дня или при угрозе обряда 75%+). "
+            "Собирайте улики, союзников и раскрывайте заговор в селе.",
+        )
+
     if state.known_cult_site_ray > 0:
-        return True, f"Вычислен сектор капища (луч {state.known_cult_site_ray}). Можно выходить на просеку!"
+        return True, f"Вычислен сектор капища (луч {state.known_cult_site_ray}). Отряд готов выходить на просеку!"
     if len(state.proven_cult_ids) >= 2:
-        return True, "Раскрыто достаточно сектантов — пора брать капище штурмом!"
-    if state.gromov_chapter >= 7 or state.ritual_progress >= 70:
+        return True, "Раскрыто достаточно сектантов и наступил III акт — пора брать капище штурмом!"
+    if state.gromov_chapter >= 7 or state.ritual_progress >= 75:
         return True, "Критический этап расследования — пора идти на мельницу по следам Громова!"
-    return False, "Вычислите сектор капища (слежкой/очной ставкой) или доведите дело Громова до III акта."
+    return False, "Вычислите сектор капища (слежкой/очной ставкой) или доведите дело Громова до финальных глав."
 
 
 def get_raid_allies(state: GameState) -> List[str]:
@@ -176,6 +190,16 @@ def step_raid_stage(
         state.bullets -= 1
         state.raid_shots += 1
     state.raid_gromov_rescued = (action == "rescue_gromov") or secret_tunnel or (len(allies) >= 2)
+    if state.raid_gromov_rescued:
+        state.raid_log.append(
+            "[ЭТАП III · ПОГРЕБ] Пол под ногами тёплый, будто под кирпичом кто-то дышит. "
+            "У опарного чана вы нашли Громова живым — его держали на сладкой болтушке, как закваску для Первого Хлеба!"
+        )
+    else:
+        state.raid_log.append(
+            "[ЭТАП III · ПЕЧЬ] Из глубины подклета тянет сладковатым душным паром: сектанты уже готовили "
+            "живую закваску для Первого Хлеба, пока отряд не сбил засов."
+        )
     return {
         "done": True,
         "phase": 3,

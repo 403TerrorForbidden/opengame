@@ -6,6 +6,7 @@ from typing import Dict, List, Tuple
 from ..models.entities import GameState
 from .world import (
     CULT_LOCATIONS,
+    INTEL_LOCATIONS,
     INTEL_SPECIAL_LOC,
     MOONSHINE_LOCATIONS,
     direction_label,
@@ -20,6 +21,7 @@ def build_night_schedules(state: GameState) -> Dict[str, Dict[int, Tuple[int, st
     site_idx = max(0, min(len(CULT_LOCATIONS) - 1, getattr(state, "cult_site_index", 1)))
     cult_spot = CULT_LOCATIONS[site_idx]
     moon_spot = random.choice(MOONSHINE_LOCATIONS)
+    intel_spot = random.choice(INTEL_LOCATIONS)
 
     intel_members = [c for c in living if c.layer1_faction == "intelligentsia" and not c.in_kpz]
     intel_host = random.choice(intel_members) if intel_members else None
@@ -53,7 +55,7 @@ def build_night_schedules(state: GameState) -> Dict[str, Dict[int, Tuple[int, st
                     f"В гостях у {intel_host.name} ({intel_host.house_label})",
                 )
             else:
-                destination = INTEL_SPECIAL_LOC
+                destination = intel_spot
         else:
             close_ids: List[str] = []
             if c.love_id:

@@ -8,27 +8,33 @@ SCREEN_HEIGHT = 720
 
 DEFAULT_DESK_LAYOUT = {
     "desk_bg": {"x": 640, "y": 360, "scale": 1.0, "z_index": 0},
-    "map": {"x": 340, "y": 420, "scale": 1.0, "z_index": 2},
-    "notebook": {"x": 610, "y": 330, "scale": 1.0, "z_index": 3},
-    "phone": {"x": 270, "y": 230, "scale": 1.0, "z_index": 4},
-    "revolver": {"x": 850, "y": 260, "scale": 1.0, "z_index": 4},
+    "map": {"x": 325, "y": 430, "scale": 1.0, "z_index": 2},
+    "notebook": {"x": 610, "y": 335, "scale": 1.0, "z_index": 3},
+    "phone": {"x": 245, "y": 215, "scale": 1.0, "z_index": 4},
+    "revolver": {"x": 860, "y": 285, "scale": 1.0, "z_index": 4},
+    "bullets": {"x": 1035, "y": 175, "scale": 1.0, "z_index": 5},
 }
 
 
 class DutyDeskScene:
-    """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола."""
+    """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола (с альфа-контурной подсветкой)."""
 
-    def __init__(self, repo: SceneRepository, loader: AsyncAssetLoader):
+    def __init__(self, repo: SceneRepository, loader: AsyncAssetLoader, initial_bullets: int = 3):
         self.repo = repo
         self.loader = loader
         self.win_cfg = repo.get_window_layout()
-        self.desk_cfg = repo.get_desk_layout() or dict(DEFAULT_DESK_LAYOUT)
+        self.desk_cfg = dict(repo.get_desk_layout() or DEFAULT_DESK_LAYOUT)
+        if "bullets" not in self.desk_cfg:
+            self.desk_cfg["bullets"] = dict(DEFAULT_DESK_LAYOUT["bullets"])
 
         self.desk_offset_y = -820.0
         self.char_sprites = arcade.SpriteList()
         self.window_sprites = arcade.SpriteList()
         self.desk_sprites = arcade.SpriteList()
         self.interactive_props: list[tuple[str, arcade.Sprite]] = []
+
+        self._bullets_count = max(0, int(initial_bullets))
+        self._bullets_sprite: arcade.Sprite | None = None
 
         c_cfg = self.win_cfg.get("character", {})
         self.char_x = float(c_cfg.get("x", SCREEN_WIDTH // 2))
@@ -47,6 +53,9 @@ class DutyDeskScene:
 
         self.hovered_prop: str | None = None
         self.hovered_sprite: arcade.Sprite | None = None
+        self._hover_outline_list = arcade.SpriteList()
+        self._hover_outline_sprite = arcade.Sprite(blank_tex)
+        self._hover_outline_list.append(self._hover_outline_sprite)
 
         self._setup_window()
         self._setup_desk()
@@ -75,6 +84,59 @@ class DutyDeskScene:
         w_sp.scale_y = base_scale * zoom
         self.window_sprites.append(w_sp)
 
+    @staticmethod
+    def _overlaps_any(
+        cx: float,
+        cy: float,
+        hw: float,
+        hh: float,
+        occupied: list[tuple[float, float, float, float]],
+        margin: float = 18.0,
+    ) -> bool:
+        x0, x1 = cx - hw - margin, cx + hw + margin
+        y0, y1 = cy - hh - margin, cy + hh + margin
+        for ox0, ox1, oy0, oy1 in occupied:
+            if not (x1 < ox0 or x0 > ox1 or y1 < oy0 or y0 > oy1):
+                return True
+        return False
+
+    def _find_clear_bullets_pos(
+        self,
+        pref_x: float,
+        pref_y: float,
+        sp: arcade.Sprite,
+        occupied: list[tuple[float, float, float, float]],
+    ) -> tuple[float, float]:
+        hw = max(48.0, sp.width * 0.5)
+        hh = max(36.0, sp.height * 0.5)
+        # Зона ручки выдвижного ящика справа (screen x=1160..1280, y=220..440)
+        reserved = list(occupied) + [(1150.0, 1300.0, 220.0, 440.0)]
+
+        candidates: list[tuple[float, float]] = [(pref_x, pref_y)]
+        # Сетка свободных мест на поверхности стола (без перекрытия предметов и ящика)
+        for gy in (165.0, 215.0, 485.0, 145.0, 390.0):
+            for gx in (1040.0, 960.0, 1085.0, 480.0, 745.0, 165.0, 560.0):
+                candidates.append((gx, gy))
+
+        min_x = hw + 26.0
+        max_x = 1140.0 - hw
+        min_y = hh + 72.0
+        max_y = 570.0 - hh
+
+        for cx, cy in candidates:
+            cx_c = max(min_x, min(max_x, cx))
+            cy_c = max(min_y, min(max_y, cy))
+            if not self._overlaps_any(cx_c, cy_c, hw, hh, reserved, margin=18.0):
+                return cx_c, cy_c
+
+        # Запасной поиск без строгого поля отступа
+        for cx, cy in candidates:
+            cx_c = max(min_x, min(max_x, cx))
+            cy_c = max(min_y, min(max_y, cy))
+            if not self._overlaps_any(cx_c, cy_c, hw, hh, reserved, margin=4.0):
+                return cx_c, cy_c
+        return pref_x, pref_y
+
     def _setup_desk(self) -> None:
         def _z_key(kv):
             _, val = kv
@@ -91,13 +153,21 @@ class DutyDeskScene:
             "desk_bg": (1280, 720, (56, 40, 26, 255)),
             "phone": (180, 140, (34, 32, 30, 255)),
             "notebook": (240, 180, (128, 108, 76, 255)),
-            "map": (280, 190, (206, 192, 158, 255)),
+            "map": (280, 190, (216, 199, 148, 255)),
             "revolver": (190, 110, (54, 56, 54, 255)),
         }
+
+        occupied_screen_boxes: list[tuple[float, float, float, float]] = []
+        deferred_bullets: list[tuple[str, dict]] = []
 
         for name, cfg in sorted(self.desk_cfg.items(), key=_z_key):
             if not isinstance(cfg, dict):
                 continue
+            key_l = name.lower()
+            if "bullet" in key_l or "ammo" in key_l:
+                deferred_bullets.append((name, cfg))
+                continue
+
             rel_file = cfg.get("file", f"desk_ready/{name}.png")
             tex = self.loader.get_texture(rel_file) or self.loader.get_texture(f"desk_ready/{name}.png")
             if not tex:
@@ -106,13 +176,45 @@ class DutyDeskScene:
                     f"desk_{name}", pw, ph, pcol, label=labels.get(name, name.upper())
                 )
             sp = arcade.Sprite(tex)
-            sp.center_x = float(cfg.get("x", 640))
-            sp.center_y = float(cfg.get("y", 200)) + self.desk_offset_y
+            sx = float(cfg.get("x", 640))
+            sy = float(cfg.get("y", 200))
+            sp.center_x = sx
+            sp.center_y = sy + self.desk_offset_y
             sp.scale = float(cfg.get("scale", 0.5))
             sp.angle = float(cfg.get("angle", 0.0))
             self.desk_sprites.append(sp)
-            if "desk" not in name.lower():
+            if "desk" not in key_l:
                 self.interactive_props.append((name, sp))
+                hw = sp.width * 0.5
+                hh = sp.height * 0.5
+                occupied_screen_boxes.append((sx - hw, sx + hw, sy - hh, sy + hh))
+
+        # Патроны размещаем гарантированно на свободном участке стола, не перекрывая револьвер и папки
+        for name, cfg in deferred_bullets:
+            rel_file = cfg.get("file", "")
+            tex = (
+                (self.loader.get_texture(rel_file) if rel_file else None)
+                or self.loader.get_bullets_prop_texture(self._bullets_count)
+            )
+            sp = arcade.Sprite(tex)
+            sp.scale = float(cfg.get("scale", 1.0))
+            sp.angle = float(cfg.get("angle", 0.0))
+            pref_x = float(cfg.get("x", 1035))
+            pref_y = float(cfg.get("y", 175))
+            cx, cy = self._find_clear_bullets_pos(pref_x, pref_y, sp, occupied_screen_boxes)
+            sp.center_x = cx
+            sp.center_y = cy + self.desk_offset_y
+            self.desk_sprites.append(sp)
+            self._bullets_sprite = sp
+            self.interactive_props.append((name, sp))
+
+    def sync_bullets(self, count: int) -> None:
+        safe_count = max(0, int(count))
+        if safe_count == self._bullets_count and self._bullets_sprite is not None:
+            return
+        self._bullets_count = safe_count
+        if self._bullets_sprite is not None:
+            self._bullets_sprite.texture = self.loader.get_bullets_prop_texture(safe_count)
 
     def show_visitor(self, char_id: str, emotion: str = "neutral") -> None:
         tex = self.loader.get_character_texture(char_id, emotion)
@@ -171,18 +273,23 @@ class DutyDeskScene:
 
     def draw(self) -> None:
         arcade.draw_lrbt_rectangle_filled(-60, SCREEN_WIDTH + 60, -1500, SCREEN_HEIGHT + 200, (24, 19, 15))
-        # Тёмная обшивка подоконника между окошком и рабочим столом, чтобы переход камеры был цельным
         arcade.draw_lrbt_rectangle_filled(-60, SCREEN_WIDTH + 60, -180, 24, (34, 25, 18))
         arcade.draw_line(-60, 0, SCREEN_WIDTH + 60, 0, (62, 46, 32), 2)
         self.char_sprites.draw()
         self.window_sprites.draw()
         self.desk_sprites.draw()
-        if self.hovered_sprite is not None:
+        if self.hovered_sprite is not None and self.hovered_prop is not None:
             sp = self.hovered_sprite
-            arcade.draw_lrbt_rectangle_outline(
-                round(sp.left - 4), round(sp.right + 4),
-                round(sp.bottom - 4), round(sp.top + 4),
-                (224, 172, 82, 220), 2,
+            cache_id = f"desk:{self.hovered_prop}:{id(sp.texture)}"
+            outline_tex = self.loader.get_contour_highlight_texture(
+                sp.texture, cache_id, color=(232, 178, 84, 235), width=4
             )
-
-
+            if outline_tex is not None:
+                hl = self._hover_outline_sprite
+                hl.texture = outline_tex
+                hl.center_x = sp.center_x
+                hl.center_y = sp.center_y
+                hl.scale_x = sp.scale_x
+                hl.scale_y = sp.scale_y
+                hl.angle = sp.angle
+                self._hover_outline_list.draw()

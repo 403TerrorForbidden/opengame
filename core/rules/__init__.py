@@ -13,6 +13,7 @@ from core.rules.endings import compute_character_epilogues
 from core.rules.evidence import can_justify_execution, hand_over_clue
 from core.rules.raid_rules import get_raid_allies, has_secret_passage_lead, is_raid_ready, step_raid_stage
 from core.rules.relations import (
+    can_overcome_intimidation,
     clamp,
     get_dominant_faction,
     get_faction_members,
@@ -31,6 +32,7 @@ from core.rules.testimony_rules import will_cover_for
 
 __all__ = [
     "can_justify_execution",
+    "can_overcome_intimidation",
     "check_council_standing",
     "check_facts_contradiction",
     "clamp",

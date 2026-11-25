@@ -17,7 +17,7 @@ from ui.widgets import InkStampEffect, TypewriterDialogueBox
 
 
 class DutyView(arcade.View):
-    """Дневная дежурная часть: окошко, рабочий стол [S/W], живые беседы, очная ставка и ящик улик."""
+    """Дневная дежурная часть: окошко с полным обзором лица, бумажный протокол и картонная папка действий."""
 
     def __init__(
         self, bus: EventBus, state: GameState, repo: SceneRepository,
@@ -43,21 +43,23 @@ class DutyView(arcade.View):
         self.looking_at_desk = False
         self.current_mood = "neutral"
 
-        self.scene = DutyDeskScene(repo, loader)
+        self.scene = DutyDeskScene(repo, loader, initial_bullets=state.bullets)
         self.hud = DutyHUD(state)
         self.drawer = EvidenceDrawerWidget(state, repo, loader)
         self.ink_stamp = InkStampEffect(SCREEN_WIDTH, SCREEN_HEIGHT)
 
         rev_tex = loader.get_texture("desk_ready/gun.png") or loader.get_texture("desk_ready/revolver.png")
-        self.revolver_fx = FirstPersonRevolverEffect(rev_tex, SCREEN_WIDTH, SCREEN_HEIGHT)
+        smoke_tex = loader.get_gunsmoke_puff_texture()
+        self.revolver_fx = FirstPersonRevolverEffect(rev_tex, SCREEN_WIDTH, SCREEN_HEIGHT, smoke_tex=smoke_tex)
 
         dx, dy, dw, dh = self.hud.dialogue_rect
-        self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=True)
+        self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=False)
         self.active_overlay = None
         self._bindings: list[tuple[str, callable]] = []
 
     def on_show_view(self) -> None:
         self._subscribe_events()
+        self.scene.sync_bullets(self.state.bullets)
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
         if self.state.last_night_findings:
             self.hud.show_toast(
@@ -94,6 +96,7 @@ class DutyView(arcade.View):
         self.current_mood = emo
         self.scene.show_visitor(ev.payload["char_id"], emo)
         self.dialogue_box.set_dialogue(ev.payload["name"], ev.payload["text"], mood=emo)
+        self.dialogue_box.speaker_text.text = ""
         self.hud.set_active_incident(ev.payload.get("incident"))
         self.hud.set_dialogue_choices([])
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
@@ -107,6 +110,7 @@ class DutyView(arcade.View):
             self.scene.set_emotion(v.char_id, emo)
             speaker = ev.payload.get("speaker") or v.name
             self.dialogue_box.set_dialogue(speaker, ev.payload["text"], mood=emo)
+            self.dialogue_box.speaker_text.text = ""
             self.hud.set_dialogue_choices(ev.payload.get("choices") or [])
             self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
             self.drawer.rebuild_clues()
@@ -131,11 +135,13 @@ class DutyView(arcade.View):
     def _on_revolver_fired(self, _ev) -> None:
         self.audio.play_sfx("gunshot", volume=0.75)
         self.revolver_fx.trigger_shot()
+        self.scene.sync_bullets(self.state.bullets)
         self.scene.hide_visitor()
         self.hud.set_dialogue_choices([])
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
         self.ink_stamp.trigger("ОГНЕВОЙ КОНТАКТ", is_positive=False)
         self.dialogue_box.set_system_msg("Выстрел. Посетитель упал за окошком.")
+        self.dialogue_box.speaker_text.text = ""
 
     def _on_toggle_revolver(self, ev) -> None:
         drawn = ev.payload.get("drawn", False)
@@ -171,6 +177,7 @@ class DutyView(arcade.View):
         self.target_cam_y = self.scene.desk_offset_y if to_desk else 0.0
         self.hud.toggle_cam_btn.set_label("К окошку [W]" if to_desk else "Стол [S]")
         if to_desk:
+            self.scene.sync_bullets(self.state.bullets)
             self.drawer.rebuild_clues()
         else:
             self.scene.hovered_prop = None
@@ -195,7 +202,6 @@ class DutyView(arcade.View):
             round(SCREEN_HEIGHT / 2 + self.cam_y + sy),
         )
 
-        self.dialogue_box.show_stamp = (self.inter_ctrl.current_visitor is None)
         self.hud.update(dt, self.inter_ctrl.current_visitor, mood=self.current_mood)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
@@ -259,7 +265,7 @@ class DutyView(arcade.View):
             self.flow_ctrl.proceed_to_evening()
             return
 
-        if not self.looking_at_desk and self.hud.choice_buttons and self.hud.active_tab == "ask":
+        if not self.looking_at_desk and self.hud.choice_buttons:
             for b in self.hud.choice_buttons:
                 if b.contains(x, y):
                     _, choice_id = b.action_id.split(":", 1)
@@ -275,16 +281,16 @@ class DutyView(arcade.View):
                 self.inter_ctrl.resolve_current_incident(False)
                 return
 
+        if self.hud.handle_mouse_press(x, y, self.looking_at_desk):
+            self.audio.play_sfx("paper", volume=0.25)
+            return
+
         if not self.looking_at_desk and (
             self.dialogue_box.x <= x <= self.dialogue_box.x + self.dialogue_box.w
             and self.dialogue_box.y <= y <= self.dialogue_box.y + self.dialogue_box.h
         ):
             if self.dialogue_box.skip_animation():
                 return
-
-        if self.hud.handle_mouse_press(x, y, self.looking_at_desk):
-            self.audio.play_sfx("paper", volume=0.25)
-            return
 
         if self.hud.shoot_btn.contains(x, y):
             self.inter_ctrl.shoot_visitor()
@@ -362,6 +368,7 @@ class DutyView(arcade.View):
             self.drawer.draw()
         if not self.looking_at_desk:
             self.dialogue_box.draw()
+            self.hud.draw_visitor_header_strip()
         self.hud.draw(self.looking_at_desk, draw_modals=False)
         if not self.looking_at_desk:
             self.revolver_fx.draw(active=self.state.revolver_drawn)
@@ -369,4 +376,3 @@ class DutyView(arcade.View):
         self.ink_stamp.draw()
         if self.active_overlay:
             self.active_overlay.draw()
-

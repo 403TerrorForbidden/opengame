@@ -41,6 +41,8 @@ def apply_morning_transition(state: GameState, living: List[Character]) -> List[
     state.hayloft_visited_tonight = False
     state.ammo_bought_tonight = False
     state.council_feedback = ""
+    if int(getattr(state, "psycho_blackmail_stage", 0)) >= 1:
+        logs.append("НЕГЛАСНЫЙ ШЁПОТ: Ваш тайный ночной исполнитель напоминает о себе — «мы теперь в одной связке, начальник».")
     generate_daily_incidents(state)
     advance_gromov_story(state, logs)
     advance_story_director(state, logs)

@@ -94,6 +94,7 @@ class DutyView(arcade.View):
     def _on_visitor_called(self, ev) -> None:
         emo = ev.payload.get("emotion", "neutral")
         self.current_mood = emo
+        self.audio.play_sfx("window_knock", volume=0.45)
         self.scene.show_visitor(ev.payload["char_id"], emo)
         self.dialogue_box.set_dialogue(ev.payload["name"], ev.payload["text"], mood=emo)
         self.dialogue_box.speaker_text.text = ""
@@ -300,6 +301,8 @@ class DutyView(arcade.View):
             self.hud.shoot_btn.visible = self.state.revolver_drawn
         elif self.looking_at_desk:
             if self.drawer.on_mouse_press(x, y):
+                if self.drawer.is_open:
+                    self.state.unseen_clues_count = 0
                 self.audio.play_sfx("drawer", volume=0.55)
                 return
             prop = self.scene.hit_test_desk_prop(x, y + self.cam_y)
@@ -361,6 +364,16 @@ class DutyView(arcade.View):
             self._set_camera_to_desk(True)
         elif key in (arcade.key.UP, arcade.key.W) and not self.active_overlay:
             self._set_camera_to_desk(False)
+        elif not self.active_overlay and not self.hud.clue_picker_open:
+            k_n = getattr(arcade.key, "N", None)
+            k_m = getattr(arcade.key, "M", None)
+            k_t = getattr(arcade.key, "T", None)
+            if k_n is not None and key == k_n:
+                self.desk_ctrl.on_desk_prop_clicked("notebook")
+            elif k_m is not None and key == k_m:
+                self.desk_ctrl.on_desk_prop_clicked("map")
+            elif k_t is not None and key == k_t:
+                self.desk_ctrl.on_desk_prop_clicked("phone")
 
     def on_draw(self) -> None:
         self.clear()

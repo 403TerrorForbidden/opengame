@@ -358,9 +358,20 @@ def get_contextual_quip(
         if picked:
             return picked
 
-    # По мере развития актов и роста обряда прорывается зловещая долина и мотив тёплого пола/закваски
+    # По мере развития актов и роста обряда прорывается зловещая долина и тревога за посёлок
     effective_act = max(act, 3 if ritual_progress >= 65 else (2 if ritual_progress >= 28 else 1))
-    dread_pool = UNCANNY_DREAD_LINES.get(effective_act, UNCANNY_DREAD_LINES[1])
+    dread_pool = list(UNCANNY_DREAD_LINES.get(effective_act, UNCANNY_DREAD_LINES[1]))
+    if ritual_progress >= 75:
+        dread_pool.insert(0, (
+            "Смотрит куда-то поверх вашего плеча: «У колодца вода с утра тёплая и сладковатая пошла... "
+            "Нельзя им дать разжечь ту печь до рассвета».",
+            "afraid",
+        ))
+    elif ritual_progress >= 55:
+        dread_pool.insert(0, (
+            "Говорит сдавленно: «У соседей с утра в кринках молоко свернулось, а с просеки тянет прелым солодом».",
+            "afraid",
+        ))
     if effective_act >= 2 and (day + notes_count) % 2 == 1:
         picked = _pick_fresh(dread_pool)
         if picked:

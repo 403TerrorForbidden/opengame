@@ -155,6 +155,11 @@ class DatabaseManager:
             achievements_unlocked=set(data.get("achievements_unlocked", [])),
             night_log=data.get("night_log", []),
             last_night_findings=data.get("last_night_findings", []),
+            patrol_boost_ray=data.get("patrol_boost_ray", 0),
+            pending_theft_check=data.get("pending_theft_check", ""),
+            psycho_blackmail_stage=data.get("psycho_blackmail_stage", 0),
+            unseen_gromov=data.get("unseen_gromov", False),
+            unseen_clues_count=data.get("unseen_clues_count", 0),
             save_version=data.get("save_version", 2),
         )
 

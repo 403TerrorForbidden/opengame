@@ -3,7 +3,7 @@ from controllers.desk_and_evening_ctrl import DeskAndEveningController
 from controllers.game_flow_ctrl import GameFlowController
 from core.audio_manager import AudioManager
 from core.entities import GameState
-from core.rules import get_living_residents, get_ritual_stage_info, is_raid_ready
+from core.rules import get_living_residents, get_raid_allies, get_ritual_stage_info, is_raid_ready
 from data.asset_loader import AsyncAssetLoader
 from ui.overlays import RadioSwitchboardOverlay
 from ui.views.hayloft_view import HayloftView
@@ -59,6 +59,7 @@ class EveningView(arcade.View):
         self.selected_cid: str | None = None
         self.radio_overlay: RadioSwitchboardOverlay | None = None
         self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
+        self._confirm_raid = False
 
         self.top_bar_text = CrispText(
             "", 28, SCREEN_HEIGHT - 22, PALETTE["paper"], 13,
@@ -288,9 +289,17 @@ class EveningView(arcade.View):
             f"Боезапас:      {ammo_note}"
         )
 
+        ammo_cost = self.ev_ctrl.get_ammo_cost() if hasattr(self.ev_ctrl, "get_ammo_cost") else 2
+        ammo_unit = "водки" if ammo_cost in (2, 3, 4) else "водка"
+        ammo_lbl = f"3. Патрон 7.62 ({ammo_cost} {ammo_unit})" + (" [!]" if ammo_cost > 2 else "")
+        ammo_tip = (
+            f"Купить 1 патрон 7.62 к нагану ({ammo_cost} водки; 1 раз за вечер)."
+            + (" Наценка: самогонщики враждебны и держат верх в Совете." if ammo_cost > 2 else "")
+        )
+        self.shop_items[2].set_label(ammo_lbl, tooltip_text=ammo_tip)
         self.shop_items[0].set_enabled(self.state.vodka >= 1)
         self.shop_items[1].set_enabled(self.state.vodka >= 1)
-        self.shop_items[2].set_enabled(self.state.vodka >= 2 and not self.state.ammo_bought_tonight)
+        self.shop_items[2].set_enabled(self.state.vodka >= ammo_cost and not self.state.ammo_bought_tonight)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         if self.radio_overlay:
@@ -330,6 +339,7 @@ class EveningView(arcade.View):
             if item.contains(x, y):
                 self.selected_cid = item.action_id.split(":", 1)[1]
                 self.status_text.text = ""
+                self._confirm_raid = False
                 self._rebuild_view_state()
                 return
         for item in self.shop_items:
@@ -343,8 +353,10 @@ class EveningView(arcade.View):
 
     def _handle_action(self, act: str) -> None:
         target = self._current_target()
+        if act != "start_raid":
+            self._confirm_raid = False
         if act == "open_radio":
-            self.audio.play_sfx("phone_dial", volume=0.5)
+            self.audio.play_sfx("radio_static", volume=0.48)
             self.tooltip.clear()
             self.radio_overlay = RadioSwitchboardOverlay(self.state, self.ev_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
         elif act == "shop_book":
@@ -387,6 +399,20 @@ class EveningView(arcade.View):
             if not ready:
                 self.status_text.text = reason
                 return
+            allies = get_raid_allies(self.state)
+            if (self.state.bullets == 0 or not allies) and not self._confirm_raid:
+                self._confirm_raid = True
+                warn_parts = []
+                if self.state.bullets == 0:
+                    warn_parts.append("барабан пуст (0 патр.)")
+                if not allies:
+                    warn_parts.append("идёте один без союзников")
+                self.status_text.text = f"ОПАСНО ({', '.join(warn_parts)}): нажмите рейд ещё раз для выезда!"
+                self.audio.play_sfx("paper", volume=0.45)
+                return
+            self._confirm_raid = False
+            if getattr(self.ev_ctrl, "db", None) is not None:
+                self.ev_ctrl.db.save_game(self.state)
             self.audio.play_sfx("cock", volume=0.55)
             self.window.show_view(
                 NightRaidView(

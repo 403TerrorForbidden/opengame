@@ -202,12 +202,18 @@ class ClueInterrogationService:
             verdict = True if v.layer2_faction == "cult" else (not clue.is_planted)
             clue.verified_by_archivist = verdict
             clue.examined = True
+            if not verdict:
+                victim = self.state.characters.get(clue.target_id)
+                v_name = victim.name if victim else "жителя"
+                note = f"[Экспертиза подброса] Улика против {v_name} ({clue.title}) — подделка со свежими чернилами; подкинул Глава Культа."
+                if note not in self.state.gromov_notes:
+                    self.state.gromov_notes.append(note)
             msg = (
                 "Я проверил(а) бумагу и следы: материал подлинный, следы давние. Можете приобщать к делу."
                 if verdict else
-                "Товарищ начальник, это грубая фальшивка! Улику подбросили совсем недавно — не позорьтесь с ней на Совете."
+                "Товарищ начальник, это грубая фальшивка! Улику подбросили совсем недавно — почерк и свежие чернила выдают инсценировку."
             )
-            self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="neutral")
+            self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="neutral" if verdict else "afraid")
             return
 
         if transfer:
@@ -292,6 +298,18 @@ class ClueInterrogationService:
                 if outing:
                     reply = f"{reply} {outing}"
             self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
+            return
+
+        if clue.is_planted and clue.verified_by_archivist is False and v.layer2_role == "Глава Культа" and not already_shown:
+            shift_composure(v, -22)
+            self.bus.publish(
+                "SHOW_DIALOGUE",
+                text=(
+                    "Откуда у вас эта экспертиза?! Я... понятия не имею, кто таскает по избам свежие чернила! "
+                    "Уберите это со стола, вы тратите время следствия!"
+                ),
+                emotion="afraid",
+            )
             return
 
         is_close = (v.love_id == clue.target_id) or (clue.target_id in v.friend_ids)

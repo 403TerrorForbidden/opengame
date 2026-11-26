@@ -41,6 +41,9 @@ class SoundSynthesizer:
         self.phone_sfx: Any = None
         self.cock_sfx: Any = None
         self.bell_sfx: Any = None
+        self.knock_sfx: Any = None
+        self.radio_sfx: Any = None
+        self.ritual_drone: Any = None
         self._build_sounds()
 
     def _build_sounds(self) -> None:
@@ -55,6 +58,9 @@ class SoundSynthesizer:
         self.phone_sfx = self._load_or_generate("rotary_phone.wav", self._gen_phone_dial)
         self.cock_sfx = self._load_or_generate("revolver_cock.wav", self._gen_revolver_cock)
         self.bell_sfx = self._load_or_generate("council_bell.wav", self._gen_bell)
+        self.knock_sfx = self._load_or_generate("window_knock.wav", self._gen_window_knock)
+        self.radio_sfx = self._load_or_generate("radio_static.wav", self._gen_radio_static)
+        self.ritual_drone = self._load_or_generate("ritual_drone.wav", self._gen_ritual_drone)
 
     @classmethod
     def _fallback_tone(cls, filename: str) -> list[float]:
@@ -278,3 +284,48 @@ class SoundSynthesizer:
             + np.sin(2.0 * np.pi * 1980.0 * t) * 0.12
         )
         return bell * env * 0.50
+
+    @classmethod
+    def _gen_window_knock(cls) -> np.ndarray:
+        dur = 0.28
+        n = int(dur * cls.RATE)
+        out = np.zeros(n, dtype=np.float64)
+        for pos_s, amp in ((0.02, 0.72), (0.14, 0.62)):
+            idx = int(pos_s * cls.RATE)
+            kl = int(0.055 * cls.RATE)
+            lt = np.linspace(0.0, 0.055, kl, endpoint=False)
+            thud = np.sin(2.0 * math.pi * 175.0 * np.exp(-lt * 10.0) * lt) * np.exp(-lt * 48.0)
+            tap = np.sin(2.0 * math.pi * 620.0 * lt) * np.exp(-lt * 85.0) * 0.35
+            out[idx : idx + kl] += (thud + tap) * amp
+        return out * 0.65
+
+    @classmethod
+    def _gen_radio_static(cls) -> np.ndarray:
+        dur = 0.22
+        n = int(dur * cls.RATE)
+        t = np.linspace(0.0, dur, n, endpoint=False)
+        rng = np.random.default_rng(1542)
+        noise = rng.uniform(-1.0, 1.0, n)
+        hiss = noise - np.convolve(noise, np.ones(6) / 6.0, mode="same")
+        tone = np.sin(2.0 * math.pi * 1040.0 * t) * 0.22
+        env = np.sin(math.pi * t / dur)
+        return (hiss * 0.55 + tone) * env * 0.45
+
+    @classmethod
+    def _gen_ritual_drone(cls) -> np.ndarray:
+        dur = 4.0
+        n = int(dur * cls.RATE)
+        t = np.linspace(0.0, dur, n, endpoint=False)
+        rng = np.random.default_rng(1934)
+        low = (
+            np.sin(2.0 * math.pi * 55.0 * t) * 0.45
+            + np.sin(2.0 * math.pi * 82.41 * t) * 0.30
+            + np.sin(2.0 * math.pi * 110.0 * t) * 0.16
+        )
+        wind = np.convolve(rng.uniform(-1.0, 1.0, n), np.ones(32) / 32.0, mode="same") * 0.22
+        mod = 0.65 + 0.35 * np.sin(2.0 * math.pi * 0.25 * t)
+        fade = int(0.35 * cls.RATE)
+        out = (low + wind) * mod * 0.40
+        out[:fade] *= np.linspace(0.2, 1.0, fade)
+        out[-fade:] *= np.linspace(1.0, 0.2, fade)
+        return out

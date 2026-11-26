@@ -38,9 +38,11 @@ class DutyDeskScene:
 
         c_cfg = self.win_cfg.get("character", {})
         self.char_x = float(c_cfg.get("x", SCREEN_WIDTH // 2))
-        self.char_target_y = max(410.0, float(c_cfg.get("target_y", 418.0)))
+        self.char_target_y = float(c_cfg.get("target_y", 395.0))
         self.char_hidden_y = float(c_cfg.get("hidden_y", -300))
-        self.char_scale = float(c_cfg.get("scale", 0.95))
+        self.char_scale = float(c_cfg.get("scale", 0.80))
+
+
         self.visitor_cur_y = self.char_hidden_y
         self.visitor_goal_y = self.char_hidden_y
 
@@ -76,10 +78,12 @@ class DutyDeskScene:
         w_sp = arcade.Sprite(win_tex)
         w_info = self.win_cfg.get("window", {})
         base_scale = SCREEN_WIDTH / max(1, w_sp.width)
-        zoom = float(w_info.get("zoom", 1.05))
+
+        zoom = float(w_info.get("zoom", 1.12))
         stretch = float(w_info.get("stretch_x", 1.00))
         w_sp.center_x = float(w_info.get("x", SCREEN_WIDTH // 2))
-        w_sp.center_y = float(w_info.get("y", SCREEN_HEIGHT // 2 - 20))
+        w_sp.center_y = float(w_info.get("y", SCREEN_HEIGHT // 2 + 50))
+
         w_sp.scale_x = base_scale * zoom * stretch
         w_sp.scale_y = base_scale * zoom
         self.window_sprites.append(w_sp)

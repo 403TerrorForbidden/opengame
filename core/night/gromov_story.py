@@ -31,4 +31,5 @@ def advance_gromov_story(state: GameState, logs: List[str]) -> None:
         ch_data = GROMOV_CHAPTERS[state.gromov_chapter]
         entry = f"{ch_data['title']}: {ch_data['note']}"
         state.gromov_notes.append(entry)
+        state.unseen_gromov = True
         logs.append(f"НОВОЕ ПО ДЕЛУ ГРОМОВА: {ch_data['title']}")

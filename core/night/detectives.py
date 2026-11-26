@@ -154,4 +154,62 @@ def run_detective_actions(
             break
 
         agent.orders.clear()
+
+    # Локальный ночной дозор по принятой днём жалобе о шуме
+    boost_ray = int(getattr(state, "patrol_boost_ray", 0) or 0)
+    if boost_ray in (1, 2, 3):
+        spotted = None
+        spotted_half = 1
+        spotted_tuple = None
+        for c in sorted(living, key=lambda x: (0 if x.layer2_faction == "cult" else 1, x.char_id)):
+            if c.in_kpz:
+                continue
+            for half in (1, 2):
+                sc = schedules.get(c.char_id, {}).get(half)
+                if sc and sc[0] == boost_ray and sc[1] not in ("home", "kpz", "dead"):
+                    spotted = c
+                    spotted_half = half
+                    spotted_tuple = sc
+                    break
+            if spotted:
+                break
+        if spotted and spotted_tuple:
+            dir_str = direction_label(boost_ray)
+            fid = f"patrol_d{state.day}_r{boost_ray}_{spotted.char_id}"
+            if not any(f.fact_id == fid for f in state.facts):
+                state.facts.append(
+                    StatementFact(
+                        fact_id=fid,
+                        speaker_id="patrol",
+                        subject_id=spotted.char_id,
+                        day=state.day,
+                        half=spotted_half,
+                        ray=boost_ray,
+                        location_type=spotted_tuple[1],
+                        summary=f"[Ночной дозор · луч {boost_ray}] В {spotted_half}-ю пол. ночи замечен(а) {spotted.name} ({dir_str} — {spotted_tuple[2]})",
+                    )
+                )
+            msg = f"ДОЗОР ПО ЖАЛОБЕ (луч {boost_ray}): в {spotted_half}-ю пол. ночи замечен(а) {spotted.name} — {spotted_tuple[2]}."
+            state.last_night_findings.append(msg)
+            logs.append(msg)
+        else:
+            logs.append(f"ДОЗОР ПО ЖАЛОБЕ (луч {boost_ray}): ночь в секторе прошла без подозрительного движения.")
+        state.patrol_boost_ray = 0
+
+    theft_cid = getattr(state, "pending_theft_check", "") or ""
+    if theft_cid and theft_cid in state.characters:
+        subj = state.characters[theft_cid]
+        if subj.alive and not subj.exiled:
+            undiscovered = [cl for cl in subj.home_clues if not cl.discovered_by_player]
+            if undiscovered and any(sc[1] != "home" for sc in schedules.get(subj.char_id, {}).values()):
+                cl = undiscovered[0]
+                cl.discovered_by_player = True
+                state.unseen_clues_count = int(getattr(state, "unseen_clues_count", 0)) + 1
+                msg = f"ПРОВЕРКА КЛАДОВОЙ ПО ЗАЯВЛЕНИЮ ({subj.name}): обнаружена вещь — «{cl.title}»!"
+                state.last_night_findings.append(msg)
+                logs.append(msg)
+            else:
+                logs.append(f"ПРОВЕРКА КЛАДОВОЙ ({subj.name}): краденых свечей и шпагата не найдено.")
+        state.pending_theft_check = ""
+
     return logs

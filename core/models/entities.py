@@ -60,6 +60,7 @@ class WindowIncident:
     accept_label: str
     reject_label: str
     resolved: bool = False
+    target_ray: int = 0
 
 
 @dataclass
@@ -331,4 +332,9 @@ class GameState:
     ending_summary: str = ""
     village_epilogue: str = ""
     achievements_unlocked: Set[str] = field(default_factory=set)
+    patrol_boost_ray: int = 0
+    pending_theft_check: str = ""
+    psycho_blackmail_stage: int = 0
+    unseen_gromov: bool = False
+    unseen_clues_count: int = 0
     save_version: int = 2

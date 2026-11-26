@@ -79,6 +79,13 @@ class DayPhoneOverlay:
             self.draft_queue = self.draft_queue[:remaining]
 
         inc_visitors = {inc.visitor_id for inc in self.state.daily_incidents if not inc.resolved}
+        night_day = max(0, self.state.day - 1)
+        questioned_ids = {
+            f.speaker_id for f in self.state.facts if f.day == night_day
+        } | {
+            c.char_id for c in self.state.characters.values()
+            if c.last_quip_day == self.state.day or c.last_soul_talk_day == self.state.day or c.intimidated_day == self.state.day
+        }
         avail = [c for c in self.state.characters.values() if c.alive and not c.exiled and not c.in_kpz]
         cx, cy = self.screen_w // 2, self.screen_h // 2
 
@@ -89,6 +96,8 @@ class DayPhoneOverlay:
             tags = []
             if c.char_id in inc_visitors:
                 tags.append("ЗАЯВЛ.")
+            if c.char_id in questioned_ids:
+                tags.append("ОПР.")
             if c.intimidated_by_cult:
                 tags.append("ЗАПУГАН")
             elif find_contradiction_pairs_for_char(self.state.facts, c.char_id):

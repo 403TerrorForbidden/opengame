@@ -29,10 +29,15 @@ def run_core_diagnostics():
     state = create_new_game()
     print("=== 1. СГЕНЕРИРОВАННАЯ ПАРТИЯ (11 ЖИТЕЛЕЙ) ===")
     for c in state.characters.values():
-        rels = ", ".join(f"{k}:{v}" for k, v in c.relations.items()) or "нет"
+        rels = ", ".join(
+            ([f"друг:{fid}" for fid in c.friend_ids])
+            + ([f"враг:{eid}" for eid in c.enemy_ids])
+            + ([f"симп:{c.love_id}"] if c.love_id else [])
+        ) or "нет"
         print(
             f"• {c.name:24} | Слой 1: {c.layer1_role:18} | Слой 2: {c.layer2_role:21} | "
-            f"Инт={c.intelligence} Стойк={c.resilience} Храбр={c.bravery} Сила={c.strength} | Связи: [{rels}]"
+            f"Инт={c.intelligence} Стойк={c.resilience} Храбр={c.bravery} Сила={c.strength} | "
+            f"Доверие={c.player_relation} | Связи: [{rels}]"
         )
 
     print("\n=== 2. ПРОВЕРКА УТРЕННЕГО СОВЕТА (ПРАВИЛО 2/3) ===")
@@ -45,7 +50,8 @@ def run_core_diagnostics():
     target_cultist = next(iter(cultists))
     witness = next(iter(peaceful))
 
-    witness.relations[target_cultist.char_id] = "friend"
+    if target_cultist.char_id not in witness.friend_ids:
+        witness.friend_ids.append(target_cultist.char_id)
     before_clue = will_cover_for(witness, target_cultist, state.proven_cult_ids)
     state.proven_cult_ids.add(target_cultist.char_id)
     after_clue = will_cover_for(witness, target_cultist, state.proven_cult_ids)

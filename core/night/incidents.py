@@ -46,6 +46,7 @@ def generate_daily_incidents(state: GameState) -> List[WindowIncident]:
         vis = random.choice(pool)
         subj = random.choice([c for c in living if c.char_id != vis.char_id])
         kind = random.choice(["theft_report", "noise_complaint", "fuel_dispute"])
+        target_ray = 0
         if kind == "theft_report":
             txt = (
                 f"У меня из сеней пропали две пачки свечей и моток шпагата! Я на «{subj.name}» не тычу пальцем, "
@@ -55,13 +56,15 @@ def generate_daily_incidents(state: GameState) -> List[WindowIncident]:
             rej = "Списать как бытовую пропажу"
             title = "Заявление о мелкой краже"
         elif kind == "noise_complaint":
+            target_ray = random.choice((1, 2, 3))
+            sector_txt = {1: "на западной тропе за сараями", 2: "на северной просеке за фермой", 3: "на восточной дороге к мельнице"}[target_ray]
             txt = (
-                f"Всю ночь за сараями скрипела телега и мелькал фонарь. Люди шепчутся про просеку. "
-                f"Если пошлёте наряд, я дам вам запасной ключ от своей кладовой для осмотра."
+                f"Всю ночь {sector_txt} скрипела телега и мелькал фонарь. Люди шепчутся про просеку. "
+                f"Если пошлёте наряд в этот сектор, я дам вам запасной ключ от своей кладовой для осмотра."
             )
-            acc = "Принять сигнал и пообещать ночной обход"
+            acc = f"Выставить дозор (луч {target_ray})"
             rej = "Не раздувать панику"
-            title = "Сигнал о ночном шуме"
+            title = f"Сигнал о ночном шуме (луч {target_ray})"
         else:
             txt = (
                 f"Склад пустеет, солярки в обрез, а «{subj.name}» таскает что-то ночами мимо конторы! "
@@ -81,6 +84,7 @@ def generate_daily_incidents(state: GameState) -> List[WindowIncident]:
                 text=txt,
                 accept_label=acc,
                 reject_label=rej,
+                target_ray=target_ray,
             )
         )
 

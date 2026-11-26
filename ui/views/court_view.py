@@ -333,8 +333,8 @@ class CourtView(arcade.View):
             f"УТРЕННИЙ СОВЕТ ДЕРЕВНИ — АКТ {act_num}/3 · СМЕНА {self.state.day}  |  Настроение: {mood_lbl}"
         )
         self.standing_text.text = (
-            f"Явка: {standing['total']} | Порог 2/3: {standing['needed']} | За вас: {standing['support']} | "
-            f"Самогонщики {bal['moonshiners_inf']}% / Интел. {bal['intelligentsia_inf']}% ({dom_tag})"
+            f"За: {standing['support']} | Против: {standing['against']} | Порог 2/3: {standing['needed']} (явка {standing['total']}) | "
+            f"Самогон. {bal['moonshiners_inf']}% / Интел. {bal['intelligentsia_inf']}% · {dom_tag}"
         )
         self.header_text.draw()
         self.standing_text.draw()

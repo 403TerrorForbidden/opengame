@@ -1,13 +1,13 @@
 {
   "window": {
     "x": 640,
-    "y": 340,
-    "zoom": 1.05,
+    "y": 405,
+    "zoom": 1.12,
     "stretch_x": 0.76
   },
   "character": {
     "x": 640,
-    "target_y": 330,
+    "target_y": 395,
     "hidden_y": -250,
     "scale": 0.68
   }

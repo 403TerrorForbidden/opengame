@@ -1,7 +1,7 @@
 from typing import Optional
 from core.entities import Clue, GameState
 from core.event_bus import EventBus
-from core.rules import check_facts_contradiction, shift_faction_relation
+from core.rules import check_facts_contradiction, get_dominant_faction, is_faction_hostile, shift_faction_relation
 from data.db_manager import DatabaseManager
 from data.dialogue_db import HAYLOFT_ATMOSPHERE, HAYLOFT_SCENES
 
@@ -88,13 +88,21 @@ class DeskAndEveningController:
         ok, _ = self.buy_in_shop_detailed(item_name)
         return ok
 
+    def get_ammo_cost(self) -> int:
+        dom = get_dominant_faction(self.state)
+        if dom == "moonshiners" and is_faction_hostile(self.state, "moonshiners"):
+            return 3
+        return 2
+
     def buy_in_shop_detailed(self, item_name: str) -> tuple[bool, str]:
         if item_name == "Патроны":
             if self.state.ammo_bought_tonight:
                 return False, "За вечер по блату можно достать только 1 патрон!"
-            if self.state.vodka < 2:
-                return False, "Для обмена на 1 патрон требуется 2 бутылки водки!"
-            self.state.vodka -= 2
+            cost = self.get_ammo_cost()
+            if self.state.vodka < cost:
+                extra_msg = " (самогонщики взвинтили цену)" if cost > 2 else ""
+                return False, f"Для обмена на 1 патрон требуется {cost} бутылки водки{extra_msg}!"
+            self.state.vodka -= cost
             self.state.bullets += 1
             self.state.ammo_bought_tonight = True
             self.bus.publish("SHOP_PURCHASED", item=item_name, vodka_left=self.state.vodka)
@@ -180,6 +188,7 @@ class DeskAndEveningController:
             return False, "Контакт отказывается брать новый заказ — в посёлке уже слишком неспокойно после прежних расправ."
 
         killer.memory_flags.append(f"psycho_kill:{target_id}")
+        self.state.psycho_blackmail_stage = int(getattr(self.state, "psycho_blackmail_stage", 0)) + 1
         self.state.vodka -= 1
         target.alive = False
         if target.layer2_faction != "cult":
@@ -194,6 +203,11 @@ class DeskAndEveningController:
             self.state.night_log.insert(
                 0,
                 f"Ночной инцидент: {target.name} найден(а) мёртвым(ой) у лесной тропы. Посёлок притих в тревоге.",
+            )
+
+        if len(used_kills) + 1 >= 2:
+            self.state.gromov_notes.append(
+                f"[Тайная сделка] После второго устранения ({target.name}) ваш контакт начал открыто намекать, что держит вас на крючке."
             )
 
         self.bus.publish("PSYCHO_ASSASSINATION", killer_name=killer.name, target_name=target.name)

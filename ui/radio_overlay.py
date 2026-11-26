@@ -146,6 +146,19 @@ class RadioSwitchboardOverlay:
         self.target_items: list[TypewriterActionItem] = []
         self._build_target_list()
         self._refresh_orders_summary()
+        self._populate_initial_intel()
+
+    def _populate_initial_intel(self) -> None:
+        night_day = max(0, self.state.day - 1)
+        sector_counts: dict[int, int] = {}
+        for fct in self.state.facts:
+            if fct.day == night_day and fct.ray in (1, 2, 3) and fct.location_type != "home":
+                sector_counts[fct.ray] = sector_counts.get(fct.ray, 0) + 1
+        if sector_counts:
+            parts = [f"луч {r}: {cnt}" for r, cnt in sorted(sector_counts.items())]
+            self.status_lbl.text = f"ЭФИР: вчера замечено движение ({', '.join(parts)}). Задайте наряд."
+        elif int(getattr(self.state, "patrol_boost_ray", 0)) in (1, 2, 3):
+            self.status_lbl.text = f"ЭФИР: сегодня на луче {self.state.patrol_boost_ray} работает усиленный дозор по сигналу."
 
     def _sync_switches(self) -> None:
         self.switches[0].set_value("Ветеран (опытный)" if self.agent_id == "veteran" else "Стажёр", is_on=(self.agent_id == "rookie"))

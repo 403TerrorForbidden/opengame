@@ -254,6 +254,28 @@ class DialogueEngine:
                     is_new=True,
                 )
             )
+        elif self.state.gromov_chapter >= 4 and f"gromov_yeast:{visitor.char_id}" not in asked:
+            topics.append(
+                DialogueTopic(
+                    topic_id=f"gromov_yeast:{visitor.char_id}",
+                    button_label="О «живой закваске» Громова",
+                    full_title="Вопрос по гл. 4 архива Громова: сладкая опара и закваска",
+                    prompt_text="Громов в записках писал про «живую закваску» и сладкий привкус дыма. Что вы знаете об этом?",
+                    cost=0,
+                    is_new=True,
+                )
+            )
+        elif self.state.gromov_chapter >= 6 and f"gromov_oven:{visitor.char_id}" not in asked:
+            topics.append(
+                DialogueTopic(
+                    topic_id=f"gromov_oven:{visitor.char_id}",
+                    button_label="О старой печи 1934 года",
+                    full_title="Вопрос по гл. 6 архива Громова: сгоревшая мельница и подклет",
+                    prompt_text="В деле всплыла сгоревшая мельница и замурованная печь 1934 года. Кто туда ходит ночами?",
+                    cost=0,
+                    is_new=True,
+                )
+            )
         else:
             t2_id = f"mood:{visitor.char_id}:d{self.state.day}"
             t2_new = not self._has_rewarded(visitor, f"dlg_reward:{t2_id}") and t2_id not in vtopics
@@ -498,6 +520,73 @@ class DialogueEngine:
         if topic_id.startswith("lead_check:"):
             lead_id = topic_id.split(":", 1)[1]
             return self.present_lead(visitor, lead_id)
+
+        # 5b. Вопросы по открытым главам записок Громова
+        if topic_id.startswith("gromov_yeast:"):
+            if visitor.layer2_faction == "cult":
+                nerve = shift_composure(visitor, -16)
+                note = f"[Реакция на закваску — {visitor.name}] Потупил взгляд и резко одёрнул рукав при упоминании живой опары."
+                if note not in visitor.background_notes:
+                    visitor.background_notes.append(note)
+                txt = (
+                    "Не повторяй эти слова в конторе! Люди болтают сдуру про старые голодные рецепты, "
+                    "а вы всякую ересь в протокол тащите!"
+                )
+                return DialogueTurn(
+                    speaker_name=visitor.name,
+                    text=txt,
+                    emotion="afraid" if nerve in ("shaken", "cracked") else "angry",
+                    speaker_id=visitor.char_id,
+                    topic_id=topic_id,
+                )
+            if visitor.char_id in ("paramedic", "geneticist", "librarian") or visitor.player_relation >= 15:
+                note = f"[Свидетельство о закваске — {visitor.name}] Сладковатый солод и прогорклое тепло в чуланах начались перед пропажей Громова."
+                if note not in self.state.gromov_notes:
+                    self.state.gromov_notes.append(note)
+                txt = (
+                    "Старики шептались, что в тридцать четвёртом хлеб ставили не на хмелю, а на сладком сусле из опарного подклета. "
+                    "Когда с просеки тянет тёплой сладостью — значит, чан уже растапливают."
+                )
+                return DialogueTurn(
+                    speaker_name=visitor.name, text=txt, emotion="afraid",
+                    speaker_id=visitor.char_id, topic_id=topic_id,
+                )
+            return DialogueTurn(
+                speaker_name=visitor.name,
+                text="Закваска... Я про такое только шёпот у колодца слышал(а), но вслух у нас это имя не поминают.",
+                emotion="afraid",
+                speaker_id=visitor.char_id,
+                topic_id=topic_id,
+            )
+
+        if topic_id.startswith("gromov_oven:"):
+            if visitor.layer2_faction == "cult":
+                nerve = shift_composure(visitor, -18)
+                note = f"[Реакция на печь 1934 г. — {visitor.name}] Побледнел и сжал кулаки при вопросе о старой мельнице."
+                if note not in visitor.background_notes:
+                    visitor.background_notes.append(note)
+                return DialogueTurn(
+                    speaker_name=visitor.name,
+                    text="Старая мельница давно обвалилась, там и досок целых нет! Нечего оперативникам по гнилым балкам лазить!",
+                    emotion="afraid" if nerve in ("shaken", "cracked") else "angry",
+                    speaker_id=visitor.char_id,
+                    topic_id=topic_id,
+                )
+            ray_hint = (self.state.cult_site_index % 3) + 1
+            dir_w = {1: "западной просеке", 2: "северной балке за фермой", 3: "восточному оврагу у болота"}[ray_hint]
+            note = f"[Наводка на печь 1934 г. — {visitor.name}] Дым с печным жаром замечали по {dir_w} (луч {ray_hint})."
+            if note not in self.state.gromov_notes:
+                self.state.gromov_notes.append(note)
+            return DialogueTurn(
+                speaker_name=visitor.name,
+                text=(
+                    f"Если и осталась целая топка со старых времён — то по {dir_w} (луч {ray_hint}). "
+                    "По ночам там иногда тянет сухим печным паром без всякого ветра."
+                ),
+                emotion="afraid",
+                speaker_id=visitor.char_id,
+                topic_id=topic_id,
+            )
 
         # 6. Личная арка персонажа (3 этапа + выбор на 3-м)
         if topic_id.startswith("arc:"):

@@ -105,6 +105,18 @@ class TacticService:
         if self.clue_service.can_verify(ch) and ch.player_relation >= 15 and random.random() < 0.45:
             return f"{greeting} {ARCHIVIST_VERIFY_HINT}", emo
 
+        if ch.layer2_faction == "psycho" and ch.psycho_revealed and int(getattr(self.state, "psycho_blackmail_stage", 0)) >= 1:
+            return (
+                f"{greeting} Помнишь наше ночное дело, начальник? Кровь не смывается... теперь мы в одной упряжке.",
+                "afraid" if ch.player_relation < 80 else "neutral",
+            )
+
+        ritual = int(getattr(self.state, "ritual_progress", 0))
+        if ritual >= 75 and ch.layer2_faction == "cult":
+            return f"{greeting} Слышишь, как печь на просеке гудит? Закваска вот-вот поднимется...", "happy"
+        if ritual >= 55 and ch.layer2_faction != "cult" and random.random() < 0.35:
+            return f"{greeting} У коровы утром молоко с кислинкой пошло, и из леса сладким дымом тянет...", "afraid"
+
         return greeting, emo
 
     def resolve_incident(self, v: Character, inc: WindowIncident, accept: bool) -> bool:
@@ -142,12 +154,44 @@ class TacticService:
             if accept:
                 v.player_relation = clamp(v.player_relation + 8)
                 v.has_key = True
+                self.state.patrol_boost_ray = inc.target_ray or (v.house_ray or 2)
                 self.state.village_anger = max(0, self.state.village_anger - 3)
-                reply = "Спасибо, товарищ начальник! Вот запасной ключ от моих сеней — осмотрите, если понадобится, только не молчите."
+                reply = (
+                    f"Спасибо, товарищ начальник! Дозор в секторе {self.state.patrol_boost_ray} лишним не будет. "
+                    "Вот запасной ключ от моих сеней — осмотрите, если понадобится."
+                )
                 emo = "happy"
             else:
                 v.player_relation = clamp(v.player_relation - 5)
                 reply = "Понятно. Значит, самим придётся засов покрепче закрывать."
+                emo = "neutral"
+
+        elif inc.kind == "theft_report":
+            if accept and subj:
+                v.player_relation = clamp(v.player_relation + 7)
+                subj.player_relation = clamp(subj.player_relation - 6)
+                self.state.pending_theft_check = subj.char_id
+                self.state.village_anger = max(0, self.state.village_anger - 2)
+                fact = StatementFact(
+                    fact_id=f"inc_sig_{inc.incident_id}",
+                    speaker_id=v.char_id,
+                    subject_id=subj.char_id,
+                    day=night_day,
+                    half=1,
+                    ray=subj.house_ray,
+                    location_type="errand",
+                    summary=f"[Заявление: {v.name}] Подозревает {subj.name} в пропаже свечей; назначена проверка кладовой",
+                    is_lie=False,
+                )
+                if not any(f.fact_id == fact.fact_id for f in self.state.facts):
+                    self.state.facts.append(fact)
+                reply = "Ордер оформлен. Ночью загляните в его кладовую — посмотрите, что там припрятано."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 5)
+                if subj:
+                    subj.player_relation = clamp(subj.player_relation + 4)
+                reply = "Ну и ладно, будем сами за своим хозяйством глядеть."
                 emo = "neutral"
 
         else:
@@ -407,6 +451,14 @@ class TacticService:
         self.bus.publish("SHOW_DIALOGUE", text=reply, emotion="neutral")
 
     def ask_about_sightings(self, v: Character) -> None:
+        dom_f = get_dominant_faction(self.state)
+        if dom_f and is_faction_hostile(self.state, dom_f) and v.layer1_faction == dom_f and v.player_relation < 25:
+            self.bus.publish(
+                "SHOW_DIALOGUE",
+                text="После того как вы пошли против наших на Совете, помогать вам по-соседски я не стану. Сперва сгладьте конфликт.",
+                emotion="angry",
+            )
+            return
         if v.player_relation < 10:
             self.bus.publish(
                 "SHOW_DIALOGUE",

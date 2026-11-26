@@ -58,6 +58,9 @@ class AudioManager:
                 "phone_dial": synth.phone_sfx,
                 "cock": synth.cock_sfx,
                 "bell": synth.bell_sfx,
+                "window_knock": synth.knock_sfx,
+                "radio_static": synth.radio_sfx,
+                "ritual_drone": synth.ritual_drone,
             }
             snd = mapping.get(name)
             if snd:

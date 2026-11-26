@@ -1,3 +1,4 @@
+import math
 import arcade
 from controllers.game_flow_ctrl import GameFlowController
 from core.audio_manager import AudioManager
@@ -45,10 +46,15 @@ class NightRaidView(arcade.View):
         self.flow_ctrl.start_interactive_raid()
 
         self.audio.play_music("night_ambient", volume=0.48)
+        self.audio.play_sfx("ritual_drone", volume=0.35)
         self.lamp_tex = loader.get_lamp_vignette_texture(SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.raid_bg_tex = loader.get_texture("desk_ready/raid_bg.png")
+        self.raid_mill_tex = loader.get_texture("desk_ready/raid_mill.png")
         self.paper_tex = loader.get_soviet_paper_texture(860, 490, tone="paper")
         self.ink_stamp = InkStampEffect(SCREEN_WIDTH, SCREEN_HEIGHT)
         self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
+        self._elapsed = 0.0
+        self._muzzle_flash = 0.0
 
         site = CULT_LOCATIONS[max(0, min(2, state.cult_site_index))]
         self.site_ray, _, self.site_name = site
@@ -189,6 +195,7 @@ class NightRaidView(arcade.View):
     def _run_stage_action(self, act_id: str) -> None:
         if act_id in ("shoot", "extinguish_oven") and self.state.bullets > 0:
             self.audio.play_sfx("gunshot", volume=0.65)
+            self._muzzle_flash = 0.22
         elif act_id in ("stealth", "secret_tunnel"):
             self.audio.play_sfx("paper", volume=0.45)
         else:
@@ -200,6 +207,9 @@ class NightRaidView(arcade.View):
             self._rebuild_stage_ui()
 
     def on_update(self, delta_time: float) -> None:
+        self._elapsed += delta_time
+        if self._muzzle_flash > 0.0:
+            self._muzzle_flash = max(0.0, self._muzzle_flash - delta_time)
         self.ink_stamp.update(delta_time)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
@@ -233,10 +243,62 @@ class NightRaidView(arcade.View):
         if key == arcade.key.ESCAPE and self.btn_back.visible:
             self.on_back()
 
+    def _draw_night_backdrop(self) -> None:
+        if self.raid_bg_tex:
+            arcade.draw_texture_rect(
+                self.raid_bg_tex,
+                arcade.XYWH(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, SCREEN_WIDTH, SCREEN_HEIGHT),
+            )
+        else:
+            arcade.draw_texture_rect(
+                self.lamp_tex,
+                arcade.XYWH(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, SCREEN_WIDTH, SCREEN_HEIGHT),
+            )
+            # Ночное небо над просекой и земля
+            arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 160, SCREEN_HEIGHT - 44, (14, 18, 22, 210))
+            arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, 160, (18, 15, 13, 245))
+            # Еловые силуэты по кромке тайги
+            for px in range(-20, SCREEN_WIDTH + 40, 74):
+                th = 95 + (px % 45)
+                arcade.draw_triangle_filled(px, 160 + th, px - 42, 156, px + 42, 156, (10, 17, 15, 245))
+
+        # Капище / старая мельница справа за краем приказа
+        if self.raid_mill_tex:
+            arcade.draw_texture_rect(self.raid_mill_tex, arcade.XYWH(1150, 310, 260, 320))
+        else:
+            arcade.draw_lrbt_rectangle_filled(1088, 1236, 156, 336, (28, 20, 17, 250))
+            arcade.draw_triangle_filled(1162, 412, 1074, 336, 1250, 336, (20, 14, 12, 252))
+            # Труба печи и тлеющий огонь у основания
+            arcade.draw_lrbt_rectangle_filled(1196, 1218, 360, 444, (34, 24, 20, 252))
+            arcade.draw_lrbt_rectangle_filled(1136, 1188, 162, 214, (158, 52, 18, 190))
+            for idx in range(4):
+                sy = 454 + idx * 38 + ((self._elapsed * 22.0 + idx * 14.0) % 32.0)
+                sx = 1207 + math.sin(self._elapsed * 1.8 + idx) * 10.0
+                arcade.draw_circle_filled(sx, sy, 14 + idx * 5, (72, 66, 62, max(25, 105 - idx * 20)))
+
+        # Луч прожектора ДТ-75 при участии Степана или прорывном свете
+        has_searchlight = any("Степан" in a for a in self.allies) or any(
+            "прожектор" in ln.lower() for ln in self.state.raid_log
+        )
+        if has_searchlight:
+            arcade.draw_polygon_filled(
+                [(0, 190), (0, 245), (1240, 440), (1240, 200)],
+                (238, 224, 162, 32),
+            )
+
+        # Тревожная красная засветка при нарушенной скрытности
+        if not getattr(self.state, "raid_stealth", True):
+            arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 105, SCREEN_HEIGHT, (148, 24, 18, 42))
+
+        arcade.draw_circle_filled(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 30, 320, (135, 38, 18, 28))
+
+        if self._muzzle_flash > 0.0:
+            alpha = int(155 * (self._muzzle_flash / 0.22))
+            arcade.draw_circle_filled(1100, 290, 96, (255, 222, 140, alpha))
+
     def on_draw(self) -> None:
         self.clear()
-        arcade.draw_texture_rect(self.lamp_tex, arcade.XYWH(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, SCREEN_WIDTH, SCREEN_HEIGHT))
-        arcade.draw_circle_filled(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 30, 320, (135, 38, 18, 28))
+        self._draw_night_backdrop()
 
         arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, SCREEN_HEIGHT - 44, SCREEN_HEIGHT, (18, 19, 17, 248))
         arcade.draw_line(0, SCREEN_HEIGHT - 44, SCREEN_WIDTH, SCREEN_HEIGHT - 44, PALETTE["red_dim"], 1)

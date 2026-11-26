@@ -38,6 +38,7 @@ class NotebookOverlay:
         self.screen_h = screen_h
         self.active_tab = "dossier"  # "dossier" | "leads" | "board" | "gromov" | "facts"
         self.selected_fact_ids: list[str] = []
+        self.facts_filter_cid: str | None = None
         self.scroll_offset = 0
         self.page_size = 6
         self.selected_dossier_cid: str = next(iter(state.characters.keys()), "")
@@ -74,10 +75,14 @@ class NotebookOverlay:
         ]
 
         self.scroll_up_btn = TypewriterActionItem(
-            492, screen_h - 156, 132, 26, "[^] Новее", "up", font_size=12, font_name=FONT_MONO, align="center",
+            492, screen_h - 156, 122, 26, "[^] Новее", "up", font_size=12, font_name=FONT_MONO, align="center",
         )
         self.scroll_down_btn = TypewriterActionItem(
-            632, screen_h - 156, 132, 26, "[v] Раньше", "down", font_size=12, font_name=FONT_MONO, align="center",
+            620, screen_h - 156, 122, 26, "[v] Раньше", "down", font_size=12, font_name=FONT_MONO, align="center",
+        )
+        self.facts_filter_btn = TypewriterActionItem(
+            750, screen_h - 156, 224, 26, "Фильтр: ВСЕ", "facts_filter_clear", font_size=12, font_name=FONT_MONO, align="center",
+            tooltip_text="Кликните по жителю слева для отбора его показаний или нажмите здесь для сброса.",
         )
         self.compare_btn = UIButton(
             492, 48, 340, 38, "Сверить 2 выделенные записи", "compare",
@@ -130,7 +135,7 @@ class NotebookOverlay:
             "РОВД\nЗАРЯ-12", screen_w - 246, screen_h - 52, (*PALETTE["stamp_red"], 195), 12,
             anchor_x="center", anchor_y="center", bold=True, font_name=FONT_MONO, multiline=True, width=76,
         )
-        self.page_info_text = CrispText("", 804, screen_h - 144, PALETTE["ink"], 13, width=380, bold=True, font_name=FONT_MONO)
+        self.page_info_text = CrispText("", 984, screen_h - 144, PALETTE["ink"], 13, width=240, bold=True, font_name=FONT_MONO)
         self.verdict_text = CrispText(
             "", 898, 66, PALETTE["red_dim"], 12,
             width=318, multiline=True, max_lines=2, anchor_y="center", bold=True, font_name=FONT_HEADER,
@@ -223,7 +228,14 @@ class NotebookOverlay:
                 )
             )
 
-        all_facts = list(reversed(self.state.facts))
+        if self.facts_filter_cid and self.facts_filter_cid in self.state.characters:
+            fname = self.state.characters[self.facts_filter_cid].name.split()[-1]
+            self.facts_filter_btn.set_label(f"Фильтр: {fname} (сброс)")
+            all_facts = [f for f in reversed(self.state.facts) if f.subject_id == self.facts_filter_cid]
+        else:
+            self.facts_filter_cid = None
+            self.facts_filter_btn.set_label("Фильтр: ВСЕ (выберите слева)")
+            all_facts = list(reversed(self.state.facts))
         total = len(all_facts)
         max_off = max(0, total - self.page_size)
         self.scroll_offset = max(0, min(self.scroll_offset, max_off))
@@ -238,10 +250,11 @@ class NotebookOverlay:
             y = self.screen_h - 204 - idx * 46
             is_sel = fct.fact_id in self.selected_fact_ids
             prefix = "[×] " if is_sel else "[ ] "
+            done_badge = "СВЕРЕНО" if fct.subject_id in self.state.contradiction_targets else ""
             self.fact_buttons.append(
                 TypewriterActionItem(
                     492, y, 728, 38, prefix + fct.summary, f"fact:{fct.fact_id}",
-                    font_size=12, font_name=FONT_MONO, selected=is_sel, tooltip_text=fct.summary,
+                    font_size=12, font_name=FONT_MONO, badge=done_badge, selected=is_sel, tooltip_text=fct.summary,
                 )
             )
 
@@ -448,7 +461,7 @@ class NotebookOverlay:
 
         extra_obs = [
             f"• {n}" for n in self.state.gromov_notes
-            if n.startswith("[Наблюдение") or n.startswith("[Показания") or n.startswith("[Разбор")
+            if n.startswith(("[Наблюдение", "[Показания", "[Разбор", "[Экспертиза", "[Тайная", "[Свидетельство", "[Наводка"))
         ]
         if extra_obs:
             self.gromov_obs_body.text = "\n".join(extra_obs[-4:])
@@ -465,8 +478,12 @@ class NotebookOverlay:
         if self.active_tab == "facts":
             self.scroll_up_btn.on_mouse_motion(x, y)
             self.scroll_down_btn.on_mouse_motion(x, y)
+            self.facts_filter_btn.on_mouse_motion(x, y)
             self.compare_btn.on_mouse_motion(x, y)
-            hover_items.extend([self.scroll_up_btn, self.scroll_down_btn, self.compare_btn])
+            hover_items.extend([self.scroll_up_btn, self.scroll_down_btn, self.facts_filter_btn, self.compare_btn])
+            for b in self.dossier_char_btns:
+                b.on_mouse_motion(x, y)
+                hover_items.append(b)
             for b in self.fact_buttons:
                 b.on_mouse_motion(x, y)
                 hover_items.append(b)
@@ -529,6 +546,8 @@ class NotebookOverlay:
             for aid, tx, tw, _lbl in self._tab_specs:
                 if tx <= x <= tx + tw:
                     self.active_tab = aid.split(":", 1)[1]
+                    if self.active_tab == "gromov":
+                        self.state.unseen_gromov = False
                     self.tooltip.clear()
                     self.rebuild_items()
                     return False
@@ -587,6 +606,18 @@ class NotebookOverlay:
         if self.active_tab == "board":
             return False
 
+        if self.facts_filter_btn.contains(x, y):
+            self.facts_filter_cid = None
+            self.scroll_offset = 0
+            self.rebuild_items()
+            return False
+        for b in self.dossier_char_btns:
+            if b.contains(x, y):
+                cid = b.action_id.split(":", 1)[1]
+                self.facts_filter_cid = None if self.facts_filter_cid == cid else cid
+                self.scroll_offset = 0
+                self.rebuild_items()
+                return False
         if self.scroll_up_btn.contains(x, y):
             self.scroll_offset = max(0, self.scroll_offset - 1)
             self.rebuild_items()
@@ -649,9 +680,13 @@ class NotebookOverlay:
             if is_act:
                 arcade.draw_line(tx + 8, y_top - 2, tx + tw - 8, y_top - 2, PALETTE["stamp_red"], 2)
         for aid, txt_obj in self._tab_labels:
-            is_act = (aid.split(":", 1)[1] == self.active_tab)
+            tab_key = aid.split(":", 1)[1]
+            is_act = (tab_key == self.active_tab)
             txt_obj.color = PALETTE["red_dim"] if is_act else PALETTE["ink_soft"]
             txt_obj.draw()
+            if tab_key == "gromov" and getattr(self.state, "unseen_gromov", False):
+                tx_spec = next(tx for a, tx, _tw, _l in self._tab_specs if a == aid)
+                arcade.draw_circle_filled(tx_spec + 18, self.screen_h - 97, 4, PALETTE["stamp_red"])
 
     def draw(self) -> None:
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (12, 10, 8, 200))
@@ -678,11 +713,12 @@ class NotebookOverlay:
             self.page_info_text.draw()
             self.scroll_up_btn.draw()
             self.scroll_down_btn.draw()
+            self.facts_filter_btn.draw()
             self.compare_btn.draw()
             self.verdict_text.x, self.verdict_text.y = 852, 66
             self.verdict_text.draw()
-            for t in self.char_texts:
-                t.draw()
+            for b in self.dossier_char_btns:
+                b.draw()
             for b in self.fact_buttons:
                 b.draw()
             if self.hovered_fact_summary:

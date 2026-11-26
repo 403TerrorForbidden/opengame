@@ -139,7 +139,12 @@ class DeskAndEveningController:
                 ),
                 None,
             )
-            if cultist and first_visit:
+            if target.layer2_faction == "cult" and first_visit:
+                secret_tip = (
+                    "«Не думай дурного, милый... Сейчас в посёлке все сами не свои, держись поближе ко мне и не лезь ночью в лес».\n"
+                    "(Она тихо сунула тебе в карман запасной ключ от своей избы, переводя разговор в сторону от просеки.)"
+                )
+            elif cultist and first_visit:
                 secret_tip = (
                     f"«Берегись, милый... Мне показалось, что {cultist.name} в последнее время "
                     f"по ночам пробирается к лесной просеке. Проверь, ради меня...»\n"
@@ -168,6 +173,13 @@ class DeskAndEveningController:
         if not killer:
             return False, "Ваш контакт сейчас недоступен (погиб, в КПЗ или отвернулся от вас)."
 
+        if not hasattr(killer, "memory_flags") or killer.memory_flags is None:
+            killer.memory_flags = []
+        used_kills = [f for f in killer.memory_flags if f.startswith("psycho_kill:")]
+        if len(used_kills) >= 2:
+            return False, "Контакт отказывается брать новый заказ — в посёлке уже слишком неспокойно после прежних расправ."
+
+        killer.memory_flags.append(f"psycho_kill:{target_id}")
         self.state.vodka -= 1
         target.alive = False
         if target.layer2_faction != "cult":
@@ -178,9 +190,10 @@ class DeskAndEveningController:
                 f"ТРЕВОГА: В сумерках в проулке найдено тело {target.name}. По деревне поползли страшные слухи.",
             )
         else:
+            self.state.village_anger = min(100, self.state.village_anger + 6)
             self.state.night_log.insert(
                 0,
-                f"Ночной инцидент: {target.name} найден(а) мёртвым(ой) у лесной тропы. Кто-то сработал жёстко и тихо.",
+                f"Ночной инцидент: {target.name} найден(а) мёртвым(ой) у лесной тропы. Посёлок притих в тревоге.",
             )
 
         self.bus.publish("PSYCHO_ASSASSINATION", killer_name=killer.name, target_name=target.name)

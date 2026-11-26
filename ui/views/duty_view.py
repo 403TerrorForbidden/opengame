@@ -176,6 +176,7 @@ class DutyView(arcade.View):
         self.looking_at_desk = to_desk
         self.target_cam_y = self.scene.desk_offset_y if to_desk else 0.0
         self.hud.toggle_cam_btn.set_label("К окошку [W]" if to_desk else "Стол [S]")
+        self.hud.tooltip.clear()
         if to_desk:
             self.scene.sync_bullets(self.state.bullets)
             self.drawer.rebuild_clues()
@@ -206,6 +207,7 @@ class DutyView(arcade.View):
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         if self.active_overlay:
+            self.hud.tooltip.clear()
             self.active_overlay.on_mouse_motion(x, y)
             return
         if self.looking_at_desk:
@@ -218,6 +220,7 @@ class DutyView(arcade.View):
             res = self.active_overlay.on_mouse_press(x, y)
             if res in (True, "close", "close_and_raise"):
                 self.active_overlay = None
+                self.hud.tooltip.clear()
             return
 
         if self.hud.clue_picker_open:

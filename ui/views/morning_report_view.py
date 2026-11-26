@@ -2,16 +2,16 @@ import arcade
 from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.rules import get_ritual_stage_info
-from core.text_utils import paginate_text
 from data.asset_loader import AsyncAssetLoader
+from ui.crisp_text import estimate_line_step, wrap_text_by_pixel_width
 from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
     FONT_MONO,
     PALETTE,
     CrispText,
+    HoverTooltip,
     UIButton,
-    clip_text,
     draw_dossier_panel,
     draw_soviet_calendar,
 )
@@ -19,13 +19,30 @@ from ui.widgets import (
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 
-# Атмосферные строки тревоги без цифр и процентов
+# Атмосферные строки тревоги без цифр, процентов и сказочных штампов
 STAGE_ATMOSPHERE_TEXT = {
     1: "В лесу пока тихо — по просекам стелется лишь сырой октябрьский туман.",
-    2: "С просеки тянет сладкой гарью; в избах шепчутся о тепле из-под половиц.",
-    3: "Древнее зло близко — тесто само поднимается в кадках, а люди прячут глаза.",
-    4: "День Теста вот-вот наступит. Поторопись — печь уже растоплена!",
+    2: "С просеки тянет сладкой сусловатой гарью; у мельницы по ночам скрипит колесо.",
+    3: "Мельники скупают мешками солод и сахар, по избам шепчутся о пропавших, а люди прячут глаза.",
+    4: "День Первого Хлеба вот-вот наступит. Поторопись — печь уже растоплена!",
 }
+
+
+def paginate_report_by_pixels(text: str, max_width: int = 904, max_lines_per_page: int = 7) -> list[str]:
+    """Разбивает текст утренней сводки на страницы по точной ширине строки в пикселях."""
+    clean = (text or "").strip()
+    if not clean:
+        return [""]
+    wrapped = wrap_text_by_pixel_width(
+        clean, max_width=max_width, font_name=FONT_BODY, font_size=14,
+    )
+    pages: list[str] = []
+    for i in range(0, len(wrapped), max_lines_per_page):
+        chunk = wrapped[i : i + max_lines_per_page]
+        page_str = "\n".join(chunk).strip()
+        if page_str:
+            pages.append(page_str)
+    return pages or [""]
 
 
 class MorningReportView(arcade.View):
@@ -49,7 +66,7 @@ class MorningReportView(arcade.View):
 
         lines = state.night_log if state.night_log else ["Ночь прошла без происшествий."]
         joined = "\n".join(f"• {ln}" for ln in lines)
-        self.pages = paginate_text(joined, max_chars_per_line=66, max_lines_per_page=7)
+        self.pages = paginate_report_by_pixels(joined, max_width=904, max_lines_per_page=7)
         self.page_idx = 0
         self.full_report = self.pages[0]
         self.shown_chars = 0.0
@@ -62,17 +79,17 @@ class MorningReportView(arcade.View):
         self.danger_title = CrispText(
             omen_str,
             698, SCREEN_HEIGHT - 68, omen_col, 15,
-            anchor_x="center", anchor_y="center", bold=True, italic=True, font_name=FONT_BODY,
+            width=924, anchor_x="center", anchor_y="center", bold=True, italic=True, font_name=FONT_BODY,
         )
 
         act_num = getattr(state, "act", 1)
         self.sheet_header = CrispText(
             f"УТРЕННЯЯ СВОДКА // АКТ {act_num}/3 · СМЕНА {state.day}  ·  ДЕЛО ГРОМОВА: ГЛАВА {state.gromov_chapter}/8",
-            188, 579, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            188, 579, PALETTE["red_dim"], 13, width=904, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.report_txt = CrispText(
             "", 188, 544, PALETTE["ink"], 14, width=904,
-            multiline=True, anchor_y="top", font_name=FONT_BODY,
+            multiline=True, max_lines=8, anchor_y="top", font_name=FONT_BODY,
         )
         self.page_info = CrispText(
             "", SCREEN_WIDTH - 178, 286, PALETTE["ink_soft"], 12,
@@ -81,35 +98,36 @@ class MorningReportView(arcade.View):
 
         if state.last_night_findings:
             f_title = f"НАХОДКИ ОПЕРАТИВНИКОВ ЗА НОЧЬ ({len(state.last_night_findings)}):"
-            f_body = clip_text("  |  ".join(state.last_night_findings[:3]), 150)
+            f_body = "  |  ".join(state.last_night_findings)
             f_col = PALETTE["stamp_red"]
         else:
             f_title = "ДОКЛАДЫ ОПЕРАТИВНИКОВ:"
             f_body = "Новых вещдоков за ночь не доставлено (назначайте обыски и слежку вечером по рации «Лён-В»)."
             f_col = PALETTE["ink_soft"]
-        self.findings_header = CrispText(f_title, 188, 244, f_col, 13, bold=True, font_name=FONT_HEADER)
+        self.findings_header = CrispText(f_title, 188, 244, f_col, 13, width=904, bold=True, font_name=FONT_HEADER)
         self.findings_txt = CrispText(
-            f_body, 188, 222, PALETTE["ink"], 13, width=904, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            f_body, 188, 222, PALETTE["ink"], 13,
+            width=904, multiline=True, max_lines=2, anchor_y="top", font_name=FONT_BODY,
         )
 
         inc_count = len([i for i in state.daily_incidents if not i.resolved])
         inc_hint = f" (На смене ждут заявления: {inc_count})" if inc_count else ""
         crisis = getattr(state, "pending_crisis_text", "").strip()
         if crisis:
-            note_str = clip_text(f"[СОБЫТИЕ АКТА {act_num}] {crisis}{inc_hint}", 162)
+            note_str = f"[СОБЫТИЕ АКТА {act_num}] {crisis}{inc_hint}"
             note_col = PALETTE["stamp_red"]
             note_bold = True
         elif state.active_note:
-            note_str = clip_text(f"{state.active_note.text}{inc_hint}", 162)
+            note_str = f"{state.active_note.text}{inc_hint}"
             note_col = PALETTE["red_dim"]
             note_bold = True
         else:
-            note_str = clip_text(f"Утром под дверью дежурной части анонимных записок не обнаружено.{inc_hint}", 162)
+            note_str = f"Утром под дверью дежурной части анонимных записок не обнаружено.{inc_hint}"
             note_col = PALETTE["ink_soft"]
             note_bold = False
         self.note_txt = CrispText(
-            note_str, 188, 140, note_col,
-            13, width=904, multiline=True, anchor_y="top", bold=note_bold, font_name=FONT_BODY,
+            note_str, 188, 144, note_col,
+            13, width=904, multiline=True, max_lines=2, anchor_y="top", bold=note_bold, font_name=FONT_BODY,
         )
 
         self.page_btn = UIButton(
@@ -123,6 +141,7 @@ class MorningReportView(arcade.View):
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
             font_size=13, font_name=FONT_HEADER,
         )
+        self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
         self._sync_page_label()
 
     def _sync_page_label(self) -> None:
@@ -153,6 +172,17 @@ class MorningReportView(arcade.View):
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         self.next_btn.on_mouse_motion(x, y)
         self.page_btn.on_mouse_motion(x, y)
+        self.tooltip.update_from_items(
+            [self.page_btn, self.next_btn],
+            x,
+            y,
+            extra_texts=[
+                (self.danger_title, (155, SCREEN_HEIGHT - 98, SCREEN_WIDTH - 155, SCREEN_HEIGHT - 42)),
+                (self.sheet_header, (155, 560, SCREEN_WIDTH - 155, 596)),
+                (self.findings_txt, (155, 166, SCREEN_WIDTH - 155, 264)),
+                (self.note_txt, (155, 76, SCREEN_WIDTH - 155, 156)),
+            ],
+        )
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
         if self.shown_chars < len(self.full_report):
@@ -208,3 +238,5 @@ class MorningReportView(arcade.View):
         self.note_txt.draw()
         self.page_btn.draw()
         self.next_btn.draw()
+        self.tooltip.draw()
+

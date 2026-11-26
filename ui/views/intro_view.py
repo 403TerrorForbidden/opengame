@@ -1,7 +1,7 @@
 import arcade
 from core.audio_manager import AudioManager
 from data.asset_loader import AsyncAssetLoader
-from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, CrispText, UIButton
+from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
@@ -52,10 +52,11 @@ class IntroCutsceneView(arcade.View):
         self.bg_sprite: arcade.Sprite | None = None
 
         self.title_txt = CrispText(
-            "", SCREEN_WIDTH // 2, 192, PALETTE["amber_dial"], 19, anchor_x="center", bold=True, font_name=FONT_HEADER
+            "", SCREEN_WIDTH // 2, 192, PALETTE["amber_dial"], 19,
+            width=960, anchor_x="center", bold=True, font_name=FONT_HEADER
         )
         self.body_txt = CrispText(
-            "", SCREEN_WIDTH // 2, 162, PALETTE["paper"], 15, width=940, multiline=True,
+            "", SCREEN_WIDTH // 2, 162, PALETTE["paper"], 15, width=940, multiline=True, max_lines=3,
             anchor_x="center", anchor_y="top", align="center", font_name=FONT_BODY
         )
         self.hint_txt = CrispText(
@@ -64,7 +65,7 @@ class IntroCutsceneView(arcade.View):
         )
         self.skip_btn = UIButton(
             SCREEN_WIDTH - 195, SCREEN_HEIGHT - 56, 170, 36, "Пропустить >>", "skip",
-            bg_color=PALETTE["bakelite"], hover_color=PALETTE["panel_dark"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS
+            bg_color=PALETTE["bakelite"], hover_color=PALETTE["panel_dark"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER
         )
         self._load_slide(0)
 

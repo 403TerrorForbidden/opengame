@@ -69,7 +69,7 @@ class SceneRepository:
             "window_layout.json",
             {
                 "window": {"x": 640, "y": 340, "zoom": 1.05, "stretch_x": 0.76},
-                "character": {"x": 640, "target_y": 330, "hidden_y": -250, "scale": 0.68},
+                "character": {"x": 640, "target_y": 418, "hidden_y": -250, "scale": 0.68},
                 "dialogue_box": {"x": 235, "y": 10, "w": 810, "h": 110},
             },
         )

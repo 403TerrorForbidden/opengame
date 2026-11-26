@@ -14,9 +14,9 @@ from ui.widgets import (
     FONT_POSTER,
     PALETTE,
     CrispText,
+    HoverTooltip,
     TypewriterActionItem,
     UIButton,
-    clip_text,
     draw_composure_bar,
     draw_dossier_panel,
     draw_folder_with_tabs,
@@ -31,49 +31,50 @@ SCREEN_HEIGHT = 720
 class DutyHUD:
     """Интерфейс дежурной части: бумажный протокол слева, картонная папка с ярлычками справа, 100% обзор лица."""
 
-    # Левый бумажный протокол держится ниже уровня лица собеседника (y=12..192)
-    dialogue_rect = (24, 12, 704, 180)
-    # Правая картонная папка действий (y=12..192, ярлычки вкладок y=192..220)
-    folder_rect = (746, 12, 510, 180)
+    # Левый бумажный протокол держится ниже уровня лица собеседника (y=12..186)
+    dialogue_rect = (24, 12, 704, 174)
+    # Правая картонная папка действий (y=12..186, ярлычки вкладок y=186..212)
+    folder_rect = (746, 12, 510, 174)
 
     def __init__(self, state: GameState):
         self.state = state
         self.current_visitor: Character | None = None
         self.current_mood: str = "neutral"
         self.active_tab: str = "ask"  # "ask" | "evidence" | "pressure"
+        self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
 
-        # Верхняя левая архивная плашка статуса (без спойлера обряда и патронов)
+        # Верхняя левая архивная плашка статуса
         self.hud_top = CrispText(
-            "", 30, SCREEN_HEIGHT - 30, PALETTE["ink"], 12,
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "", 28, SCREEN_HEIGHT - 30, PALETTE["ink"], 12,
+            width=410, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
 
         self.sys_toast = CrispText(
             "", SCREEN_WIDTH // 2, SCREEN_HEIGHT - 30, PALETTE["red_dim"], 13,
-            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+            width=442, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.toast_timer = 0.0
 
-        # Заголовок карточки текущего посетителя строго ВНУТРИ верхней полосы левого бланка (y=158..192)
+        # Заголовок карточки текущего посетителя строго ВНУТРИ верхней полосы левого бланка (y=152..186)
         self.visitor_name_lbl = CrispText(
-            "", 48, 175, PALETTE["red_dim"], 13,
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "", 44, 169, PALETTE["red_dim"], 13,
+            width=342, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.trust_lbl = CrispText(
-            "", 410, 181, PALETTE["ink_soft"], 12,
-            anchor_x="left", anchor_y="center", bold=True, font_name=FONT_BOOK,
+            "", 392, 175, PALETTE["ink_soft"], 12,
+            width=160, anchor_x="left", anchor_y="center", bold=True, font_name=FONT_BOOK,
         )
         self.nerve_lbl = CrispText(
-            "", 566, 181, PALETTE["ink_soft"], 12,
-            anchor_x="left", anchor_y="center", bold=True, font_name=FONT_BOOK,
+            "", 558, 175, PALETTE["ink_soft"], 12,
+            width=154, anchor_x="left", anchor_y="center", bold=True, font_name=FONT_BOOK,
         )
         self.empty_window_lbl = CrispText(
-            "ОКОШКО ДЕЖУРНОЙ ЧАСТИ", 48, 175, PALETTE["red_dim"], 13,
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "ОКОШКО ДЕЖУРНОЙ ЧАСТИ", 44, 169, PALETTE["red_dim"], 13,
+            width=342, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.empty_calls_lbl = CrispText(
-            "", 714, 175, PALETTE["ink_soft"], 12,
-            anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
+            "", 714, 169, PALETTE["ink_soft"], 12,
+            width=260, anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
         )
 
         # Кнопки в правом верхнем углу и кнопка спуска справа от окошка (не заслоняя лицо)
@@ -88,27 +89,28 @@ class DutyHUD:
             border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER,
         )
         self.shoot_btn = UIButton(
-            1048, 240, 208, 38, "ВЫСТРЕЛ", "shoot",
+            1048, 230, 208, 38, "ВЫСТРЕЛ", "shoot",
             bg_color=PALETTE["stamp_red"], hover_color=(190, 42, 34),
             border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=14, font_name=FONT_POSTER,
         )
         self.shoot_btn.visible = False
 
-        # Входящее заявление: приколото на левую кромку стены (x=24..344, y=206..328), далеко от лица (x=420..860)
+        # Входящее заявление: приколото на левую кромку стены (x=24..344), динамическая высота над строкой кнопок
+        self._incident_box = (24, 202, 320, 128)
         self.incident_hdr = CrispText(
-            "ЗАЯВЛЕНИЕ ДЕЖУРНОМУ", 38, 314, PALETTE["red_dim"], 12,
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "ЗАЯВЛЕНИЕ ДЕЖУРНОМУ", 38, 312, PALETTE["red_dim"], 12,
+            width=292, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.incident_title = CrispText(
-            "", 38, 292, PALETTE["ink"], 12, width=292, multiline=True,
+            "", 38, 290, PALETTE["ink"], 12, width=292, multiline=True, max_lines=4,
             anchor_y="top", bold=True, font_name=FONT_BODY,
         )
         self.inc_accept_btn = TypewriterActionItem(
-            36, 218, 138, 26, "Принять в дело", "inc_accept",
+            36, 214, 140, 26, "Принять в дело", "inc_accept",
             font_size=12, font_name=FONT_MONO, align="center", bold=True,
         )
         self.inc_reject_btn = TypewriterActionItem(
-            188, 218, 138, 26, "Отклонить", "inc_reject",
+            188, 214, 140, 26, "Отклонить", "inc_reject",
             danger=True, font_size=12, font_name=FONT_MONO, align="center",
         )
         self.active_incident: WindowIncident | None = None
@@ -116,31 +118,30 @@ class DutyHUD:
         self.topic_slots: list[DialogueTopic] = []
         self.choice_buttons: list[TypewriterActionItem] = []
         self.choice_header_lbl = CrispText(
-            "ОТВЕТ СЛЕДОВАТЕЛЯ (ВЫБЕРИТЕ РЕПЛИКУ):", 768, 174, PALETTE["red_dim"], 12,
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "ОТВЕТ СЛЕДОВАТЕЛЯ (ВЫБЕРИТЕ РЕПЛИКУ):", 766, 168, PALETTE["red_dim"], 12,
+            width=470, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.choice_back_btn = TypewriterActionItem(
-            766, 24, 210, 24, "<< Вернуться к вопросам", "clear_choices",
+            766, 20, 230, 24, "<< Вернуться к вопросам", "clear_choices",
             font_size=12, font_name=FONT_MONO,
         )
         self._choice_full_labels: dict[str, str] = {}
 
-        # Выступающие сверху картонной папки бумажные ярлычки вкладок (Опрос | Улики | Меры)
-        # Позиционируются точно над folder_rect (y=192..220)
+        # Выступающие сверху картонной папки бумажные ярлычки вкладок (y=186..212)
         self._tab_specs: list[tuple[str, int, int, str]] = [
             ("hud_tab:ask", 764, 152, "1. Опрос"),
             ("hud_tab:evidence", 922, 152, "2. Улики"),
             ("hud_tab:pressure", 1080, 152, "3. Меры"),
         ]
         self.tab_rects: list[tuple[str, int, int, int, int]] = [
-            (aid, tx, 192, tw, 28) for aid, tx, tw, _ in self._tab_specs
+            (aid, tx, 186, tw, 26) for aid, tx, tw, _ in self._tab_specs
         ]
         self._tab_labels: list[tuple[str, CrispText]] = [
             (
                 aid,
                 CrispText(
-                    lbl, tx + tw // 2, 205, PALETTE["ink"], 12,
-                    anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+                    lbl, tx + tw // 2, 198, PALETTE["ink"], 12,
+                    width=tw - 14, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
                 ),
             )
             for aid, tx, tw, lbl in self._tab_specs
@@ -156,10 +157,10 @@ class DutyHUD:
         self.clue_picker_page = 0
         self.clue_picker_btns: list[TypewriterActionItem | UIButton] = []
         self.picker_title_txt = CrispText(
-            "", 204, 602, PALETTE["red_dim"], 14, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "", 204, 602, PALETTE["red_dim"], 14, width=870, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.picker_preview_txt = CrispText(
-            "", 218, 250, PALETTE["ink"], 13, width=844, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "", 220, 248, PALETTE["ink"], 13, width=832, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY,
         )
         self._picker_previews: dict[str, str] = {}
         self.hovered_picker_preview: str = ""
@@ -192,7 +193,7 @@ class DutyHUD:
         return item
 
     def _build_tactic_buttons(self) -> None:
-        # Внутри папки x=746..1256 (padding 20px -> x=766..1236, ширина 470px), y=12..192
+        # Внутри папки x=746..1256 (padding 20px -> x=766..1236, ширина 470px), y=12..186
         pad_x = 766
         inner_w = 470
 
@@ -203,32 +204,32 @@ class DutyHUD:
             ("topic_slot:2", "3. Личный разговор"),
         )):
             item = self._add_tactic_item(
-                "ask", pad_x, 146 - i * 28, inner_w, 26, lbl, act, font_name=FONT_BOOK,
+                "ask", pad_x, 146 - i * 25, inner_w, 24, lbl, act, font_name=FONT_BOOK,
             )
             self._topic_btns.append(item)
 
-        self._add_tactic_item("ask", pad_x, 58, 152, 26, "I пол. ночи", "ask_h1", font_name=FONT_MONO)
-        self._add_tactic_item("ask", pad_x + 158, 58, 152, 26, "II пол. ночи", "ask_h2", font_name=FONT_MONO)
-        self._add_tactic_item("ask", pad_x + 316, 58, 154, 26, "Кто видел", "ask_sightings", font_name=FONT_MONO)
+        self._add_tactic_item("ask", pad_x, 54, 152, 26, "I пол. ночи", "ask_h1", font_name=FONT_MONO)
+        self._add_tactic_item("ask", pad_x + 158, 54, 152, 26, "II пол. ночи", "ask_h2", font_name=FONT_MONO)
+        self._add_tactic_item("ask", pad_x + 316, 54, 154, 26, "Кто видел", "ask_sightings", font_name=FONT_MONO)
 
         # Вкладка 2: Улики и факты
-        self._add_tactic_item("evidence", pad_x, 146, inner_w, 26, "1. Очная ставка по протоколу", "confront", font_name=FONT_MONO)
-        self._add_tactic_item("evidence", pad_x, 118, inner_w, 26, "2. Вещдок: показать на экспертизу / отдать", "show_clue", font_name=FONT_MONO)
-        self._add_tactic_item("evidence", pad_x, 90, inner_w, 26, "3. Предъявить сюжетную зацепку по делу", "show_lead", font_name=FONT_MONO)
-        self._add_tactic_item("evidence", pad_x, 58, inner_w, 28, "ПРИЖАТЬ УЛИКОЙ (ШАНТАЖ)", "blackmail", danger=True, font_name=FONT_MONO)
+        self._add_tactic_item("evidence", pad_x, 146, inner_w, 24, "1. Очная ставка по протоколу", "confront", font_name=FONT_MONO)
+        self._add_tactic_item("evidence", pad_x, 119, inner_w, 24, "2. Вещдок: показать на экспертизу / отдать", "show_clue", font_name=FONT_MONO)
+        self._add_tactic_item("evidence", pad_x, 92, inner_w, 24, "3. Предъявить сюжетную зацепку по делу", "show_lead", font_name=FONT_MONO)
+        self._add_tactic_item("evidence", pad_x, 55, inner_w, 28, "ПРИЖАТЬ УЛИКОЙ (ШАНТАЖ)", "blackmail", danger=True, font_name=FONT_MONO)
 
         # Вкладка 3: Меры воздействия (мирные строчки + опасные в красной рамке штампа)
         col_w = 228
-        self._add_tactic_item("pressure", pad_x, 146, col_w, 26, "Предложить водку", "bribe_vodka", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x + 240, 146, col_w, 26, "Вручить подарок", "gift", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x, 116, col_w, 26, "Проявить симпатию", "flirt", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x + 240, 116, col_w, 26, "Блефовать", "bluff", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x, 76, col_w, 30, "НАЖИМ СИЛОЙ", "force", danger=True, font_name=FONT_MONO, align="center")
-        self._add_tactic_item("pressure", pad_x + 240, 76, col_w, 30, "ОТПРАВИТЬ В КПЗ", "kpz", danger=True, font_name=FONT_MONO, align="center")
+        self._add_tactic_item("pressure", pad_x, 145, col_w, 25, "Предложить водку", "bribe_vodka", font_name=FONT_MONO)
+        self._add_tactic_item("pressure", pad_x + 240, 145, col_w, 25, "Вручить подарок", "gift", font_name=FONT_MONO)
+        self._add_tactic_item("pressure", pad_x, 116, col_w, 25, "Проявить симпатию", "flirt", font_name=FONT_MONO)
+        self._add_tactic_item("pressure", pad_x + 240, 116, col_w, 25, "Блефовать", "bluff", font_name=FONT_MONO)
+        self._add_tactic_item("pressure", pad_x, 60, col_w, 28, "НАЖИМ СИЛОЙ", "force", danger=True, font_name=FONT_MONO, align="center")
+        self._add_tactic_item("pressure", pad_x + 240, 60, col_w, 28, "ОТПРАВИТЬ В КПЗ", "kpz", danger=True, font_name=FONT_MONO, align="center")
 
         # Нижняя строчка папки (всегда видна, кроме режима выбора реплик)
         self._add_tactic_item(
-            "always", pad_x, 22, inner_w, 26, "Следующий свидетель в окошко >>", "next_visitor",
+            "always", pad_x, 20, inner_w, 25, "Следующий свидетель в окошко >>", "next_visitor",
             font_name=FONT_HEADER, align="center", bold=True, text_color=PALETTE["red_dim"],
         )
 
@@ -236,7 +237,6 @@ class DutyHUD:
         if tab not in ("ask", "evidence", "pressure"):
             return
         self.active_tab = tab
-        # Переключение вкладки убирает зависший подсписок ветвящихся реплик
         if self.choice_buttons:
             self.choice_buttons.clear()
             self._choice_full_labels.clear()
@@ -261,14 +261,13 @@ class DutyHUD:
                 t = self.topic_slots[idx]
                 btn.action_id = f"topic:{t.topic_id}"
                 self._btn_tab[btn.action_id] = "ask"
-                max_ch = 40 if t.is_new else 46
-                btn.set_label(clip_text(t.button_label, max_ch))
                 btn.set_badge("НОВ" if t.is_new else "", PALETTE["stamp_red"])
+                btn.set_label(t.button_label, tooltip_text=t.button_label if len(t.button_label) > 36 else "")
             else:
                 btn.action_id = f"topic_slot:{idx}"
                 self._btn_tab[btn.action_id] = "ask"
-                btn.set_label("—")
                 btn.set_badge("")
+                btn.set_label("—", tooltip_text="")
         self._sync_tab_visibility()
 
     def set_dialogue_choices(self, choices: list[DialogueChoice] | None) -> None:
@@ -281,15 +280,16 @@ class DutyHUD:
         pad_x = 766
         inner_w = 470
         for i, ch in enumerate(choices[:3]):
-            by = 132 - i * 34
+            by = 128 - i * 33
             is_press = (ch.tone == "press")
             act_id = f"choice:{ch.choice_id}"
             self._choice_full_labels[act_id] = ch.label
             self.choice_buttons.append(
                 TypewriterActionItem(
-                    pad_x, by, inner_w, 30,
-                    clip_text(f"{i + 1}. {ch.label}", 48), act_id,
+                    pad_x, by, inner_w, 29,
+                    f"{i + 1}. {ch.label}", act_id,
                     danger=is_press, font_size=12, font_name=FONT_BOOK, align="left",
+                    tooltip_text=ch.label,
                 )
             )
         self._sync_tab_visibility()
@@ -297,12 +297,21 @@ class DutyHUD:
     def set_active_incident(self, inc: WindowIncident | None) -> None:
         self.active_incident = inc if (inc and not inc.resolved) else None
         if self.active_incident:
-            self.incident_title.text = clip_text(self.active_incident.title, 54)
-            self.inc_accept_btn.set_label(clip_text(self.active_incident.accept_label, 16))
-            self.inc_reject_btn.set_label(clip_text(self.active_incident.reject_label, 16))
+            self.incident_title.text = self.active_incident.title
+            body_h = self.incident_title.measure_rendered_height()
+            slip_h = max(124, 78 + body_h)
+            slip_y = 202
+            self._incident_box = (24, slip_y, 320, slip_h)
+            self.incident_hdr.y = slip_y + slip_h - 18
+            self.incident_title.y = slip_y + slip_h - 36
+            self.inc_accept_btn.set_position(36, slip_y + 12)
+            self.inc_reject_btn.set_position(188, slip_y + 12)
+            self.inc_accept_btn.set_label(self.active_incident.accept_label)
+            self.inc_reject_btn.set_label(self.active_incident.reject_label)
             self.inc_accept_btn.visible = True
             self.inc_reject_btn.visible = True
         else:
+            self.incident_title.text = ""
             self.inc_accept_btn.visible = False
             self.inc_reject_btn.visible = False
 
@@ -337,8 +346,8 @@ class DutyHUD:
                 self._picker_previews[aid] = preview
                 self.clue_picker_btns.append(
                     TypewriterActionItem(
-                        208, y, 864, 38, clip_text(f"Прижать ({t_name}): {cl.title}{ver}", 64), aid,
-                        danger=True, font_size=13, font_name=FONT_MONO,
+                        208, y, 864, 38, f"Прижать ({t_name}): {cl.title}{ver}", aid,
+                        danger=True, font_size=13, font_name=FONT_MONO, tooltip_text=preview,
                     )
                 )
             else:
@@ -348,14 +357,14 @@ class DutyHUD:
                 self._picker_previews[aid_g] = f"ОТДАТЬ БЕЗВОЗВРАТНО: {preview}"
                 self.clue_picker_btns.append(
                     TypewriterActionItem(
-                        208, y, 424, 38, clip_text(f"Показать ({t_name}): {cl.title}", 34), aid_s,
-                        font_size=12, font_name=FONT_BOOK,
+                        208, y, 424, 38, f"Показать ({t_name}): {cl.title}", aid_s,
+                        font_size=12, font_name=FONT_BOOK, tooltip_text=preview,
                     )
                 )
                 self.clue_picker_btns.append(
                     TypewriterActionItem(
-                        648, y, 424, 38, clip_text(f"Отдать ({t_name}): {cl.title}", 34), aid_g,
-                        danger=True, font_size=12, font_name=FONT_BOOK,
+                        648, y, 424, 38, f"Отдать ({t_name}): {cl.title}", aid_g,
+                        danger=True, font_size=12, font_name=FONT_BOOK, tooltip_text=f"ОТДАТЬ БЕЗВОЗВРАТНО: {preview}",
                     )
                 )
 
@@ -386,11 +395,12 @@ class DutyHUD:
             y = 532 - i * 46
             tag = " [разобрано]" if ld.verified else " [НОВОЕ]"
             aid = f"lead:{ld.lead_id}"
-            self._picker_previews[aid] = f"{ld.title}{tag}: {ld.description}"
+            full_desc = f"{ld.title}{tag}: {ld.description}"
+            self._picker_previews[aid] = full_desc
             self.clue_picker_btns.append(
                 TypewriterActionItem(
-                    208, y, 864, 38, clip_text(f"• {ld.title}{tag}", 66), aid,
-                    font_size=13, font_name=FONT_BOOK, selected=not ld.verified,
+                    208, y, 864, 38, f"• {ld.title}{tag}", aid,
+                    font_size=13, font_name=FONT_BOOK, selected=not ld.verified, tooltip_text=full_desc,
                 )
             )
         self._append_picker_footer(total_pages)
@@ -434,8 +444,8 @@ class DutyHUD:
             self._picker_previews[aid] = f.summary
             self.clue_picker_btns.append(
                 TypewriterActionItem(
-                    208, y, 864, 38, clip_text(f"{prefix}{f.summary}", 66), aid,
-                    danger=is_c, font_size=12, font_name=FONT_MONO,
+                    208, y, 864, 38, f"{prefix}{f.summary}", aid,
+                    danger=is_c, font_size=12, font_name=FONT_MONO, tooltip_text=f.summary,
                 )
             )
 
@@ -462,8 +472,23 @@ class DutyHUD:
         )
 
     def show_toast(self, text: str) -> None:
-        self.sys_toast.text = clip_text(text, 62)
+        self.sys_toast.text = text
         self.toast_timer = 4.2
+
+    def set_visitor(self, visitor: Character | None, mood: str = "neutral") -> None:
+        self.current_visitor = visitor
+        self.current_mood = mood
+        if visitor:
+            update_nerve_state(visitor)
+            tier = get_trust_tier_label(visitor.player_relation)
+            nerve_lbl = get_nerve_tier_label(visitor.nerve_state)
+            self.visitor_name_lbl.text = f"{visitor.name} · {visitor.profession}"
+            self.trust_lbl.text = f"Доверие: {tier}"
+            self.nerve_lbl.text = f"Нервы: {nerve_lbl}"
+        else:
+            self.visitor_name_lbl.text = ""
+            self.trust_lbl.text = ""
+            self.nerve_lbl.text = ""
 
     def _sync_button_states(self, visitor: Character | None) -> None:
         has_v = visitor is not None
@@ -502,19 +527,11 @@ class DutyHUD:
         self.shoot_btn.set_enabled(has_v and self.state.bullets > 0)
 
     def update(self, dt: float, visitor: Character | None, mood: str = "neutral") -> None:
-        self.current_visitor = visitor
-        self.current_mood = mood
+        self.set_visitor(visitor, mood=mood)
         if self.toast_timer > 0:
             self.toast_timer = max(0.0, self.toast_timer - dt)
             if self.toast_timer == 0:
                 self.sys_toast.text = ""
-        if visitor:
-            update_nerve_state(visitor)
-            tier = get_trust_tier_label(visitor.player_relation)
-            nerve_lbl = get_nerve_tier_label(visitor.nerve_state)
-            self.visitor_name_lbl.text = clip_text(f"{visitor.name} · {visitor.profession}", 28)
-            self.trust_lbl.text = f"Доверие: {tier}"
-            self.nerve_lbl.text = f"Нервы: {nerve_lbl}"
         act_num = int(getattr(self.state, "act", 1))
         calls_rem = max(0, 6 - int(getattr(self.state, "calls_used_today", 0)))
         self.hud_top.text = (
@@ -547,30 +564,52 @@ class DutyHUD:
                 b.on_mouse_motion(x, y)
                 if b.hovered and b.action_id in self._picker_previews:
                     self.hovered_picker_preview = self._picker_previews[b.action_id]
+            extras = [
+                (self.picker_title_txt, (190, 584, 1080, 618)),
+                (self.picker_preview_txt, (204, 126, 1076, 264)),
+            ]
+            self.tooltip.update_from_items(self.clue_picker_btns, x, y, extra_texts=extras)
             return
+
         self.toggle_cam_btn.on_mouse_motion(x, y)
         self.end_day_btn.on_mouse_motion(x, y)
         self.shoot_btn.on_mouse_motion(x, y)
+        hover_items: list = [self.toggle_cam_btn, self.end_day_btn, self.shoot_btn]
+        extras = [
+            (self.hud_top, (16, SCREEN_HEIGHT - 48, 450, SCREEN_HEIGHT - 12)),
+            (self.sys_toast, (462, SCREEN_HEIGHT - 48, 924, SCREEN_HEIGHT - 12)),
+        ]
         if not looking_at_desk:
             for b in self.tactic_buttons:
                 b.on_mouse_motion(x, y)
+                hover_items.append(b)
             for b in self.choice_buttons:
                 b.on_mouse_motion(x, y)
+                hover_items.append(b)
             if self.choice_buttons:
                 self.choice_back_btn.on_mouse_motion(x, y)
+                hover_items.append(self.choice_back_btn)
             if self.active_incident:
                 self.inc_accept_btn.on_mouse_motion(x, y)
                 self.inc_reject_btn.on_mouse_motion(x, y)
+                hover_items.extend([self.inc_accept_btn, self.inc_reject_btn])
+                ix, iy, iw, ih = self._incident_box
+                extras.append((self.incident_title, (ix, iy + 40, ix + iw, iy + ih - 24)))
+            if self.current_visitor:
+                extras.append((self.visitor_name_lbl, (36, 154, 390, 186)))
+                extras.append((self.trust_lbl, (392, 160, 554, 186)))
+                extras.append((self.nerve_lbl, (558, 160, 720, 186)))
+        self.tooltip.update_from_items(hover_items, x, y, extra_texts=extras)
 
     def draw_visitor_header_strip(self) -> None:
         """Рисует шапку карточки посетителя строго поверх верхней полосы левого бумажного протокола."""
         if self.current_visitor:
             self.visitor_name_lbl.draw()
             self.trust_lbl.draw()
-            draw_trust_bar(410, 162, 140, 8, self.current_visitor.player_relation)
+            draw_trust_bar(392, 157, 146, 8, self.current_visitor.player_relation)
             self.nerve_lbl.draw()
             draw_composure_bar(
-                566, 162, 146, 8,
+                558, 157, 150, 8,
                 getattr(self.current_visitor, "composure", 100),
                 getattr(self.current_visitor, "nerve_state", "calm"),
             )
@@ -588,7 +627,7 @@ class DutyHUD:
             draw_dossier_panel(204, 126, SCREEN_WIDTH - 408, 138, title_bar=False, ruled=False)
             if self.hovered_picker_preview:
                 self.picker_preview_txt.color = PALETTE["ink"]
-                self.picker_preview_txt.text = clip_text(self.hovered_picker_preview, 240)
+                self.picker_preview_txt.text = self.hovered_picker_preview
             else:
                 self.picker_preview_txt.color = PALETTE["ink_soft"]
                 self.picker_preview_txt.text = "Наведите курсор на строчку выше, чтобы прочитать полное описание."
@@ -601,6 +640,8 @@ class DutyHUD:
             self.sys_toast.x = 693
             self.sys_toast.y = SCREEN_HEIGHT - 30
             self.sys_toast.draw()
+
+        self.tooltip.draw()
 
     def draw(self, looking_at_desk: bool, draw_modals: bool = True) -> None:
         # Верхняя левая плашка смены (тёплая бумага с тёмно-коричневой рамкой)
@@ -617,7 +658,7 @@ class DutyHUD:
                 (tx, tw, lbl, aid.split(":", 1)[1] == self.active_tab)
                 for aid, tx, tw, lbl in self._tab_specs
             ]
-            draw_folder_with_tabs(fx, fy, fw, fh, tabs_draw, tab_h=28, ruled=True)
+            draw_folder_with_tabs(fx, fy, fw, fh, tabs_draw, tab_h=26, ruled=True)
             for aid, lbl_txt in self._tab_labels:
                 is_act = (aid.split(":", 1)[1] == self.active_tab)
                 lbl_txt.color = PALETTE["red_dim"] if is_act else PALETTE["ink_soft"]
@@ -630,16 +671,16 @@ class DutyHUD:
                 self.choice_back_btn.draw()
             else:
                 if self.active_tab == "ask":
-                    # Тонкий разделитель между вопросами по делу и вопросами о ночи
-                    arcade.draw_line(fx + 20, 89, fx + fw - 20, 89, (*PALETTE["folder_dark"], 130), 1)
-                arcade.draw_line(fx + 20, 51, fx + fw - 20, 51, (*PALETTE["folder_dark"], 110), 1)
+                    arcade.draw_line(fx + 20, 86, fx + fw - 20, 86, (*PALETTE["folder_dark"], 130), 1)
+                arcade.draw_line(fx + 20, 49, fx + fw - 20, 49, (*PALETTE["folder_dark"], 110), 1)
                 for b in self.tactic_buttons:
                     b.draw()
 
             self.shoot_btn.draw()
 
             if self.active_incident:
-                draw_paper_slip(24, 206, 320, 126, title_bar=False)
+                ix, iy, iw, ih = self._incident_box
+                draw_paper_slip(ix, iy, iw, ih, title_bar=False)
                 self.incident_hdr.draw()
                 self.incident_title.draw()
                 self.inc_accept_btn.draw()

@@ -616,12 +616,12 @@ class DialogueEngine:
         ]
         if self.state.act >= 3:
             prompt = (
-                "Пол в избах стал пугающе тёплым — будто под землёй прямо сейчас дышит большая печь, "
-                "а с просеки тянет сладковатым жаром. Все понимают, что развязка у мельницы близко."
+                "В воздухе над посёлком второй день стоит приторный дух палёного сахара и сырой муки, "
+                "а у колодца по утрам люди стоят молча, глядя на просеку. Все понимают, что развязка у мельницы близко."
             )
         elif self.state.act == 2:
             prompt = (
-                "После историй с самоподнимающимся тестом, сладковатой сухостью во рту и тёплыми половицами "
+                "После слухов о сладковатом привкусе во рту, пропавшей муке со дна ларей и заученных улыбках "
                 "в «Заре-12» никто никому больше на слово не верит."
             )
         else:
@@ -699,6 +699,16 @@ class DialogueEngine:
             lead = discover_lead(self.state, arc["lead_id"])
             if lead:
                 txt = f"{txt}\n\n[Открыта зацепка: {lead.title}]"
+            if v.layer2_faction == "psycho" and not v.psycho_revealed and v.player_relation >= 45:
+                v.psycho_revealed = True
+                self.state.psycho_contact_unlocked = True
+                psy_txt = (
+                    "Говорит совсем тихо, наклонившись к решётке: «Я ведь никому в этой деревне не верю. "
+                    "У меня припрятан обрез — если закон не справится, скажи мне вечером, уберу тварь до рассвета»."
+                )
+                if psy_txt not in v.background_notes:
+                    v.background_notes.append(psy_txt)
+                txt = f"{txt}\n\n{psy_txt}"
             return DialogueTurn(speaker_name=v.name, text=txt, emotion="happy", speaker_id=v.char_id)
 
         # stage >= 2 -> Развязка личной арки с моральным/служебным выбором!
@@ -706,9 +716,14 @@ class DialogueEngine:
         txt = arc["stages"][3]
         if txt not in v.background_notes:
             v.background_notes.append(txt)
-        v.shared_sin = True
-        self.state.revealed_sins.add(v.char_id)
         discover_lead(self.state, arc["lead_id"])
+        if v.layer2_faction == "psycho" and not v.psycho_revealed and v.player_relation >= 45:
+            v.psycho_revealed = True
+            self.state.psycho_contact_unlocked = True
+            txt = (
+                f"{txt}\n\n(Понизив голос, признаётся про припрятанный обрез — "
+                "при необходимости этого человека можно подключить вечером.)"
+            )
 
         self._active_branches[v.char_id] = {"kind": "arc_dilemma", "arc": arc}
         choices = [
@@ -870,6 +885,8 @@ class DialogueEngine:
             v = visitor
             v.arc_stage = 3
             v.unlocked_bg_stage = 3
+            v.shared_sin = True
+            self.state.revealed_sins.add(v.char_id)
             lead_id = arc.get("lead_id")
             if choice_id == "arc_help":
                 v.arc_outcome = "helped"
@@ -880,10 +897,18 @@ class DialogueEngine:
                     v.has_key = True
                 if lead_id and lead_id in self.state.leads:
                     self.state.leads[lead_id].verified = True
+                reply_txt = dilemma["help_reply"]
+                if v.layer2_faction == "psycho" and not v.psycho_revealed:
+                    v.psycho_revealed = True
+                    self.state.psycho_contact_unlocked = True
+                    reply_txt = (
+                        f"{reply_txt}\n\n«И запомни: у меня под лавкой обрез наготове. "
+                        "Позовёшь вечером — уберу любую тварь без шума»."
+                    )
                 sin_entry = f"[Арка завершена — ПОМОЩЬ] {v.name}: {v.secret}"
                 if sin_entry not in v.background_notes:
                     v.background_notes.append(sin_entry)
-                return DialogueTurn(speaker_name=v.name, text=dilemma["help_reply"], emotion="happy")
+                return DialogueTurn(speaker_name=v.name, text=reply_txt, emotion="happy")
             else:
                 v.arc_outcome = "exposed"
                 if self._claim_reward(v, f"dlg_reward:arc_end:{v.char_id}"):
@@ -906,14 +931,16 @@ class DialogueEngine:
             return DialogueTurn(speaker_name=visitor.name, text="(Такой зацепки в деле пока нет.)", emotion="neutral")
 
         if visitor.can_verify_clues or lead.owner_id == visitor.char_id:
+            was_verified = lead.verified
             lead.verified = True
             if lead.lead_id == "lead_film_paramedic" and self.state.known_cult_site_ray == 0:
                 ray = (self.state.cult_site_index % 3) + 1
-                self.state.sector_sightings[ray] = self.state.sector_sightings.get(ray, 0) + 1
+                if not was_verified:
+                    self.state.sector_sightings[ray] = self.state.sector_sightings.get(ray, 0) + 1
                 note = f"[Разбор плёнки «Свема-64»] На снимке виден проём с датой 1934 и направление тропы (сектор ~луч {ray})."
                 if note not in self.state.gromov_notes:
                     self.state.gromov_notes.append(note)
-                if self.state.sector_sightings[ray] >= 2:
+                if self.state.sector_sightings.get(ray, 0) >= 2:
                     self.state.known_cult_site_ray = ray
                 return DialogueTurn(
                     speaker_name=visitor.name,

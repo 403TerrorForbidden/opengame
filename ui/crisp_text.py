@@ -97,7 +97,7 @@ def resolve_font_path(
 
 
 def _load_pil_font(font_path: Path | None, px_size: int) -> Any:
-    if ImageFont is None:
+    if ImageFont is None or not hasattr(ImageFont, "truetype"):
         return None
     key = (str(font_path) if font_path else "<default>", px_size)
     cached = _FONT_OBJ_CACHE.get(key)
@@ -109,18 +109,96 @@ def _load_pil_font(font_path: Path | None, px_size: int) -> Any:
             font = ImageFont.truetype(str(font_path), size=px_size)
         except Exception:
             font = None
-    if font is None:
+    if font is None and hasattr(ImageFont, "load_default"):
         try:
             font = ImageFont.load_default(size=px_size)
         except TypeError:
             font = ImageFont.load_default()
-    _FONT_OBJ_CACHE[key] = font
+        except Exception:
+            font = None
+    if font is not None:
+        _FONT_OBJ_CACHE[key] = font
     return font
 
 
 def _pt_to_px(font_size: int) -> int:
     """Переводит пункты в чёткие пиксели FreeType для засечковой типографики."""
     return max(15, round(int(font_size) * 1.32))
+
+
+def measure_text_width(
+    text: str,
+    font_name: str | tuple[str, ...] | list[str] | None = ("PT Serif", "Oranienbaum", "DejaVu Serif"),
+    font_size: int = 13,
+    bold: bool = False,
+    italic: bool = False,
+) -> float:
+    """Измеряет точную ширину строки в логических пикселях (через FreeType или детерминированный фоллбек)."""
+    if not text:
+        return 0.0
+    if "\n" in text:
+        return max(
+            measure_text_width(line, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+            for line in text.split("\n")
+        )
+    px_size = _pt_to_px(font_size)
+    font = _load_pil_font(resolve_font_path(font_name, bold=bold, italic=italic), px_size)
+    if font is not None:
+        try:
+            return float(font.getlength(text))
+        except Exception:
+            try:
+                bbox = font.getbbox(text)
+                return float(max(0, bbox[2] - bbox[0]))
+            except Exception:
+                pass
+    coeff = 0.60 if bold else 0.56
+    return float(len(text) * (px_size * coeff))
+
+
+def clip_text_to_width(
+    text: str,
+    max_width: float,
+    font_name: str | tuple[str, ...] | list[str] | None = ("PT Serif", "Oranienbaum", "DejaVu Serif"),
+    font_size: int = 13,
+    bold: bool = False,
+    italic: bool = False,
+    ellipsis: str = "…",
+) -> tuple[str, bool]:
+    """Обрезает однострочный текст строго по ширине в пикселях с многоточием."""
+    raw = "" if text is None else str(text)
+    if not raw or not max_width or max_width <= 0:
+        return raw, False
+    if measure_text_width(raw, font_name=font_name, font_size=font_size, bold=bold, italic=italic) <= max_width:
+        return raw, False
+
+    ell_w = measure_text_width(ellipsis, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+    if ell_w >= max_width:
+        # Крайне узкое поле — оставляем хотя бы один символ или пустую строку
+        for n in range(len(raw), 0, -1):
+            sub = raw[:n]
+            if measure_text_width(sub, font_name=font_name, font_size=font_size, bold=bold, italic=italic) <= max_width:
+                return sub, True
+        return "", True
+
+    lo, hi = 0, len(raw)
+    best = ellipsis
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        cand = raw[:mid].rstrip() + ellipsis
+        cw = measure_text_width(cand, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+        if cw <= max_width:
+            best = cand
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best, True
+
+
+def estimate_line_step(font_size: int) -> int:
+    """Возвращает шаг строки в логических пикселях для оценки высоты текстового блока."""
+    px_size = _pt_to_px(font_size)
+    return max(18, round(px_size * 1.36))
 
 
 def wrap_text_by_pixel_width(
@@ -137,17 +215,8 @@ def wrap_text_by_pixel_width(
     if not max_width or max_width <= 0:
         return text.split("\n")
 
-    px_size = _pt_to_px(font_size)
-    font = _load_pil_font(resolve_font_path(font_name, bold=bold, italic=italic), px_size)
-
     def _measure(sample: str) -> float:
-        if font is not None:
-            try:
-                return float(font.getlength(sample))
-            except Exception:
-                bbox = font.getbbox(sample)
-                return float(max(0, bbox[2] - bbox[0]))
-        return len(sample) * (px_size * 0.56)
+        return measure_text_width(sample, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
 
     out_lines: list[str] = []
     for raw_para in text.split("\n"):
@@ -205,7 +274,7 @@ def _render_rgba_text_image(
     italic: bool,
 ) -> tuple[Any, int, int]:
     """Рендерит советский шрифт с 2x суперсэмплингом в L-маску FreeType и чистый RGBA."""
-    if Image is None or ImageDraw is None:
+    if Image is None or ImageDraw is None or not hasattr(Image, "new"):
         return None, 0, 0
 
     ss = 2.0
@@ -286,7 +355,7 @@ def clear_text_cache() -> None:
 
 
 class CrispText:
-    """Резкий FreeType-рендерер советской типографики поверх PIL/RGBA-текстур."""
+    """Резкий FreeType-рендерер советской типографики с жёсткими границами и трекингом обрезки."""
 
     def __init__(
         self,
@@ -304,13 +373,14 @@ class CrispText:
         anchor_y: str = "baseline",
         multiline: bool = False,
         shadow: bool = False,
+        max_lines: int = 0,
+        max_height: int = 0,
     ):
-        self.text = "" if text is None else str(text)
         self.x = float(x)
         self.y = float(y)
         self.color = tuple(color)
         self.font_size = max(12, int(font_size))
-        self.width = int(width) if width else 0
+        self._width = int(width) if width else 0
         self.align = align
         self.font_name = font_name
         self.bold = bool(bold)
@@ -319,14 +389,109 @@ class CrispText:
         self.anchor_y = anchor_y
         self.multiline = bool(multiline)
         self.shadow = bool(shadow)
+        self.max_lines = max(0, int(max_lines))
+        self.max_height = max(0, int(max_height))
+
+        self._raw_text = ""
+        self._display_text = ""
+        self.full_text = ""
+        self.was_clipped = False
+        self.text = "" if text is None else str(text)
+
+    @property
+    def width(self) -> int:
+        return self._width
+
+    @width.setter
+    def width(self, val: int) -> None:
+        self._width = int(val) if val else 0
+        self._recompute_layout_text()
+
+    @property
+    def text(self) -> str:
+        return self._display_text
+
+    @text.setter
+    def text(self, val: str) -> None:
+        self._raw_text = "" if val is None else str(val)
+        self.full_text = self._raw_text
+        self._recompute_layout_text()
+
+    def _allowed_lines(self) -> int:
+        by_h = 0
+        if self.max_height > 0:
+            by_h = max(1, self.max_height // estimate_line_step(self.font_size))
+        if self.max_lines > 0 and by_h > 0:
+            return min(self.max_lines, by_h)
+        return max(self.max_lines, by_h)
+
+    def _recompute_layout_text(self) -> None:
+        raw = self._raw_text
+        if not raw:
+            self._display_text = ""
+            self.was_clipped = False
+            return
+
+        if not self.multiline:
+            single = raw.replace("\n", " ")
+            if self._width > 0:
+                clipped, was_c = clip_text_to_width(
+                    single,
+                    self._width,
+                    font_name=self.font_name,
+                    font_size=self.font_size,
+                    bold=self.bold,
+                    italic=self.italic,
+                )
+                self._display_text = clipped
+                self.was_clipped = was_c
+            else:
+                self._display_text = raw
+                self.was_clipped = False
+            return
+
+        # Многострочный текст: проверяем ограничение по строкам / высоте
+        allowed = self._allowed_lines()
+        if self._width > 0:
+            lines = wrap_text_by_pixel_width(
+                raw,
+                max_width=self._width,
+                font_name=self.font_name,
+                font_size=self.font_size,
+                bold=self.bold,
+                italic=self.italic,
+            )
+        else:
+            lines = raw.split("\n")
+
+        if allowed > 0 and len(lines) > allowed:
+            kept = lines[:allowed]
+            last = kept[-1].rstrip()
+            if self._width > 0:
+                last_clipped, _ = clip_text_to_width(
+                    last + "…",
+                    self._width,
+                    font_name=self.font_name,
+                    font_size=self.font_size,
+                    bold=self.bold,
+                    italic=self.italic,
+                )
+                kept[-1] = last_clipped
+            else:
+                kept[-1] = (last[:-1].rstrip() + "…") if last else "…"
+            self._display_text = "\n".join(kept)
+            self.was_clipped = True
+        else:
+            self._display_text = raw
+            self.was_clipped = False
 
     def wrap_text(self, raw_text: str) -> str:
         """Возвращает текст с предрасставленными переносами под текущую ширину."""
-        if not self.width or self.width <= 0:
+        if not self._width or self._width <= 0:
             return raw_text
         lines = wrap_text_by_pixel_width(
             raw_text,
-            max_width=self.width,
+            max_width=self._width,
             font_name=self.font_name,
             font_size=self.font_size,
             bold=self.bold,
@@ -335,31 +500,41 @@ class CrispText:
         return "\n".join(lines)
 
     def measure_pixel_width(self) -> float:
-        if not self.text:
-            return 0.0
-        px_size = _pt_to_px(self.font_size)
-        font = _load_pil_font(
-            resolve_font_path(self.font_name, bold=self.bold, italic=self.italic), px_size
+        return measure_text_width(
+            self._display_text,
+            font_name=self.font_name,
+            font_size=self.font_size,
+            bold=self.bold,
+            italic=self.italic,
         )
-        if font is not None:
-            try:
-                return float(font.getlength(self.text))
-            except Exception:
-                bbox = font.getbbox(self.text)
-                return float(max(0, bbox[2] - bbox[0]))
-        return len(self.text) * (px_size * 0.54)
+
+    def measure_rendered_height(self) -> int:
+        if not self._display_text:
+            return 0
+        if self.multiline and self._width > 0:
+            lines = wrap_text_by_pixel_width(
+                self._display_text,
+                max_width=self._width,
+                font_name=self.font_name,
+                font_size=self.font_size,
+                bold=self.bold,
+                italic=self.italic,
+            )
+        else:
+            lines = self._display_text.split("\n")
+        return max(1, len(lines)) * estimate_line_step(self.font_size)
 
     def _get_cached_texture(self) -> tuple[Any, int, int]:
-        if not self.text or arcade is None or Image is None:
+        if not self._display_text or arcade is None or Image is None:
             return None, 0, 0
 
         rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
         px_size = _pt_to_px(self.font_size)
         scale = _get_pixel_ratio()
         font_path = resolve_font_path(self.font_name, bold=self.bold, italic=self.italic)
-        wrap_w = self.width if (self.multiline and self.width > 0) else 0
+        wrap_w = self._width if (self.multiline and self._width > 0) else 0
         key = (
-            self.text,
+            self._display_text,
             str(font_path) if font_path else "",
             px_size,
             rgb,
@@ -374,7 +549,7 @@ class CrispText:
             return cached
 
         img, lw, lh = _render_rgba_text_image(
-            text=self.text,
+            text=self._display_text,
             font_path=font_path,
             font_size=self.font_size,
             px_size=px_size,
@@ -406,7 +581,7 @@ class CrispText:
         return entry
 
     def draw(self) -> None:
-        if not self.text or arcade is None:
+        if not self._display_text or arcade is None:
             return
         alpha = int(self.color[3]) if len(self.color) >= 4 else 255
         if alpha <= 0:

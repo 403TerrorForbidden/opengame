@@ -61,9 +61,9 @@ class EvidenceDrawerWidget:
         self.next_btn = UIButton(round(self.open_x + 14), 110, 96, 32, "Далее >", "next_page", font_size=12, font_name=FONT_HEADER)
         self.page_txt = CrispText("", round(self.open_x), 154, PALETTE["paper"], 13, anchor_x="center", bold=True, font_name=FONT_MONO)
 
-        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, anchor_y="center", bold=True, font_name=FONT_HEADER)
-        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, width=540, multiline=True, anchor_y="top", font_name=FONT_BODY)
-        self.tip_detail = CrispText("", 0, 0, PALETTE["ink_soft"], 12, width=540, multiline=True, anchor_y="top", font_name=FONT_BODY)
+        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, width=552, anchor_y="center", bold=True, font_name=FONT_HEADER)
+        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, width=552, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY)
+        self.tip_detail = CrispText("", 0, 0, PALETTE["ink_soft"], 12, width=552, multiline=True, max_lines=4, anchor_y="top", font_name=FONT_BODY)
         self.rebuild_clues()
 
     def rebuild_clues(self) -> None:
@@ -178,26 +178,39 @@ class EvidenceDrawerWidget:
             cl = self.hovered_clue
             ver = ""
             if cl.verified_by_archivist is True:
-                ver = "   [ЭКСПЕРТИЗА: ПОДЛИННИК]"
+                ver = "   [ПОДЛИННИК]"
             elif cl.verified_by_archivist is False:
-                ver = "   [ЭКСПЕРТИЗА: ФАЛЬШИВКА!]"
+                ver = "   [ФАЛЬШИВКА!]"
 
-            bx, by, bw, bh = 240, 410, 580, 240
+            bw = 580
+            self.tip_title.width = bw - 28
+            self.tip_title.text = f"ВЕЩДОК: {cl.title}{ver}"
+            self.tip_desc.width = bw - 28
+            self.tip_desc.text = cl.description
+            desc_h = self.tip_desc.measure_rendered_height()
+
+            detail_h = 0
+            if cl.inspect_detail:
+                self.tip_detail.width = bw - 28
+                self.tip_detail.text = f"ОСМОТР: {cl.inspect_detail}"
+                detail_h = self.tip_detail.measure_rendered_height() + 12
+            else:
+                self.tip_detail.text = ""
+
+            bh = max(210, min(320, 74 + desc_h + detail_h))
+            bx = 240
+            by = max(260, 650 - bh)
             draw_dossier_panel(bx, by, bw, bh, title_bar=True)
 
-            self.tip_title.text = f"ВЕЩДОК: {cl.title}{ver}"
             self.tip_title.x, self.tip_title.y = bx + 14, by + bh - 17
             self.tip_title.draw()
 
-            self.tip_desc.text = cl.description
-            self.tip_desc.x, self.tip_desc.y = bx + 14, by + bh - 48
-            self.tip_desc.width = bw - 28
+            desc_top = by + bh - 46
+            self.tip_desc.x, self.tip_desc.y = bx + 14, desc_top
             self.tip_desc.draw()
 
-            if cl.inspect_detail:
-                self.tip_detail.text = f"ОСМОТР: {cl.inspect_detail}"
-                self.tip_detail.x, self.tip_detail.y = bx + 14, by + bh - 134
-                self.tip_detail.width = bw - 28
+            if self.tip_detail.text:
+                self.tip_detail.x, self.tip_detail.y = bx + 14, desc_top - desc_h - 10
                 self.tip_detail.draw()
 
 

@@ -10,6 +10,7 @@ from ui.widgets import (
     FONT_BOOK,
     FONT_HEADER,
     CrispText,
+    HoverTooltip,
     InkStampEffect,
     PALETTE,
     UIButton,
@@ -47,6 +48,7 @@ class NightRaidView(arcade.View):
         self.lamp_tex = loader.get_lamp_vignette_texture(SCREEN_WIDTH, SCREEN_HEIGHT)
         self.paper_tex = loader.get_soviet_paper_texture(860, 490, tone="paper")
         self.ink_stamp = InkStampEffect(SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
 
         site = CULT_LOCATIONS[max(0, min(2, state.cult_site_index))]
         self.site_ray, _, self.site_name = site
@@ -56,24 +58,25 @@ class NightRaidView(arcade.View):
 
         self.top_bar = CrispText(
             f"ОПЕРАТИВНЫЙ ВЫЕЗД · ОКТЯБРЬ 1986 · ОБЪЕКТ: {self.site_name.upper()}",
-            28, SCREEN_HEIGHT - 22, PALETTE["paper"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            28, SCREEN_HEIGHT - 22, PALETTE["paper"], 13, width=1220, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.sheet_title = CrispText(
             "ПЛАН НОЧНОГО ЗАХВАТА КАПИЩА (ПРИКАЗ № 14)",
-            SCREEN_WIDTH // 2, 606, PALETTE["red_dim"], 16, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+            SCREEN_WIDTH // 2, 606, PALETTE["red_dim"], 16, width=820, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.briefing_txt = CrispText(
-            "", 240, 562, PALETTE["ink"], 13, width=800, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "", 240, 566, PALETTE["ink"], 13, width=800, multiline=True, max_lines=3, anchor_y="top", font_name=FONT_BODY,
         )
         self.allies_txt = CrispText(
-            "", 240, 474, PALETTE["ink_soft"], 13, width=800, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "", 240, 488, PALETTE["ink_soft"], 13, width=800, multiline=True, max_lines=2, anchor_y="top", font_name=FONT_BODY,
         )
         self.stage_title = CrispText(
-            "", 240, 404, PALETTE["red_dim"], 14, width=800, multiline=True, anchor_y="top", bold=True, font_name=FONT_HEADER,
+            "", 240, 418, PALETTE["red_dim"], 14, width=800, multiline=False, anchor_y="top", bold=True, font_name=FONT_HEADER,
         )
         self.log_txt = CrispText(
-            "", 240, 368, PALETTE["ink"], 13, width=800, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "", 240, 388, PALETTE["ink"], 13, width=800, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY,
         )
+        self._sep_y = 434
 
         self.stage_buttons: list[UIButton] = []
         self.btn_back = UIButton(
@@ -96,6 +99,14 @@ class NightRaidView(arcade.View):
         else:
             self.allies_txt.text = "СОЮЗНИКИ: вы идёте в одиночку — рассчитывайте на скрытность и точный выстрел."
 
+        # Динамическая раскладка блоков сверху вниз внутри бланка
+        brief_h = self.briefing_txt.measure_rendered_height()
+        self.allies_txt.y = round(self.briefing_txt.y - brief_h - 10)
+        allies_h = self.allies_txt.measure_rendered_height()
+        self._sep_y = round(self.allies_txt.y - allies_h - 12)
+        self.stage_title.y = self._sep_y - 14
+        self.log_txt.y = self.stage_title.y - 28
+
         phase = getattr(self.state, "raid_phase", 1)
         self.stage_buttons.clear()
         has_tractor = any("Степан" in a for a in self.allies)
@@ -104,55 +115,75 @@ class NightRaidView(arcade.View):
             self.stage_title.text = "ЭТАП I ИЗ III — ПОДХОД К КАПИЩУ:"
             self.log_txt.text = "Отряд в ста метрах от просеки. Сквозь ельник тянет сладким дымом печи. Как входим в сектор?"
             specs = [
-                ("Тихий обход по низине (скрытность +2)", "stealth", PALETTE["baize"], True),
+                ("Тихий обход по низине (скрытность +2)", "stealth", PALETTE["baize"], True, ""),
                 (
                     "Ослепить прожектором трактора ДТ-75" if has_tractor else "Идти с карманным фонарём по тропе",
                     "tractor_light",
                     PALETTE["baize"] if has_tractor else PALETTE["paper_dark"],
                     True,
+                    "",
                 ),
-                ("Открытый лобовой натиск отряда", "assault", PALETTE["red_dim"], True),
+                ("Открытый лобовой натиск отряда", "assault", PALETTE["red_dim"], True, ""),
             ]
             self.btn_back.visible = True
         elif phase == 2:
             self.stage_title.text = "ЭТАП II ИЗ III — ПРОРЫВ К УСТЬЮ ПЕЧИ:"
             self.log_txt.text = "\n".join(self.state.raid_log[-3:])
+            has_ammo = self.state.bullets > 0
+            shoot_lbl = (
+                f"Открыть огонь из нагана (до 2 патр., ост. {self.state.bullets})"
+                if has_ammo
+                else "Открыть огонь из нагана (барабан пуст: 0 патр.)"
+            )
+            shoot_tip = (
+                "Подавить охрану выстрелами из нагана."
+                if has_ammo
+                else "Невозможно стрелять — в барабане 0 патронов. Используйте лаз или давление."
+            )
             specs = [
                 (
-                    f"Открыть огонь из нагана (до 2 патр., ост. {self.state.bullets})",
+                    shoot_lbl,
                     "shoot",
-                    PALETTE["red_dim"] if self.state.bullets > 0 else PALETTE["paper_dark"],
-                    True,
+                    PALETTE["red_dim"] if has_ammo else PALETTE["paper_dark"],
+                    has_ammo,
+                    shoot_tip,
                 ),
                 (
                     "Обойти засов по тайному лазу 1934 г." if self.secret_tunnel else "Искать боковой лаз наугад (риск завала)",
                     "secret_tunnel",
                     PALETTE["baize"] if self.secret_tunnel else PALETTE["paper_dark"],
                     True,
+                    "",
                 ),
-                ("Назвать имена и потребовать сдачи", "bluff_surrender", PALETTE["paper_dark"], True),
+                ("Назвать имена и потребовать сдачи", "bluff_surrender", PALETTE["paper_dark"], True, ""),
             ]
             self.btn_back.visible = False
         else:
             self.stage_title.text = "ЭТАП III ИЗ III — ПОГРЕБ И ПЕЧЬ ПЕРВОГО ХЛЕБА:"
             self.log_txt.text = "\n".join(self.state.raid_log[-3:])
             specs = [
-                ("Рвануться в погреб — вытащить лейтенанта Громова!", "rescue_gromov", PALETTE["baize"], True),
+                ("Рвануться в погреб — вытащить лейтенанта Громова!", "rescue_gromov", PALETTE["baize"], True,
+                 "Спасти лейтенанта из-под печи до того, как сектанты подожгут закладку."),
                 (
-                    f"Залить заслонку и добить печь ({'1 патр.' if self.state.bullets > 0 else 'прикладом'})",
+                    f"Залить заслонку и добить печь ({'1 патр.' if self.state.bullets > 0 else 'водой и прикладом'})",
                     "extinguish_oven",
                     PALETTE["red_dim"],
                     True,
+                    "Потушить топку Первого Хлеба и ударить по сектантам у устья печи.",
                 ),
             ]
             self.btn_back.visible = False
 
-        for i, (lbl, act_id, bg, en) in enumerate(specs):
+        for i, (lbl, act_id, bg, en, tip) in enumerate(specs):
             fg = PALETTE["paper"] if bg in (PALETTE["baize"], PALETTE["red_dim"]) else PALETTE["ink"]
             hov = PALETTE["baize_hover"] if bg == PALETTE["baize"] else (PALETTE["stamp_red"] if bg == PALETTE["red_dim"] else PALETTE["paper"])
             y = 224 - i * 48
             self.stage_buttons.append(
-                UIButton(240, y, 800, 40, lbl, act_id, bg_color=bg, hover_color=hov, text_color=fg, font_size=13, font_name=FONT_BOOK, enabled=en)
+                UIButton(
+                    240, y, 800, 40, lbl, act_id,
+                    bg_color=bg, hover_color=hov, text_color=fg,
+                    font_size=13, font_name=FONT_BOOK, enabled=en, tooltip_text=tip,
+                )
             )
 
     def _run_stage_action(self, act_id: str) -> None:
@@ -176,6 +207,17 @@ class NightRaidView(arcade.View):
             b.on_mouse_motion(x, y)
         if self.btn_back.visible:
             self.btn_back.on_mouse_motion(x, y)
+        self.tooltip.update_from_items(
+            [*self.stage_buttons, self.btn_back],
+            x,
+            y,
+            extra_texts=[
+                (self.top_bar, (20, SCREEN_HEIGHT - 44, SCREEN_WIDTH - 20, SCREEN_HEIGHT)),
+                (self.briefing_txt, (240, self.allies_txt.y + 4, 1040, self.briefing_txt.y + 4)),
+                (self.allies_txt, (240, self._sep_y, 1040, self.allies_txt.y + 4)),
+                (self.log_txt, (240, 268, 1040, self.log_txt.y + 4)),
+            ],
+        )
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
         if self.btn_back.visible and self.btn_back.contains(x, y):
@@ -210,7 +252,7 @@ class NightRaidView(arcade.View):
         self.sheet_title.draw()
         self.briefing_txt.draw()
         self.allies_txt.draw()
-        arcade.draw_line(240, 422, 1040, 422, PALETTE["ink_soft"], 1)
+        arcade.draw_line(240, self._sep_y, 1040, self._sep_y, PALETTE["ink_soft"], 1)
         self.stage_title.draw()
         self.log_txt.draw()
 
@@ -219,3 +261,5 @@ class NightRaidView(arcade.View):
         if self.btn_back.visible:
             self.btn_back.draw()
         self.ink_stamp.draw()
+        self.tooltip.draw()
+

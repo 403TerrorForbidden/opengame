@@ -8,9 +8,9 @@ from ui.widgets import (
     FONT_MONO,
     PALETTE,
     CrispText,
+    HoverTooltip,
     TypewriterActionItem,
     UIButton,
-    clip_text,
     draw_bakelite_casing,
     draw_paper_slip,
 )
@@ -27,13 +27,14 @@ class _RadioToggleSwitch:
         self.action_id = action_id
         self.hovered = False
         self.is_on = False
+        text_w = max(80, w - 58)
         self.cap_txt = CrispText(
-            caption, x + 46, y + h - 14, PALETTE["paper_dark"], 12,
-            anchor_y="center", bold=True, font_name=FONT_MONO,
+            caption, x + 46, y + h - 13, PALETTE["paper_dark"], 12,
+            width=text_w, anchor_y="center", bold=True, font_name=FONT_MONO,
         )
         self.val_txt = CrispText(
-            "", x + 46, y + 14, PALETTE["vfd_green"], 12,
-            anchor_y="center", bold=True, font_name=FONT_BOOK,
+            "", x + 46, y + 13, PALETTE["vfd_green"], 12,
+            width=text_w, anchor_y="center", bold=True, font_name=FONT_BOOK,
         )
 
     def set_value(self, text: str, is_on: bool = False, alert: bool = False) -> None:
@@ -54,7 +55,6 @@ class _RadioToggleSwitch:
         arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by, by + bh, bg)
         arcade.draw_lrbt_rectangle_outline(bx, bx + bw, by, by + bh, brd, 1)
 
-        # Металлический рычаг тумблера слева
         kx = bx + 22
         ky = by + bh // 2
         arcade.draw_circle_filled(kx, ky, 10, (56, 54, 48))
@@ -79,6 +79,7 @@ class RadioSwitchboardOverlay:
         self.half = 1
         self.action = "tail"
         self.lethal = False
+        self.tooltip = HoverTooltip(screen_w, screen_h)
 
         cx, cy = screen_w // 2, screen_h // 2
         self.box_x = cx - 440
@@ -86,44 +87,52 @@ class RadioSwitchboardOverlay:
         self.box_w = 880
         self.box_h = 592
 
-        # Левая панель радиостанции: экран, шкала частоты, S-метр, 4 физических тумблера
+        # Геометрия VFD-экрана и строго разделённых внутренних секций
+        sx0, sx1 = self.box_x + 32, self.box_x + 436
+        sy0, sy1 = self.box_y + 290, self.box_y + self.box_h - 48
+        self._vfd_rect = (sx0, sy0, sx1, sy1)
+        self._orders_box = (sx0 + 10, sy0 + 78, sx1 - 10, sy1 - 106)
+        self._status_box = (sx0 + 10, sy0 + 8, sx1 - 10, sy0 + 70)
+
         self.plate_lbl = CrispText(
             "РАДИОСТАНЦИЯ «ЛЁН-В» · МИНСВЯЗИ СССР · КАНАЛ 154.2 МГц",
-            self.box_x + 30, self.box_y + self.box_h - 24, PALETTE["paper_dark"], 12,
-            anchor_y="center", bold=True, font_name=FONT_MONO,
+            self.box_x + 30, self.box_y + self.box_h - 25, PALETTE["paper_dark"], 12,
+            width=self.box_w - 60, anchor_y="center", bold=True, font_name=FONT_MONO,
         )
         self.freq_lbl = CrispText(
             "150       152       154.2 МГц       156       158",
-            self.box_x + 234, self.box_y + self.box_h - 68, PALETTE["amber_dial"], 12,
-            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_MONO,
+            (sx0 + sx1) // 2, sy1 - 16, PALETTE["amber_dial"], 12,
+            width=(sx1 - sx0 - 24), anchor_x="center", anchor_y="center", bold=True, font_name=FONT_MONO,
         )
         self.vfd_title = CrispText(
-            "ПРИЁМО-ПЕРЕДАТЧИК В СЕТИ  ·  1 НАРЯД НА ОПЕРАТИВНИКА",
-            self.box_x + 42, self.box_y + self.box_h - 144, PALETTE["vfd_green"], 12,
-            anchor_y="center", bold=True, font_name=FONT_MONO,
+            "ПРИЁМО-ПЕРЕДАТЧИК В СЕТИ  ·  1 НАРЯД НА СЫЩИКА",
+            sx0 + 12, sy1 - 92, PALETTE["vfd_green"], 12,
+            width=(sx1 - sx0 - 24), anchor_y="center", bold=True, font_name=FONT_MONO,
         )
         self.orders_lbl = CrispText(
-            "", self.box_x + 42, self.box_y + self.box_h - 172, PALETTE["paper"], 12,
-            width=384, multiline=True, anchor_y="top", font_name=FONT_MONO,
+            "", self._orders_box[0] + 4, self._orders_box[3] - 4, PALETTE["paper"], 12,
+            width=(self._orders_box[2] - self._orders_box[0] - 8),
+            multiline=True, max_lines=3, anchor_y="top", font_name=FONT_MONO,
         )
         self.status_lbl = CrispText(
             "Выберите параметры тумблерами и укажите цель в списке позывных.",
-            self.box_x + 42, self.box_y + self.box_h - 236, PALETTE["amber_dial"], 12,
-            width=384, multiline=True, anchor_y="top", bold=True, font_name=FONT_BOOK,
+            self._status_box[0] + 4, self._status_box[3] - 4, PALETTE["amber_dial"], 12,
+            width=(self._status_box[2] - self._status_box[0] - 8),
+            multiline=True, max_lines=3, anchor_y="top", bold=True, font_name=FONT_BOOK,
         )
 
-        # 4 физических тумблера под экраном рации
+        # 4 физических тумблера строго ниже нижней границы VFD-экрана (sy0 = box_y + 290)
         sw_x = self.box_x + 32
         self.switches = [
-            _RadioToggleSwitch(sw_x, self.box_y + 228, 404, 48, "ПОЗЫВНОЙ ОПЕРАТИВНИКА", "toggle_agent"),
-            _RadioToggleSwitch(sw_x, self.box_y + 172, 404, 48, "ВРЕМЯ ВЫХОДА В СЕКТОР", "toggle_half"),
-            _RadioToggleSwitch(sw_x, self.box_y + 116, 404, 48, "ПОСТАВЛЕННАЯ ЗАДАЧА", "toggle_act"),
-            _RadioToggleSwitch(sw_x, self.box_y + 60, 404, 48, "ПРИМЕНЕНИЕ ТАБЕЛЬНОГО", "toggle_lethal"),
+            _RadioToggleSwitch(sw_x, self.box_y + 230, 404, 50, "ПОЗЫВНОЙ ОПЕРАТИВНИКА", "toggle_agent"),
+            _RadioToggleSwitch(sw_x, self.box_y + 174, 404, 50, "ВРЕМЯ ВЫХОДА В СЕКТОР", "toggle_half"),
+            _RadioToggleSwitch(sw_x, self.box_y + 118, 404, 50, "ПОСТАВЛЕННАЯ ЗАДАЧА", "toggle_act"),
+            _RadioToggleSwitch(sw_x, self.box_y + 62, 404, 50, "ПРИМЕНЕНИЕ ТАБЕЛЬНОГО", "toggle_lethal"),
         ]
         self._sync_switches()
 
         self.close_btn = UIButton(
-            sw_x, self.box_y + 14, 404, 36, "Отбой связи · Закрыть рацию (ESC)", "close",
+            sw_x, self.box_y + 14, 404, 38, "Отбой связи · Закрыть рацию (ESC)", "close",
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
             border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER,
         )
@@ -131,8 +140,8 @@ class RadioSwitchboardOverlay:
         # Правая сторона: решётка динамика сверху + бумажный планшет позывных снизу
         self.slip_title = CrispText(
             "ПЛАНШЕТ ПОЗЫВНЫХ (НАЗНАЧИТЬ ЦЕЛЬ)",
-            self.box_x + 470, self.box_y + 448, PALETTE["red_dim"], 12,
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            self.box_x + 468, self.box_y + 448, PALETTE["red_dim"], 12,
+            width=372, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.target_items: list[TypewriterActionItem] = []
         self._build_target_list()
@@ -148,16 +157,21 @@ class RadioSwitchboardOverlay:
         self.target_items.clear()
         living = [c for c in self.state.characters.values() if c.alive and not c.exiled]
         rx = self.box_x + 464
-        rw = 372
+        rw = 376
         for idx, c in enumerate(living[:11]):
             ry = self.box_y + 394 - idx * 33
             assigned_badge = self._assigned_badge_for(c.char_id)
             key_hint = " [КЛ]" if c.has_key else ""
+            full_lbl = f"{idx + 1:02d}. {c.name}{key_hint}"
+            tip = f"{c.name} ({c.profession})" + (" — есть запасной ключ" if c.has_key else " — без ключа (риск шума при обыске)")
+            if assigned_badge:
+                tip += f" | Назначено: {assigned_badge}"
             self.target_items.append(
                 TypewriterActionItem(
                     rx, ry, rw, 30,
-                    clip_text(f"{idx + 1:02d}. {c.name}{key_hint}", 32), f"send:{c.char_id}",
+                    full_lbl, f"send:{c.char_id}",
                     font_size=12, font_name=FONT_MONO, badge=assigned_badge, selected=bool(assigned_badge),
+                    tooltip_text=tip,
                 )
             )
 
@@ -199,6 +213,12 @@ class RadioSwitchboardOverlay:
             sw.on_mouse_motion(x, y)
         for item in self.target_items:
             item.on_mouse_motion(x, y)
+        extras = [
+            (self.orders_lbl, self._orders_box),
+            (self.status_lbl, self._status_box),
+            (self.vfd_title, (self._vfd_rect[0], self._vfd_rect[3] - 106, self._vfd_rect[2], self._vfd_rect[3] - 78)),
+        ]
+        self.tooltip.update_from_items([self.close_btn, *self.target_items], x, y, extra_texts=extras)
 
     def on_mouse_press(self, x: float, y: float) -> bool:
         if self.close_btn.contains(x, y):
@@ -224,7 +244,7 @@ class RadioSwitchboardOverlay:
                     t_name = self.state.characters[cid].name
                     callsign = "ВЕТЕРАН" if self.agent_id == "veteran" else "СТАЖЁР"
                     roman = "I" if self.half == 1 else "II"
-                    self.status_lbl.text = clip_text(f"ПРИНЯТО В ЭФИР ({callsign}): {t_name}, {roman} пол. ночи.", 58)
+                    self.status_lbl.text = f"ПРИНЯТО ({callsign}): {t_name}, {roman} пол. ночи."
                     self._refresh_orders_summary()
                 else:
                     self.status_lbl.text = "КАНАЛ МОЛЧИТ: этот оперативник выбыл из строя!"
@@ -236,43 +256,38 @@ class RadioSwitchboardOverlay:
         bx, by, bw, bh = self.box_x, self.box_y, self.box_w, self.box_h
         draw_bakelite_casing(bx, by, bw, bh, screen_h=0)
 
-        # Заводская металлическая шильда сверху корпуса
         arcade.draw_lrbt_rectangle_filled(bx + 22, bx + bw - 22, by + bh - 38, by + bh - 12, (24, 21, 18))
         arcade.draw_lrbt_rectangle_outline(bx + 22, bx + bw - 22, by + bh - 38, by + bh - 12, PALETTE["gold"], 1)
         self.plate_lbl.draw()
 
-        # Утопленный экран рации «Лён-В» (шкала частоты + люминофорный дисплей эфира)
-        sx0, sx1 = bx + 32, bx + 436
-        sy0, sy1 = by + 286, by + bh - 48
+        sx0, sy0, sx1, sy1 = self._vfd_rect
         arcade.draw_lrbt_rectangle_filled(sx0, sx1, sy0, sy1, PALETTE["vfd_bg"])
         arcade.draw_lrbt_rectangle_outline(sx0, sx1, sy0, sy1, PALETTE["amber_dial"], 2)
         arcade.draw_lrbt_rectangle_outline(sx0 - 3, sx1 + 3, sy0 - 3, sy1 + 3, (78, 72, 58), 1)
 
-        # Окошко аналоговой шкалы настройки (верхняя часть экрана рации)
-        dial_y0 = sy1 - 58
+        dial_y0 = sy1 - 54
         arcade.draw_lrbt_rectangle_filled(sx0 + 6, sx1 - 6, dial_y0, sy1 - 6, (14, 18, 15))
-        arcade.draw_line(sx0 + 16, dial_y0 + 18, sx1 - 16, dial_y0 + 18, (110, 96, 56), 1)
+        arcade.draw_line(sx0 + 16, dial_y0 + 16, sx1 - 16, dial_y0 + 16, (110, 96, 56), 1)
         for tx in range(sx0 + 22, sx1 - 20, 14):
             h_tick = 10 if ((tx - sx0) % 42 == 22) else 5
-            arcade.draw_line(tx, dial_y0 + 18 - h_tick // 2, tx, dial_y0 + 18 + h_tick, PALETTE["amber_dial"], 1)
-        # Красная стрелка частоты на 154.2 МГц (смещается при переключении смены/задачи)
+            arcade.draw_line(tx, dial_y0 + 16 - h_tick // 2, tx, dial_y0 + 16 + h_tick, PALETTE["amber_dial"], 1)
         needle_x = sx0 + 202 + (24 if self.half == 2 else 0) + (14 if self.action == "search" else 0)
-        arcade.draw_line(needle_x, dial_y0 + 4, needle_x, dial_y0 + 30, PALETTE["stamp_red"], 3)
+        arcade.draw_line(needle_x, dial_y0 + 4, needle_x, dial_y0 + 28, PALETTE["stamp_red"], 3)
 
-        # Индикаторы несущей и допуска огня + столбики S-метра
-        arcade.draw_circle_filled(sx0 + 18, dial_y0 - 16, 5, (84, 214, 102))
-        arcade.draw_circle_filled(sx1 - 22, dial_y0 - 16, 5, (218, 52, 42) if self.lethal else (64, 36, 32))
+        arcade.draw_circle_filled(sx0 + 18, dial_y0 - 14, 5, (84, 214, 102))
+        arcade.draw_circle_filled(sx1 - 22, dial_y0 - 14, 5, (218, 52, 42) if self.lethal else (64, 36, 32))
         for bar_i in range(6):
             bar_x = sx1 - 92 + bar_i * 10
             bar_h = 6 + bar_i * 2
-            arcade.draw_lrbt_rectangle_filled(bar_x, bar_x + 6, dial_y0 - 20, dial_y0 - 20 + bar_h, PALETTE["vfd_green"])
+            arcade.draw_lrbt_rectangle_filled(bar_x, bar_x + 6, dial_y0 - 18, dial_y0 - 18 + bar_h, PALETTE["vfd_green"])
 
-        arcade.draw_line(sx0 + 8, dial_y0 - 30, sx1 - 8, dial_y0 - 30, (54, 78, 58), 1)
-        # Тонкие линии сетки/сканлайнов люминофорного экрана
-        for gy in range(sy0 + 12, dial_y0 - 34, 18):
-            arcade.draw_line(sx0 + 8, gy, sx1 - 8, gy, (32, 50, 38), 1)
+        arcade.draw_line(sx0 + 8, dial_y0 - 26, sx1 - 8, dial_y0 - 26, (54, 78, 58), 1)
+        ox0, oy0, ox1, oy1 = self._orders_box
+        sx_b0, sy_b0, sx_b1, sy_b1 = self._status_box
+        arcade.draw_lrbt_rectangle_outline(ox0, ox1, oy0, oy1, (48, 72, 54), 1)
+        arcade.draw_lrbt_rectangle_filled(sx_b0, sx_b1, sy_b0, sy_b1, (14, 22, 17))
+        arcade.draw_lrbt_rectangle_outline(sx_b0, sx_b1, sy_b0, sy_b1, (86, 108, 78), 1)
 
-        # Перфорированная решётка динамика (правый верх рации)
         sp_x0, sp_x1 = bx + 454, bx + bw - 28
         sp_y0, sp_y1 = by + 474, by + bh - 48
         arcade.draw_lrbt_rectangle_filled(sp_x0, sp_x1, sp_y0, sp_y1, (22, 20, 18))
@@ -280,7 +295,6 @@ class RadioSwitchboardOverlay:
         for row_y in range(sp_y0 + 10, sp_y1 - 8, 10):
             arcade.draw_line(sp_x0 + 12, row_y, sp_x1 - 12, row_y, (10, 9, 8), 3)
 
-        # Бумажный планшет позывных (правая сторона)
         draw_paper_slip(bx + 454, by + 14, 398, 450, title_bar=True)
 
         self.freq_lbl.draw()
@@ -294,3 +308,4 @@ class RadioSwitchboardOverlay:
         self.slip_title.draw()
         for item in self.target_items:
             item.draw()
+        self.tooltip.draw()

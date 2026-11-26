@@ -11,6 +11,7 @@ from ui.widgets import (
     FONT_MONO,
     PALETTE,
     CrispText,
+    HoverTooltip,
     UIButton,
     draw_dossier_panel,
     draw_star,
@@ -18,7 +19,7 @@ from ui.widgets import (
 
 
 class MapOverlay:
-    """Топографическая карта совхоза «Заря-12» со всеми объектами (3 интеллигенции, 3 самогонщиков, 3 культа) и точными маршрутами."""
+    """Топографическая карта совхоза «Заря-12» со всеми объектами и точными маршрутами."""
 
     def __init__(self, map_texture: arcade.Texture | None, map_data: dict, state: GameState, screen_w: int, screen_h: int):
         self.texture = map_texture
@@ -29,6 +30,7 @@ class MapOverlay:
         self.screen_h = screen_h
         self.hovered_obj: dict | None = None
         self.show_tracks = True
+        self.tooltip = HoverTooltip(screen_w, screen_h)
 
         self.close_btn = UIButton(
             screen_w - 175, screen_h - 54, 150, 38, "Закрыть (ESC)", "close",
@@ -40,19 +42,21 @@ class MapOverlay:
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"],
             border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_BOOK,
         )
-        self.sector_lbl = CrispText("", 336, screen_h - 35, PALETTE["amber_dial"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER)
+        self.sector_lbl = CrispText(
+            "", 332, screen_h - 35, PALETTE["amber_dial"], 13,
+            width=755, anchor_y="center", bold=True, font_name=FONT_HEADER,
+        )
         self.map_title_lbl = CrispText(
             "ТОПОГРАФИЧЕСКАЯ СХЕМА // СОВХОЗ «ЗАРЯ-12» · М 1:10 000",
-            66, screen_h - 92, PALETTE["red_dim"], 13, bold=True, font_name=FONT_MONO,
+            66, screen_h - 92, PALETTE["red_dim"], 13, width=680, bold=True, font_name=FONT_MONO,
         )
         self.legend_lbl = CrispText(
             "■ Изба жителя   ◆ Объект интеллигенции   ● Точка артели   ▲ Сектор культа   ★ Пост МВД",
-            screen_w // 2, 54, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO,
+            screen_w // 2, 54, PALETTE["ink_soft"], 12, width=screen_w - 140, anchor_x="center", bold=True, font_name=FONT_MONO,
         )
-        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, bold=True, font_name=FONT_HEADER)
-        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, multiline=True, width=540, anchor_y="top", font_name=FONT_BODY)
+        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, width=552, bold=True, font_name=FONT_HEADER)
+        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, multiline=True, max_lines=6, width=552, anchor_y="top", font_name=FONT_BODY)
 
-        # Сопоставляем избы по лучам с жителями и синхронизируем house_x/house_y с объектами карты
         self.house_resident_map = {}
         house_objs = [o for o in self.objects if o.get("type") == "house"]
         chars = list(self.state.characters.values())
@@ -66,7 +70,6 @@ class MapOverlay:
                 match.house_x = float(h_obj.get("x", match.house_x))
                 match.house_y = float(h_obj.get("y", match.house_y))
 
-        # Точки интереса по loc_key и по (type, ray)
         self._loc_points: dict[str, tuple[float, float]] = {}
         self._type_ray_points: dict[tuple[str, int], tuple[float, float]] = {}
         for o in self.objects:
@@ -79,7 +82,6 @@ class MapOverlay:
             if otype and oray in (1, 2, 3):
                 self._type_ray_points[(otype, int(oray))] = (ox, oy)
 
-        # Статические подписи для объектов (без пересоздания каждый кадр)
         self._obj_labels: list[CrispText] = []
         for o in self.objects:
             ox, oy = round(float(o.get("x", 0))), round(float(o.get("y", 0)))
@@ -88,14 +90,12 @@ class MapOverlay:
                 short_txt = res.name.split()[-1]
             else:
                 short_txt = o.get("label", "").split("(")[0].strip()
-                if len(short_txt) > 18:
-                    short_txt = short_txt[:17].rstrip() + "…"
             self._obj_labels.append(
-                CrispText(short_txt, ox, oy - 19, PALETTE["ink"], 12, anchor_x="center", bold=True, font_name=FONT_BOOK)
+                CrispText(short_txt, ox, oy - 19, PALETTE["ink"], 12, width=142, anchor_x="center", bold=True, font_name=FONT_BOOK)
             )
         self._sector_labels = [
             CrispText("СЕКТОР I · ЗАПАД", 210, screen_h - 122, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
-            CrispText("СЕКТОР II · СЕВЕР", screen_w // 2, screen_h - 92, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
+            CrispText("СЕКТОР II · СЕВЕР", screen_w // 2, screen_h - 122, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
             CrispText("СЕКТОР III · ВОСТОК", screen_w - 210, screen_h - 122, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
         ]
 
@@ -107,6 +107,10 @@ class MapOverlay:
             if math.hypot(obj.get("x", 0) - x, obj.get("y", 0) - y) <= 24:
                 self.hovered_obj = obj
                 break
+        extras = [
+            (self.sector_lbl, (332, self.screen_h - 54, self.screen_w - 190, self.screen_h - 16)),
+        ]
+        self.tooltip.update_from_items([self.close_btn, self.tracks_btn], x, y, extra_texts=extras)
 
     def on_mouse_press(self, x: float, y: float) -> bool:
         if self.tracks_btn.contains(x, y):
@@ -154,32 +158,26 @@ class MapOverlay:
 
     def _draw_topographic_canvas(self) -> None:
         draw_dossier_panel(40, 40, self.screen_w - 80, self.screen_h - 110, title_bar=False)
-        # Координатная километровая сетка
         for gx in range(120, self.screen_w - 80, 110):
             arcade.draw_line(gx, 70, gx, self.screen_h - 90, (*PALETTE["paper_rule"], 80), 1)
         for gy in range(100, self.screen_h - 90, 90):
             arcade.draw_line(60, gy, self.screen_w - 60, gy, (*PALETTE["paper_rule"], 80), 1)
 
-        # Речка и заболоченная пойма на востоке
         river_pts = [(118, 560), (260, 510), (430, 445), (610, 385), (790, 310), (960, 235), (1140, 145)]
         for i in range(len(river_pts) - 1):
             arcade.draw_line(river_pts[i][0], river_pts[i][1], river_pts[i + 1][0], river_pts[i + 1][1], (116, 148, 156, 175), 5)
 
-        # Изогипсы рельефа вокруг 3 очагов тайги
         for cx_r, cy_r, rad in ((175, 475, 52), (640, 585, 58), (1075, 295, 54)):
             arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2, rad * 1.4, (*PALETTE["ink_soft"], 95), 1)
             arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2.8, rad * 1.9, (*PALETTE["ink_soft"], 65), 1)
 
-        # Лучи оперативных направлений от Поста МВД (640, 320)
         hq_x, hq_y = 640, 320
         for tx, ty in ((175, 475), (640, 605), (1075, 295)):
             arcade.draw_line(hq_x, hq_y, tx, ty, (*PALETTE["ink_soft"], 110), 1)
 
-        # Центральный пост милиции
         draw_star(hq_x, hq_y, 13, PALETTE["stamp_red"])
         arcade.draw_circle_outline(hq_x, hq_y, 16, PALETTE["ink"], 1)
 
-        # Все объекты карты с типовыми значками
         for o in self.objects:
             ox, oy = round(float(o.get("x", 0))), round(float(o.get("y", 0)))
             otype = o.get("type", "house")
@@ -194,16 +192,13 @@ class MapOverlay:
                 arcade.draw_lrbt_rectangle_filled(ox - 8, ox + 8, oy - 8, oy + 8, col)
                 arcade.draw_lrbt_rectangle_outline(ox - 8, ox + 8, oy - 8, oy + 8, PALETTE["paper"], 1)
             elif otype == "intel":
-                # Ромб интеллигенции
                 pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
                 arcade.draw_polygon_filled(pts, (46, 98, 122))
                 arcade.draw_polygon_outline(pts, PALETTE["ink"], 1)
             elif otype == "moonshine":
-                # Круг артели самогонщиков
                 arcade.draw_circle_filled(ox, oy, 8, PALETTE["gold"])
                 arcade.draw_circle_outline(ox, oy, 8, PALETTE["ink"], 1)
             elif otype == "cult":
-                # Треугольник сектора культа
                 pts = [(ox, oy + 11), (ox + 10, oy - 8), (ox - 10, oy - 8)]
                 arcade.draw_polygon_filled(pts, PALETTE["red_dim"])
                 arcade.draw_polygon_outline(pts, PALETTE["gold"], 1)
@@ -254,20 +249,25 @@ class MapOverlay:
                 title_str = f"{self.hovered_obj.get('label', 'Объект')} ({otype_lbl})"
                 desc_str = self.hovered_obj.get("desc", f"Сектор {self.hovered_obj.get('ray', '?')}. Назначьте сюда сыщиков по рации для перехвата улик и следов.")
 
-            bw, bh = 580, 168
+            bw = 580
+            self.tip_title.width = bw - 28
+            self.tip_title.text = title_str
+            self.tip_desc.width = bw - 28
+            self.tip_desc.text = desc_str
+            desc_h = self.tip_desc.measure_rendered_height()
+            bh = max(136, min(250, 62 + desc_h))
+
             bx = round(min(self.screen_w - bw - 30, max(30, hx - bw // 2)))
             by = hy + 28 if hy < self.screen_h - (bh + 50) else hy - bh - 22
             by = round(max(30, min(by, self.screen_h - bh - 30)))
 
             draw_dossier_panel(bx, by, bw, bh, title_bar=True, ruled=True)
-            self.tip_title.text = title_str
-            self.tip_title.x, self.tip_title.y = bx + 14, by + bh - 22
+            self.tip_title.x, self.tip_title.y = bx + 14, by + bh - 18
             self.tip_title.draw()
 
-            self.tip_desc.text = desc_str
             self.tip_desc.x, self.tip_desc.y = bx + 14, by + bh - 44
-            self.tip_desc.width = bw - 28
             self.tip_desc.draw()
 
         self.tracks_btn.draw()
         self.close_btn.draw()
+        self.tooltip.draw()

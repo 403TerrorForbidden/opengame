@@ -38,7 +38,7 @@ class DutyDeskScene:
 
         c_cfg = self.win_cfg.get("character", {})
         self.char_x = float(c_cfg.get("x", SCREEN_WIDTH // 2))
-        self.char_target_y = float(c_cfg.get("target_y", SCREEN_HEIGHT // 2 + 20))
+        self.char_target_y = max(410.0, float(c_cfg.get("target_y", 418.0)))
         self.char_hidden_y = float(c_cfg.get("hidden_y", -300))
         self.char_scale = float(c_cfg.get("scale", 0.95))
         self.visitor_cur_y = self.char_hidden_y

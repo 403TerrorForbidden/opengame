@@ -11,9 +11,9 @@ from ui.widgets import (
     FONT_MONO,
     PALETTE,
     CrispText,
+    HoverTooltip,
     TypewriterActionItem,
     UIButton,
-    clip_text,
     draw_bakelite_casing,
     draw_dossier_panel,
     draw_paper_slip,
@@ -28,6 +28,7 @@ class DayPhoneOverlay:
         self.inter_ctrl = inter_ctrl
         self.screen_w = screen_w
         self.screen_h = screen_h
+        self.tooltip = HoverTooltip(screen_w, screen_h)
 
         remaining = self._remaining_budget()
         self.draft_queue: list[str] = [
@@ -53,13 +54,13 @@ class DayPhoneOverlay:
         )
         self.title_text = CrispText(
             "КОММУТАТОР «ПОСТ-1» // ВЫЗОВ СВИДЕТЕЛЕЙ НА СМЕНУ",
-            cx - 396, cy + 274, PALETTE["amber_dial"], 14, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            cx - 396, cy + 274, PALETTE["amber_dial"], 14, width=630, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.budget_text = CrispText(
-            "", cx + 68, cy + 230, PALETTE["vfd_green"], 13, anchor_y="center", bold=True, font_name=FONT_MONO,
+            "", cx + 68, cy + 228, PALETTE["vfd_green"], 13, width=316, anchor_y="center", bold=True, font_name=FONT_MONO,
         )
         self.queue_text = CrispText(
-            "", cx + 72, cy + 88, PALETTE["ink"], 13, width=308, multiline=True,
+            "", cx + 72, cy + 88, PALETTE["ink"], 13, width=308, multiline=True, max_lines=11,
             anchor_y="top", bold=True, font_name=FONT_BODY,
         )
         self.char_btns: list[TypewriterActionItem] = []
@@ -97,11 +98,13 @@ class DayPhoneOverlay:
             tag_s = f"[{'|'.join(tags)}]" if tags else ""
             can_add = in_q or (len(self.draft_queue) < remaining)
             self._jack_coords.append((cx - 384, y + 16, in_q))
+            tip = f"{c.name} — {c.profession}" + (f" {tag_s}" if tag_s else "")
             self.char_btns.append(
                 TypewriterActionItem(
                     cx - 358, y, 388, 32,
-                    clip_text(f"{num_str}{c.name}", 29), f"toggle:{c.char_id}",
+                    f"{num_str}{c.name}", f"toggle:{c.char_id}",
                     font_size=12, font_name=FONT_BOOK, bold=in_q, badge=tag_s, selected=in_q, enabled=can_add,
+                    tooltip_text=tip,
                 )
             )
 
@@ -137,6 +140,12 @@ class DayPhoneOverlay:
         self.confirm_btn.on_mouse_motion(x, y)
         for b in self.char_btns:
             b.on_mouse_motion(x, y)
+        cx, cy = self.screen_w // 2, self.screen_h // 2
+        extras = [
+            (self.budget_text, (cx + 56, cy + 210, cx + 396, cy + 246)),
+            (self.queue_text, (cx + 56, cy - 216, cx + 396, cy + 100)),
+        ]
+        self.tooltip.update_from_items([self.close_btn, self.confirm_btn, *self.char_btns], x, y, extra_texts=extras)
 
     def on_mouse_press(self, x: float, y: float) -> str:
         if self.close_btn.contains(x, y):
@@ -181,7 +190,6 @@ class DayPhoneOverlay:
         cx, cy = self.screen_w // 2, self.screen_h // 2
         draw_bakelite_casing(cx - 426, cy - 308, 852, 616, screen_h=44)
 
-        # Поле абонентского планшета слева (штекерные гнёзда + бумажная карточка списка)
         arcade.draw_lrbt_rectangle_filled(cx - 404, cx + 42, cy - 270, cy + 240, (30, 26, 22))
         arcade.draw_lrbt_rectangle_outline(cx - 404, cx + 42, cy - 270, cy + 240, PALETTE["gold"], 1)
         draw_dossier_panel(cx - 364, cy - 262, 398, 494, title_bar=False, ruled=True)
@@ -191,7 +199,6 @@ class DayPhoneOverlay:
             if plugged:
                 arcade.draw_circle_filled(jx, jy, 4, PALETTE["amber_dial"])
 
-        # Табло лимита + дисковый набиратель + квитанция наряда справа
         arcade.draw_lrbt_rectangle_filled(cx + 56, cx + 396, cy + 210, cy + 246, PALETTE["vfd_bg"])
         arcade.draw_lrbt_rectangle_outline(cx + 56, cx + 396, cy + 210, cy + 246, PALETTE["amber_dial"], 1)
         self._draw_rotary_dial(cx + 226, cy + 154)
@@ -204,3 +211,4 @@ class DayPhoneOverlay:
         self.confirm_btn.draw()
         for b in self.char_btns:
             b.draw()
+        self.tooltip.draw()

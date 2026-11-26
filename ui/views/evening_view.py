@@ -16,9 +16,9 @@ from ui.widgets import (
     FONT_POSTER,
     PALETTE,
     CrispText,
+    HoverTooltip,
     TypewriterActionItem,
     UIButton,
-    clip_text,
     draw_dossier_panel,
     draw_paper_slip,
     draw_soviet_calendar,
@@ -30,7 +30,7 @@ SCREEN_HEIGHT = 720
 _EVENING_STAGE_NOTES = {
     1: "Обстановка в посёлке внешне спокойная",
     2: "Над просеками заметен сладкий печной дым",
-    3: "В селе тревожно — тепло из-под земли усиливается",
+    3: "В селе тревожно — мельничная закваска бродит, а с просеки тянет гарью",
     4: "РИТУАЛ НА ГРАНИ СРЫВА — ДЕЙСТВУЙТЕ СЕЙЧАС!",
 }
 
@@ -58,58 +58,59 @@ class EveningView(arcade.View):
 
         self.selected_cid: str | None = None
         self.radio_overlay: RadioSwitchboardOverlay | None = None
+        self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
 
         self.top_bar_text = CrispText(
             "", 28, SCREEN_HEIGHT - 22, PALETTE["paper"], 13,
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            width=1220, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.note_header = CrispText(
             "СРОЧНАЯ ТЕЛЕГРАММА // ДЕЖУРНАЯ ЧАСТЬ",
-            58, 650, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            58, 650, PALETTE["red_dim"], 13, width=1164, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.note_text = CrispText(
             "", 58, 626, PALETTE["ink"], 13,
-            width=1164, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            width=1164, multiline=True, max_lines=2, anchor_y="top", font_name=FONT_BODY,
         )
 
         # Заголовки трёх зон стола (Картотека / Оперстол / Квитанция Сельпо)
         self.roster_header = CrispText(
             "КАРТОТЕКА ЖИТЕЛЕЙ (ВЫБОР)",
-            58, 554, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            58, 554, PALETTE["red_dim"], 13, width=400, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.ops_header = CrispText(
             "ОПЕРАТИВНЫЙ СТОЛ // ЗАРЯ-12",
-            504, 554, PALETTE["amber_dial"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            504, 554, PALETTE["amber_dial"], 13, width=408, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.shop_header = CrispText(
             "СЕЛЬПО · ТОВАРНЫЙ ТАЛОН",
-            960, 554, PALETTE["red_dim"], 13, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            960, 554, PALETTE["red_dim"], 13, width=280, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
 
         # Центр: досье выбранного жителя на бумажном листке + сводка нарядов на сукне
         self.target_title = CrispText(
-            "", 514, 514, PALETTE["red_dim"], 14, width=386, multiline=True, anchor_y="top",
+            "", 514, 514, PALETTE["red_dim"], 14, width=384, multiline=False, anchor_y="top",
             bold=True, font_name=FONT_HEADER,
         )
         self.target_meta = CrispText(
-            "", 514, 484, PALETTE["ink"], 13, width=386, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "", 514, 484, PALETTE["ink"], 13, width=384, multiline=True, max_lines=3, anchor_y="top", font_name=FONT_BODY,
         )
         self.orders_summary = CrispText(
-            "", 508, 392, PALETTE["paper"], 12, width=400, multiline=True, anchor_y="top", font_name=FONT_MONO,
+            "", 508, 392, PALETTE["paper"], 12, width=400, multiline=True, max_lines=3, anchor_y="top", font_name=FONT_MONO,
         )
         self.raid_hint = CrispText(
-            "", 508, 192, PALETTE["paper_dark"], 12, width=400, multiline=True, anchor_y="top", bold=True, font_name=FONT_BOOK,
+            "", 508, 192, PALETTE["paper_dark"], 12, width=400, multiline=True, max_lines=2, anchor_y="top", bold=True, font_name=FONT_BOOK,
         )
 
         # Правый лист: товарная квитанция сельпо, остатки сейфа и атмосферная пометка
         self.inventory_text = CrispText(
-            "", 956, 522, PALETTE["ink"], 13, width=282, multiline=True, anchor_y="top", font_name=FONT_MONO,
+            "", 956, 522, PALETTE["ink"], 13, width=282, multiline=True, max_lines=4, anchor_y="top", font_name=FONT_MONO,
         )
         self.status_text = CrispText(
-            "", 956, 290, PALETTE["stamp_red"], 12, width=282, multiline=True, anchor_y="top", bold=True, font_name=FONT_BOOK,
+            "", 956, 290, PALETTE["stamp_red"], 12, width=282, multiline=True, max_lines=3, anchor_y="top", bold=True, font_name=FONT_BOOK,
         )
         self.stage_note_lbl = CrispText(
-            "", 956, 214, PALETTE["ink_soft"], 12, width=182, multiline=True, anchor_y="top", italic=True, font_name=FONT_BODY,
+            "", 956, 214, PALETTE["ink_soft"], 12, width=182, multiline=True, max_lines=3, anchor_y="top", italic=True, font_name=FONT_BODY,
         )
 
         self.roster_items: list[TypewriterActionItem] = []
@@ -124,6 +125,7 @@ class EveningView(arcade.View):
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
             border_color=PALETTE["gold"], text_color=PALETTE["paper"],
             font_size=12, font_name=FONT_HEADER,
+            tooltip_text="Устранить выбранного жителя руками контакта (стоит 1 бут. водки, лимит на операцию, повышает тревогу в селе).",
         )
         self.hayloft_btn = UIButton(
             504, 248, 408, 36, "Встреча на сеновале с выбранной", "hayloft",
@@ -169,10 +171,9 @@ class EveningView(arcade.View):
     def _rebuild_view_state(self) -> None:
         stage_num, _ = get_ritual_stage_info(self.state.ritual_progress)
         act_num = getattr(self.state, "act", 1)
-        self.top_bar_text.text = clip_text(
+        self.top_bar_text.text = (
             f"ВЕЧЕРНЕЕ ДЕЖУРСТВО · АКТ {act_num}/3 · СМЕНА {self.state.day}  |  "
-            f"Водка: {self.state.vodka}  |  Патроны: {self.state.bullets}  |  Подарки: {len(self.state.gifts)}",
-            98,
+            f"Водка: {self.state.vodka}  |  Патроны: {self.state.bullets}  |  Подарки: {len(self.state.gifts)}"
         )
         self.stage_note_lbl.text = _EVENING_STAGE_NOTES.get(stage_num, _EVENING_STAGE_NOTES[1])
         self.stage_note_lbl.color = PALETTE["stamp_red"] if stage_num >= 3 else PALETTE["ink_soft"]
@@ -180,9 +181,9 @@ class EveningView(arcade.View):
         crisis = getattr(self.state, "pending_crisis_text", "").strip()
         if self.state.active_note:
             mark = " [ИСПОЛНЕНО]" if self.state.active_note.completed else " [ЖДЁТ ИСПОЛНЕНИЯ]"
-            self.note_text.text = clip_text(f"{self.state.active_note.text}{mark}", 175)
+            self.note_text.text = f"{self.state.active_note.text}{mark}"
         elif crisis:
-            self.note_text.text = clip_text(f"[СОБЫТИЕ АКТА {act_num}] {crisis}", 175)
+            self.note_text.text = f"[СОБЫТИЕ АКТА {act_num}] {crisis}"
         else:
             self.note_text.text = "Входящих анонимных записок под дверью дежурной части сегодня не обнаружено."
 
@@ -207,11 +208,15 @@ class EveningView(arcade.View):
                 tags.append("X")
             tag_str = f"[{','.join(tags)}]" if tags else ""
             is_sel = (c.char_id == self.selected_cid)
+            tip_parts = [f"{c.name} — {c.profession} ({c.house_label})"]
+            if tag_str:
+                tip_parts.append(f"Пометки: {tag_str}")
             self.roster_items.append(
                 TypewriterActionItem(
                     52, 496 - idx * 36, 404, 31,
-                    clip_text(f"{idx + 1:02d}. {c.name}", 28), f"sel:{c.char_id}",
+                    f"{idx + 1:02d}. {c.name}", f"sel:{c.char_id}",
                     font_size=12, font_name=FONT_BOOK, bold=is_sel, badge=tag_str, selected=is_sel,
+                    tooltip_text=" · ".join(tip_parts),
                 )
             )
 
@@ -223,7 +228,7 @@ class EveningView(arcade.View):
                 else ("Расположен" if t.player_relation >= 20
                       else ("Настороже" if t.player_relation >= -10 else "Враждебен"))
             )
-            self.target_title.text = clip_text(f"ДЕЛО: {t.name} — {t.profession}", 36)
+            self.target_title.text = f"ДЕЛО: {t.name} — {t.profession}"
             self.target_meta.text = (
                 f"Адрес: {t.house_label}\n"
                 f"Доступ: {key_info}\n"
@@ -233,7 +238,8 @@ class EveningView(arcade.View):
             if t.gender == "F":
                 ready = (t.flirt_count >= 3 and t.player_relation >= 60)
                 self.hayloft_btn.set_label(
-                    "На сеновал с выбранной (готова)" if ready else f"Сеновал (симп. {t.flirt_count}/3, дов. {t.player_relation}/60)"
+                    "На сеновал с выбранной (готова)" if ready else f"Сеновал (симп. {t.flirt_count}/3, дов. {t.player_relation}/60)",
+                    tooltip_text="Ночная встреча на сеновале: требует 3 флирта и доверия >= 60.",
                 )
         else:
             self.target_title.text = "Нет доступных жителей"
@@ -243,19 +249,16 @@ class EveningView(arcade.View):
         self.psycho_btn.visible = self.state.psycho_contact_unlocked
 
         raid_ok, raid_reason = is_raid_ready(self.state)
-        self.raid_hint.text = clip_text(raid_reason, 96)
+        self.raid_hint.text = raid_reason
         self.raid_hint.color = PALETTE["amber_dial"] if raid_ok else PALETTE["paper_dark"]
         self.raid_btn.set_enabled(raid_ok)
         if raid_ok:
             self.raid_btn.bg_color = PALETTE["red_dim"]
             self.raid_btn.hover_color = PALETTE["stamp_red"]
             self.raid_btn.text_obj.color = PALETTE["paper"]
-            self.raid_btn.set_label(">> Начать ночной рейд на просеку")
+            self.raid_btn.set_label(">> Начать ночной рейд на просеку", tooltip_text=raid_reason)
         else:
-            self.raid_btn.set_label("Ночной рейд (сначала найдите сектор)")
-
-        if self.status_text.text:
-            self.status_text.text = clip_text(self.status_text.text, 84)
+            self.raid_btn.set_label("Ночной рейд (сначала найдите сектор)", tooltip_text=raid_reason)
 
         order_lines = ["НОЧНОЙ НАРЯД (1 смена/ночь):"]
         for aid, short_name in (("veteran", "Ветеран"), ("rookie", "Стажёр")):
@@ -291,6 +294,7 @@ class EveningView(arcade.View):
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         if self.radio_overlay:
+            self.tooltip.clear()
             self.radio_overlay.on_mouse_motion(x, y)
             return
         for item in self.roster_items:
@@ -299,11 +303,27 @@ class EveningView(arcade.View):
             item.on_mouse_motion(x, y)
         for b in self.action_buttons:
             b.on_mouse_motion(x, y)
+        self.tooltip.update_from_items(
+            [*self.roster_items, *self.shop_items, *self.action_buttons],
+            x,
+            y,
+            extra_texts=[
+                (self.top_bar_text, (20, SCREEN_HEIGHT - 44, SCREEN_WIDTH - 20, SCREEN_HEIGHT)),
+                (self.note_text, (44, 584, 1236, 636)),
+                (self.target_title, (504, 490, 912, 526)),
+                (self.target_meta, (504, 404, 912, 492)),
+                (self.orders_summary, (496, 336, 918, 400)),
+                (self.raid_hint, (496, 144, 918, 200)),
+                (self.status_text, (946, 224, 1244, 300)),
+                (self.stage_note_lbl, (946, 108, 1142, 222)),
+            ],
+        )
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
         if self.radio_overlay:
             if self.radio_overlay.on_mouse_press(x, y):
                 self.radio_overlay = None
+                self.tooltip.clear()
                 self._rebuild_view_state()
             return
         for item in self.roster_items:
@@ -325,6 +345,7 @@ class EveningView(arcade.View):
         target = self._current_target()
         if act == "open_radio":
             self.audio.play_sfx("phone_dial", volume=0.5)
+            self.tooltip.clear()
             self.radio_overlay = RadioSwitchboardOverlay(self.state, self.ev_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
         elif act == "shop_book":
             self.audio.play_sfx("paper", volume=0.45)
@@ -381,6 +402,7 @@ class EveningView(arcade.View):
     def on_key_press(self, key: int, modifiers: int) -> None:
         if key == arcade.key.ESCAPE and self.radio_overlay:
             self.radio_overlay = None
+            self.tooltip.clear()
             self._rebuild_view_state()
 
     def on_draw(self) -> None:
@@ -435,3 +457,6 @@ class EveningView(arcade.View):
 
         if self.radio_overlay:
             self.radio_overlay.draw()
+        else:
+            self.tooltip.draw()
+

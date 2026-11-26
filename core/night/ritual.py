@@ -11,13 +11,13 @@ def simulate_ritual_progress(
     schedules: Dict[str, Dict[int, Tuple[int, str, str]]],
     living: List[Character],
 ) -> Tuple[List[str], bool]:
-    """Считает вклад ночной сходки (базовые веса 4/3/2, макс. ~9-10%) для кампании в ~10 смен."""
+    """Считает вклад ночной сходки (веса 10/6/4 = 20%, снижается по мере устранения культистов)."""
     logs: List[str] = []
     prev_stage, _ = get_ritual_stage_info(state.ritual_progress)
 
     role_weights: Dict[str, int] = {
-        "Глава Культа": 13,
-        "Брат Колобок": 8,
+        "Глава Культа": 10,
+        "Брат Колобок": 6,
         "Младший брат": 4,
     }
     active_cult_walkers = []
@@ -34,10 +34,10 @@ def simulate_ritual_progress(
 
     desperation_mode = False
     if len(active_cult_walkers) == 1 and (state.ritual_progress >= 70 or state.day >= 8):
-        gain = max(gain, 9)
+        gain = max(gain, 6)
         desperation_mode = True
     elif state.day >= 7 and len(active_cult_walkers) >= 2:
-        gain = min(11, gain + 2)
+        gain = min(20, gain + 2)
 
     if gain > 0:
         state.ritual_progress = min(state.ritual_max, state.ritual_progress + gain)

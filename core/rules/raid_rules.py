@@ -190,9 +190,18 @@ def step_raid_stage(
         state.bullets -= 1
         state.raid_shots += 1
     state.raid_gromov_rescued = (action == "rescue_gromov") or secret_tunnel or (len(allies) >= 2)
+    if action == "extinguish_oven":
+        if extra_bullet:
+            state.raid_log.append(
+                "[ЭТАП III · СРЫВ ЗАСЛОНКИ] Выстрелом вы сбили запорный клин печной тяги — жаром и паром отбросило старшего от чана."
+            )
+        else:
+            state.raid_log.append(
+                "[ЭТАП III · ЗАЛИВ ПЕЧИ] Отряд опрокинул кадки с рассолом и водой прямо в топку — густой пар ослепил сектантов даже без единого патрона!"
+            )
     if state.raid_gromov_rescued:
         state.raid_log.append(
-            "[ЭТАП III · ПОГРЕБ] Пол под ногами тёплый, будто под кирпичом кто-то дышит. "
+            "[ЭТАП III · ПОГРЕБ] С каменного свода капает сладковатый конденсат. "
             "У опарного чана вы нашли Громова живым — его держали на сладкой болтушке, как закваску для Первого Хлеба!"
         )
     else:

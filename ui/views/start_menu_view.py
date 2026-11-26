@@ -10,7 +10,6 @@ from ui.widgets import (
     FONT_HEADER,
     FONT_MONO,
     FONT_POSTER,
-    FONT_SANS,
     PALETTE,
     CrispText,
     UIButton,
@@ -95,19 +94,19 @@ class StartMenuView(arcade.View):
         self.buttons = [
             UIButton(btn_x, 396, bw, bh, ">>  Начать новую смену", "new_game",
                      bg_color=PALETTE["paper"], hover_color=(250, 238, 210),
-                     border_color=PALETTE["red_dim"], font_size=14, font_name=FONT_SANS),
+                     border_color=PALETTE["red_dim"], font_size=14, font_name=FONT_HEADER),
             UIButton(btn_x, 342, bw, bh, ">>  Продолжить из дела (SQLite)", "load_game",
                      bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"],
-                     font_size=13, font_name=FONT_SANS),
+                     font_size=13, font_name=FONT_HEADER),
             UIButton(btn_x, 288, bw, bh, ">>  Архив грамот и достижений", "show_ach",
                      bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"],
-                     font_size=13, font_name=FONT_SANS),
+                     font_size=13, font_name=FONT_HEADER),
             UIButton(btn_x, 234, bw, bh, ">>  Покинуть кабинет", "quit",
                      bg_color=PALETTE["paper_dark"], hover_color=(215, 185, 160),
-                     font_size=13, font_name=FONT_SANS),
+                     font_size=13, font_name=FONT_HEADER),
             UIButton(SCREEN_WIDTH // 2 - 170, 178, 340, 36, ">>  Вводная справка по делу № 14/86", "toggle_brief",
                      bg_color=PALETTE["folder"], hover_color=PALETTE["paper"],
-                     border_color=PALETTE["ink_soft"], font_size=12, font_name=FONT_SANS),
+                     border_color=PALETTE["ink_soft"], font_size=12, font_name=FONT_HEADER),
         ]
 
         # Запасные надписи для штемпеля, если CairoSVG недоступен
@@ -140,12 +139,12 @@ class StartMenuView(arcade.View):
                 "отдаёте чужие улики, тот и продиктует судьбу посёлка."
             ),
             SCREEN_WIDTH // 2 - 340, 482, PALETTE["ink"], 13,
-            width=680, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            width=680, multiline=True, max_lines=10, anchor_y="top", font_name=FONT_BODY,
         )
         self.brief_close_btn = UIButton(
             SCREEN_WIDTH // 2 - 120, 166, 240, 38, "Закрыть справку (ESC)", "close_brief",
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
-            text_color=PALETTE["paper"], font_size=12, font_name=FONT_SANS,
+            text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER,
         )
 
     def on_key_press(self, symbol: int, modifiers: int) -> None:

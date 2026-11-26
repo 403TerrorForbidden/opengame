@@ -68,18 +68,22 @@ def check_council_standing(state: GameState) -> Dict[str, object]:
     if dominant:
         hostile = is_faction_hostile(state, dominant)
         dom_inf = state.faction_influence.get(dominant, 0)
-        swayed_pool = [
-            c for c in living
-            if c.layer1_faction == dominant
-            or c.char_id in coerced
-            or (c.layer1_faction == "civilian" and c.player_relation < 45)
-        ]
+        swayed_pool = sorted(
+            [
+                c for c in living
+                if c.layer1_faction == dominant
+                or c.char_id in coerced
+                or (c.layer1_faction == "civilian" and c.player_relation < 45)
+                or (c.player_relation < 25)
+            ],
+            key=lambda c: (0 if c.layer1_faction == "civilian" else 1, c.player_relation),
+        )
         if hostile:
             for c in living:
                 if c.layer1_faction == dominant or c.char_id in coerced:
                     against_ids.add(c.char_id)
                     support_ids.discard(c.char_id)
-            extra_sway = max(1, dom_inf // 15)
+            extra_sway = max(2, (dom_inf + 9) // 10)
             for c in swayed_pool:
                 if len(against_ids) >= needed or extra_sway <= 0:
                     break

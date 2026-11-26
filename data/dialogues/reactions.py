@@ -320,7 +320,9 @@ def get_contextual_quip(
             return fresh[(day + notes_count) % len(fresh)]
         return None
 
-    if dominant_faction and day >= 2 and (day + notes_count) % 3 == 0:
+    if dominant_faction and day >= 2 and (
+        (dominant_hostile and dominant_faction == char_faction) or (day + notes_count) % 3 == 0
+    ):
         if dominant_faction == char_faction:
             if dominant_hostile:
                 cand = (

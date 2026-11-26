@@ -1,10 +1,21 @@
+from __future__ import annotations
+
+import array
 import math
+import random
 import struct
 import tempfile
 import wave
 from pathlib import Path
-import arcade
-import numpy as np
+from typing import Any
+try:
+    import arcade
+except ImportError:  # headless test environment without pyglet/arcade
+    arcade = None  # type: ignore[assignment]
+try:
+    import numpy as np
+except ImportError:  # minimal test environment without numpy
+    np = None  # type: ignore[assignment]
 
 from ..logging.config import get_logger
 
@@ -19,17 +30,17 @@ class SoundSynthesizer:
     def __init__(self):
         self._tmp_dir = Path(tempfile.gettempdir()) / "kolobok_detective_sfx_v2"
         self._tmp_dir.mkdir(parents=True, exist_ok=True)
-        self.intro_music: arcade.Sound | None = None
-        self.shot_sfx: arcade.Sound | None = None
-        self.day_ambient: arcade.Sound | None = None
-        self.night_ambient: arcade.Sound | None = None
-        self.typewriter_sfx: arcade.Sound | None = None
-        self.drawer_sfx: arcade.Sound | None = None
-        self.stamp_sfx: arcade.Sound | None = None
-        self.paper_sfx: arcade.Sound | None = None
-        self.phone_sfx: arcade.Sound | None = None
-        self.cock_sfx: arcade.Sound | None = None
-        self.bell_sfx: arcade.Sound | None = None
+        self.intro_music: Any = None
+        self.shot_sfx: Any = None
+        self.day_ambient: Any = None
+        self.night_ambient: Any = None
+        self.typewriter_sfx: Any = None
+        self.drawer_sfx: Any = None
+        self.stamp_sfx: Any = None
+        self.paper_sfx: Any = None
+        self.phone_sfx: Any = None
+        self.cock_sfx: Any = None
+        self.bell_sfx: Any = None
         self._build_sounds()
 
     def _build_sounds(self) -> None:
@@ -45,26 +56,42 @@ class SoundSynthesizer:
         self.cock_sfx = self._load_or_generate("revolver_cock.wav", self._gen_revolver_cock)
         self.bell_sfx = self._load_or_generate("council_bell.wav", self._gen_bell)
 
-    def _load_or_generate(self, filename: str, generator) -> arcade.Sound | None:
+    @classmethod
+    def _fallback_tone(cls, filename: str) -> list[float]:
+        dur = 0.25 if "ambient" not in filename and "intro" not in filename else 1.0
+        n = int(dur * cls.RATE)
+        freq = 220.0 if "ambient" in filename or "intro" in filename else 660.0
+        return [
+            0.25 * math.sin(2.0 * math.pi * freq * (i / cls.RATE)) * math.exp(-3.0 * (i / cls.RATE))
+            for i in range(n)
+        ]
+
+    def _load_or_generate(self, filename: str, generator) -> Any:
         path = self._tmp_dir / filename
         try:
             if not path.exists():
-                samples = generator()
+                samples = generator() if np is not None else self._fallback_tone(filename)
                 self._write_wav(path, samples)
+            if arcade is None:
+                return None
             return arcade.load_sound(str(path))
         except Exception as exc:
             logger.warning("Не удалось подготовить звук %s: %s", filename, exc)
             return None
 
     @classmethod
-    def _write_wav(cls, out_path: Path, samples: np.ndarray) -> None:
-        clipped = np.clip(samples, -1.0, 1.0)
-        pcm = (clipped * 32767.0).astype("<i2")
+    def _write_wav(cls, out_path: Path, samples: Any) -> None:
+        if np is not None:
+            clipped = np.clip(samples, -1.0, 1.0)
+            pcm_bytes = (clipped * 32767.0).astype("<i2").tobytes()
+        else:
+            pcm = array.array("h", (int(max(-1.0, min(1.0, float(s))) * 32767.0) for s in samples))
+            pcm_bytes = pcm.tobytes()
         with wave.open(str(out_path), "wb") as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
             wf.setframerate(cls.RATE)
-            wf.writeframes(pcm.tobytes())
+            wf.writeframes(pcm_bytes)
 
     @classmethod
     def _gen_sad_intro(cls) -> np.ndarray:

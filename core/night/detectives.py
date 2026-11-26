@@ -122,7 +122,7 @@ def run_detective_actions(
                     if not any(f.fact_id == key_fact_id for f in state.facts):
                         sched_note = schedules.get(target.char_id, {}).get(half)
                         if sched_note and sched_note[1] not in ("home", "kpz", "dead"):
-                            note_txt = f"[Ключ-обыск ({target.name})] В {half}-ю пол. ночи изба пустовала — жилец уходил ({sched_note[2]})."
+                            note_txt = f"[Ключ-обыск ({target.name})] В {half}-ю пол. ночи изба пустовала — жилец уходил из дома."
                             state.facts.append(
                                 StatementFact(
                                     fact_id=key_fact_id,
@@ -130,12 +130,14 @@ def run_detective_actions(
                                     subject_id=target.char_id,
                                     day=state.day,
                                     half=half,
-                                    ray=sched_note[0],
-                                    location_type=sched_note[1],
+                                    ray=0,
+                                    location_type="away",
                                     summary=note_txt,
                                 )
                             )
-                            state.last_night_findings.append(f"По ключу зафиксировано отсутствие ({target.name}): {sched_note[2]}")
+                            state.last_night_findings.append(
+                                f"По ключу зафиксировано отсутствие ({target.name}) в {half}-ю пол. ночи (без адреса)"
+                            )
                             logs.append(f"ТИХИЙ ОСМОТР ПО КЛЮЧУ: {note_txt}")
                             found_any = True
                         elif getattr(target, "cult_trait", "") or getattr(target, "false_lead_trait", ""):

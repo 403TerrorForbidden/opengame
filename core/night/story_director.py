@@ -42,7 +42,7 @@ def advance_story_director(state: GameState, logs: List[str]) -> None:
     seed_story_leads(state)
     prev_act = getattr(state, "act", 1)
 
-    if state.day >= 8 or state.ritual_progress >= 65 or len(state.proven_cult_ids) >= 2:
+    if state.day >= 7 or state.ritual_progress >= 65 or (state.day >= 5 and len(state.proven_cult_ids) >= 2):
         state.act = 3
     elif state.day >= 4 or state.ritual_progress >= 25 or state.gromov_chapter >= 4:
         state.act = 2

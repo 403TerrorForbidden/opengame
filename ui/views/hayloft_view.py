@@ -1,11 +1,17 @@
 import arcade
 from core.audio_manager import AudioManager
-from core.text_utils import paginate_text
 from data.asset_loader import AsyncAssetLoader
-from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_SANS, PALETTE, CrispText, UIButton
+from ui.crisp_text import wrap_text_by_pixel_width
+from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
+
+
+def _paginate_hayloft(text: str, width: int = 920, max_lines: int = 4) -> list[str]:
+    wrapped = wrap_text_by_pixel_width((text or "").strip(), max_width=width, font_name=FONT_BODY, font_size=15)
+    pages = ["\n".join(wrapped[i : i + max_lines]).strip() for i in range(0, len(wrapped), max_lines)]
+    return [p for p in pages if p] or [""]
 
 
 class HayloftView(arcade.View):
@@ -21,7 +27,7 @@ class HayloftView(arcade.View):
     ):
         super().__init__()
         self.partner_name = partner_name
-        self.pages = paginate_text(scene_text, max_chars_per_line=66, max_lines_per_page=4)
+        self.pages = _paginate_hayloft(scene_text, width=920, max_lines=4)
         self.page_idx = 0
         self.audio = audio
         self.on_finish = on_finish
@@ -41,11 +47,11 @@ class HayloftView(arcade.View):
         self.title_txt = CrispText(
             f"НОЧНОЙ СЕНОВАЛ // СВИДАНИЕ: {partner_name.upper()}",
             SCREEN_WIDTH // 2, SCREEN_HEIGHT - 46, PALETTE["amber_dial"], 18,
-            anchor_x="center", bold=True, font_name=FONT_HEADER
+            width=1100, anchor_x="center", bold=True, font_name=FONT_HEADER
         )
         self.body_txt = CrispText(
             self.pages[0],
-            SCREEN_WIDTH // 2, 236, PALETTE["paper"], 15, width=920, multiline=True,
+            SCREEN_WIDTH // 2, 236, PALETTE["paper"], 15, width=920, multiline=True, max_lines=5,
             anchor_x="center", anchor_y="top", align="center", font_name=FONT_BODY
         )
         self.page_txt = CrispText(
@@ -54,7 +60,7 @@ class HayloftView(arcade.View):
         )
         self.back_btn = UIButton(
             SCREEN_WIDTH // 2 - 180, 24, 360, 44, "Далее >>", "next",
-            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_SANS
+            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"], font_size=13, font_name=FONT_HEADER
         )
         self._sync_page()
 

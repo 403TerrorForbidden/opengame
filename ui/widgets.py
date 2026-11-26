@@ -7,8 +7,13 @@ except ImportError:  # pragma: no cover - допускаем headless unit-те�
     arcade = None  # type: ignore
 
 from core.logging_config import get_logger
-from core.text_utils import paginate_text
-from ui.crisp_text import CrispText
+from ui.crisp_text import (
+    CrispText,
+    clip_text_to_width,
+    estimate_line_step,
+    measure_text_width,
+    wrap_text_by_pixel_width,
+)
 
 logger = get_logger(__name__)
 
@@ -257,6 +262,124 @@ def draw_ledger_panel(x: float, y: float, w: float, h: float, title_bar: bool = 
         arcade.draw_line(ix + 1, iy + ih - 30, ix + iw - 1, iy + ih - 30, PALETTE["red_dim"], 1)
 
 
+class HoverTooltip:
+    """Всплывающая архивная подсказка для полного текста обрезанных строк, кнопок и улик."""
+
+    def __init__(self, screen_w: int = 1280, screen_h: int = 720):
+        self.screen_w = int(screen_w)
+        self.screen_h = int(screen_h)
+        self.visible = False
+        self.mouse_x = 0.0
+        self.mouse_y = 0.0
+        self.max_w = 430
+        self.title_txt = CrispText(
+            "", 0, 0, PALETTE["red_dim"], 12,
+            width=self.max_w - 24, bold=True, anchor_y="top", font_name=FONT_HEADER,
+        )
+        self.body_txt = CrispText(
+            "", 0, 0, PALETTE["ink"], 12,
+            width=self.max_w - 24, multiline=True, max_lines=7, anchor_y="top", font_name=FONT_BODY,
+        )
+
+    def clear(self) -> None:
+        self.visible = False
+        self.title_txt.text = ""
+        self.body_txt.text = ""
+
+    def set_content(self, body: str, x: float, y: float, title: str = "") -> None:
+        clean_body = (body or "").strip()
+        clean_title = (title or "").strip()
+        if not clean_body and not clean_title:
+            self.clear()
+            return
+        self.visible = True
+        self.mouse_x = float(x)
+        self.mouse_y = float(y)
+        self.title_txt.text = clean_title
+        self.body_txt.text = clean_body
+
+    def update_from_items(
+        self,
+        items: list,
+        x: float,
+        y: float,
+        extra_texts: list[tuple[CrispText, tuple[float, float, float, float]]] | None = None,
+    ) -> None:
+        for item in items:
+            if getattr(item, "visible", True) and getattr(item, "hovered", False):
+                tip_body = ""
+                tip_title = ""
+                if hasattr(item, "get_tooltip"):
+                    pair = item.get_tooltip()
+                    if pair:
+                        tip_title, tip_body = pair
+                elif getattr(item, "tooltip_text", ""):
+                    tip_body = item.tooltip_text
+                elif getattr(item, "was_clipped", False):
+                    tip_body = getattr(item, "full_label", "")
+                if tip_body or tip_title:
+                    self.set_content(tip_body, x, y, title=tip_title)
+                    return
+
+        if extra_texts:
+            for lbl, (x0, y0, x1, y1) in extra_texts:
+                if x0 <= x <= x1 and y0 <= y <= y1 and getattr(lbl, "was_clipped", False):
+                    self.set_content(lbl.full_text, x, y)
+                    return
+        self.clear()
+
+    def draw(self) -> None:
+        if not self.visible or arcade is None:
+            return
+        has_title = bool(self.title_txt.text)
+        has_body = bool(self.body_txt.text)
+        if not (has_title or has_body):
+            return
+
+        w_title = self.title_txt.measure_pixel_width() if has_title else 0.0
+        w_body = 0.0
+        if has_body:
+            lines = wrap_text_by_pixel_width(
+                self.body_txt.text,
+                max_width=self.max_w - 24,
+                font_name=self.body_txt.font_name,
+                font_size=self.body_txt.font_size,
+            )
+            w_body = max(
+                (measure_text_width(ln, self.body_txt.font_name, self.body_txt.font_size) for ln in lines),
+                default=0.0,
+            )
+        box_w = max(180, min(self.max_w, round(max(w_title, w_body)) + 26))
+        h_title = (self.title_txt.measure_rendered_height() + 4) if has_title else 0
+        h_body = self.body_txt.measure_rendered_height() if has_body else 0
+        box_h = max(36, 18 + h_title + h_body)
+
+        bx = round(self.mouse_x + 16)
+        by = round(self.mouse_y - box_h - 14)
+        if bx + box_w > self.screen_w - 10:
+            bx = round(self.mouse_x - box_w - 14)
+        bx = max(10, min(self.screen_w - box_w - 10, bx))
+        if by < 10:
+            by = round(self.mouse_y + 18)
+        by = max(10, min(self.screen_h - box_h - 10, by))
+
+        arcade.draw_lrbt_rectangle_filled(bx + 3, bx + box_w + 3, by - 3, by + box_h - 3, (*PALETTE["shadow"], 185))
+        arcade.draw_lrbt_rectangle_filled(bx, bx + box_w, by, by + box_h, (*PALETTE["paper"], 252))
+        arcade.draw_lrbt_rectangle_outline(bx, bx + box_w, by, by + box_h, PALETTE["folder_dark"], 2)
+        arcade.draw_lrbt_rectangle_outline(bx + 3, bx + box_w - 3, by + 3, by + box_h - 3, (*PALETTE["ink_soft"], 120), 1)
+
+        cur_y = by + box_h - 9
+        if has_title:
+            self.title_txt.x = bx + 12
+            self.title_txt.y = cur_y
+            self.title_txt.draw()
+            cur_y -= h_title
+        if has_body:
+            self.body_txt.x = bx + 12
+            self.body_txt.y = cur_y
+            self.body_txt.draw()
+
+
 class TypewriterActionItem:
     """Машинописная строка действия на листе папки: без коробки-кнопки, с подчёркиванием или штампом опасности."""
 
@@ -277,6 +400,7 @@ class TypewriterActionItem:
         badge: str = "",
         selected: bool = False,
         text_color: tuple | None = None,
+        tooltip_text: str = "",
     ):
         self.x = round(x)
         self.y = round(y)
@@ -288,8 +412,13 @@ class TypewriterActionItem:
         self.visible = True
         self.enabled = enabled
         self.selected = bool(selected)
-        self.badge = badge
+        self.badge = str(badge or "")
         self.align = align
+        self.bold = bool(bold or self.danger)
+        self.font_name = font_name
+        self.font_size = max(12, int(font_size))
+        self.full_label = str(label or "")
+        self.tooltip_text = str(tooltip_text or "")
         self.base_color = text_color or (PALETTE["stamp_red"] if self.danger else PALETTE["ink"])
         self.disabled_color = (146, 132, 106)
 
@@ -301,24 +430,55 @@ class TypewriterActionItem:
             tx = round(self.x + pad_x)
             ax = "left"
         ty = round(self.y + self.h / 2)
-        safe_size = max(12, int(font_size))
+
+        avail_w = self._compute_label_width(pad_x)
         self.text_obj = CrispText(
-            label, tx, ty, self.base_color, safe_size,
-            anchor_x=ax, anchor_y="center", bold=bold or self.danger, font_name=font_name,
+            self.full_label, tx, ty, self.base_color, self.font_size,
+            width=avail_w, anchor_x=ax, anchor_y="center", bold=self.bold, font_name=font_name,
         )
         self.badge_obj = CrispText(
-            badge, round(self.x + self.w - 10), ty, PALETTE["stamp_red"], 12,
+            self.badge, round(self.x + self.w - 10), ty, PALETTE["stamp_red"], 12,
             anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
         )
+        self.lbl = self.text_obj
+        self.badge_lbl = self.badge_obj
 
-    def set_label(self, new_label: str) -> None:
-        self.text_obj.text = new_label
+    def _compute_label_width(self, pad_x: int | None = None) -> int:
+        px = (12 if self.danger else 14) if pad_x is None else pad_x
+        badge_w = (
+            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0
+            if self.badge
+            else 8.0
+        )
+        if self.align == "center":
+            return max(40, int(self.w - 2 * px - (badge_w if self.badge else 0)))
+        return max(40, int(self.w - px - 10 - badge_w))
+
+    @property
+    def was_clipped(self) -> bool:
+        return bool(self.text_obj.was_clipped)
+
+    def get_tooltip(self) -> tuple[str, str] | None:
+        if self.tooltip_text:
+            return ("", self.tooltip_text)
+        if self.text_obj.was_clipped:
+            return ("", self.full_label)
+        return None
+
+    def set_label(self, new_label: str, tooltip_text: str | None = None) -> None:
+        self.full_label = "" if new_label is None else str(new_label)
+        if tooltip_text is not None:
+            self.tooltip_text = str(tooltip_text)
+        self.text_obj.width = self._compute_label_width()
+        self.text_obj.text = self.full_label
 
     def set_badge(self, badge: str, color: tuple | None = None) -> None:
-        self.badge = badge
-        self.badge_obj.text = badge
+        self.badge = "" if badge is None else str(badge)
+        self.badge_obj.text = self.badge
         if color is not None:
             self.badge_obj.color = color
+        self.text_obj.width = self._compute_label_width()
+        self.text_obj.text = self.full_label
 
     def set_enabled(self, enabled: bool) -> None:
         self.enabled = bool(enabled)
@@ -344,7 +504,7 @@ class TypewriterActionItem:
         )
 
     def on_mouse_motion(self, px: float, py: float) -> None:
-        self.hovered = self.contains(px, py)
+        self.hovered = self.visible and (self.x <= px <= self.x + self.w) and (self.y <= py <= self.y + self.h)
 
     def draw(self) -> None:
         if not self.visible:
@@ -356,6 +516,8 @@ class TypewriterActionItem:
             if self.danger:
                 arcade.draw_lrbt_rectangle_outline(bx, bx + bw, by + 1, by + bh - 1, (164, 118, 108, 150), 1)
             self.text_obj.draw()
+            if self.badge:
+                self.badge_obj.draw()
             return
 
         if self.selected:
@@ -363,7 +525,6 @@ class TypewriterActionItem:
             arcade.draw_line(bx + 2, by + 3, bx + 2, by + bh - 3, PALETTE["stamp_red"], 3)
 
         if self.danger:
-            # Красная рамка канцелярского штампа
             if self.hovered:
                 arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, (158, 34, 28, 32))
             stamp_col = PALETTE["stamp_red"]
@@ -374,7 +535,6 @@ class TypewriterActionItem:
             if self.hovered:
                 arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, (176, 152, 108, 72))
                 self.text_obj.color = PALETTE["red_dim"]
-                # Чёткое тёмно-красное подчёркивание под строкой при наведении
                 tw = min(float(bw - 18), max(40.0, self.text_obj.measure_pixel_width()))
                 if self.align == "center":
                     ux0 = round(bx + bw / 2 - tw / 2)
@@ -403,7 +563,7 @@ class UIButton:
         bg_color: tuple = PALETTE["paper_dark"], hover_color: tuple = PALETTE["paper"],
         border_color: tuple = PALETTE["folder_dark"], text_color: tuple = PALETTE["ink"],
         font_size: int = 13, font_name: tuple = FONT_BOOK, align_left: bool = False,
-        bold: bool = True, enabled: bool = True, badge: str = "",
+        bold: bool = True, enabled: bool = True, badge: str = "", tooltip_text: str = "",
     ):
         self.x = round(x)
         self.y = round(y)
@@ -418,29 +578,63 @@ class UIButton:
         self.visible = True
         self.enabled = enabled
         self.align_left = align_left
-        self.badge = badge
+        self.bold = bool(bold)
+        self.font_name = font_name
+        self.font_size = max(12, int(font_size))
+        self.badge = str(badge or "")
+        self.full_label = str(label or "")
+        self.tooltip_text = str(tooltip_text or "")
 
         tx = round(self.x + 12) if align_left else round(self.x + self.w / 2)
         ty = round(self.y + self.h / 2)
         anchor_x = "left" if align_left else "center"
-        safe_size = max(12, int(font_size))
+        avail_w = self._compute_label_width()
         self.text_obj = CrispText(
-            label, tx, ty, text_color, safe_size,
-            anchor_x=anchor_x, anchor_y="center", bold=bold, font_name=font_name,
+            self.full_label, tx, ty, text_color, self.font_size,
+            width=avail_w, anchor_x=anchor_x, anchor_y="center", bold=self.bold, font_name=font_name,
         )
         self.badge_obj = CrispText(
-            badge, round(self.x + self.w - 10), ty, PALETTE["amber_dial"], 12,
+            self.badge, round(self.x + self.w - 10), ty, PALETTE["amber_dial"], 12,
             anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
         )
+        self.lbl = self.text_obj
+        self.badge_lbl = self.badge_obj
 
-    def set_label(self, new_label: str) -> None:
-        self.text_obj.text = new_label
+    def _compute_label_width(self) -> int:
+        badge_w = (
+            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0
+            if self.badge
+            else 8.0
+        )
+        if self.align_left:
+            return max(36, int(self.w - 22 - badge_w))
+        return max(36, int(self.w - 18 - (badge_w if self.badge else 0)))
+
+    @property
+    def was_clipped(self) -> bool:
+        return bool(self.text_obj.was_clipped)
+
+    def get_tooltip(self) -> tuple[str, str] | None:
+        if self.tooltip_text:
+            return ("", self.tooltip_text)
+        if self.text_obj.was_clipped:
+            return ("", self.full_label)
+        return None
+
+    def set_label(self, new_label: str, tooltip_text: str | None = None) -> None:
+        self.full_label = "" if new_label is None else str(new_label)
+        if tooltip_text is not None:
+            self.tooltip_text = str(tooltip_text)
+        self.text_obj.width = self._compute_label_width()
+        self.text_obj.text = self.full_label
 
     def set_badge(self, badge: str, color: tuple | None = None) -> None:
-        self.badge = badge
-        self.badge_obj.text = badge
+        self.badge = "" if badge is None else str(badge)
+        self.badge_obj.text = self.badge
         if color is not None:
             self.badge_obj.color = color
+        self.text_obj.width = self._compute_label_width()
+        self.text_obj.text = self.full_label
 
     def set_enabled(self, enabled: bool) -> None:
         self.enabled = bool(enabled)
@@ -453,7 +647,7 @@ class UIButton:
         ty = round(self.y + self.h / 2)
         self.text_obj.x = round(self.x + 12) if self.align_left else round(self.x + self.w / 2)
         self.text_obj.y = ty
-        self.badge_obj.x = round(self.x + self.w - 8)
+        self.badge_obj.x = round(self.x + self.w - 10)
         self.badge_obj.y = ty
 
     def contains(self, px: float, py: float) -> bool:
@@ -465,7 +659,7 @@ class UIButton:
         )
 
     def on_mouse_motion(self, px: float, py: float) -> None:
-        self.hovered = self.contains(px, py)
+        self.hovered = self.visible and (self.x <= px <= self.x + self.w) and (self.y <= py <= self.y + self.h)
 
     def draw(self) -> None:
         if not self.visible:
@@ -504,7 +698,7 @@ class UIButton:
 
 
 class TypewriterDialogueBox:
-    """Протокол допроса на состаренной бумаге СССР 1986 г. с засечковой типографикой."""
+    """Протокол допроса на состаренной бумаге СССР 1986 г. с попиксельной пагинацией."""
 
     def __init__(self, x: float, y: float, w: float, h: float, dark_mode: bool = False):
         self.x = round(x)
@@ -526,32 +720,50 @@ class TypewriterDialogueBox:
 
         self.stamp_text = CrispText(
             "ПРОТОКОЛ // ЗАРЯ-12",
-            self.x + self.w - 16, self.y + 13, hint_col, 12,
+            self.x + self.w - 16, self.y + 11, hint_col, 12,
             anchor_x="right", anchor_y="bottom", bold=True, font_name=FONT_MONO,
         )
         self.speaker_text = CrispText(
             "", self.x + 28, hdr_y, hdr_col, 13,
+            width=max(140, int(self.w - 60)),
             anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.body_text = CrispText(
-            "", self.x + 28, self.y + self.h - 46, body_col, 14,
-            width=int(self.w - 50), multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "", self.x + 28, self.y + self.h - 42, body_col, 14,
+            width=max(160, int(self.w - 56)), multiline=True, anchor_y="top", font_name=FONT_BODY,
         )
         self.page_hint_text = CrispText(
-            "", self.x + 28, self.y + 13, PALETTE["red_dim"] if not self.dark_mode else PALETTE["amber_dial"], 12,
+            "", self.x + 28, self.y + 11, PALETTE["red_dim"] if not self.dark_mode else PALETTE["amber_dial"], 12,
+            width=max(140, int(self.w - 230)),
             anchor_x="left", anchor_y="bottom", bold=True, font_name=FONT_MONO,
         )
+        self.max_lines = self._compute_max_lines()
 
-    def _compute_limits(self) -> tuple[int, int]:
-        max_chars = max(44, int((self.w - 56) // 10.2))
-        avail_h = max(62.0, self.h - 74.0)
-        max_lines = max(2, min(4, int(avail_h // 24.0)))
-        return max_chars, max_lines
+    def _compute_max_lines(self) -> int:
+        avail_h = max(48.0, self.h - 76.0)
+        step = estimate_line_step(self.body_text.font_size)
+        return max(2, min(5, int(avail_h // step)))
+
+    def _paginate_by_pixels(self, text: str) -> list[str]:
+        self.max_lines = self._compute_max_lines()
+        lines = wrap_text_by_pixel_width(
+            text,
+            max_width=self.body_text.width,
+            font_name=FONT_BODY,
+            font_size=self.body_text.font_size,
+        )
+        if not lines:
+            return [""]
+        pages: list[str] = []
+        for i in range(0, len(lines), self.max_lines):
+            chunk = lines[i : i + self.max_lines]
+            pages.append("\n".join(chunk))
+        return pages or [""]
 
     def _start_page(self, idx: int) -> None:
         self.page_idx = max(0, min(idx, len(self.pages) - 1))
         self.full_text = self.pages[self.page_idx]
-        self._wrapped_full_text = self.body_text.wrap_text(self.full_text)
+        self._wrapped_full_text = self.full_text
         self.shown_chars = 0.0
         self.body_text.text = ""
         self._sync_page_hint()
@@ -574,14 +786,12 @@ class TypewriterDialogueBox:
         }
         m_lbl = mood_map.get(mood, "")
         self.speaker_text.text = f"{speaker.upper()}" + (f" · {m_lbl}" if m_lbl else "")
-        mc, ml = self._compute_limits()
-        self.pages = paginate_text(f"«{text}»", max_chars_per_line=mc, max_lines_per_page=ml)
+        self.pages = self._paginate_by_pixels(f"«{text}»")
         self._start_page(0)
 
     def set_system_msg(self, text: str) -> None:
         self.speaker_text.text = "ДЕЖУРНАЯ ЧАСТЬ · ОПЕРАТИВНАЯ СВОДКА"
-        mc, ml = self._compute_limits()
-        self.pages = paginate_text(text, max_chars_per_line=mc, max_lines_per_page=ml)
+        self.pages = self._paginate_by_pixels(text)
         self._start_page(0)
 
     def has_more_pages(self) -> bool:
@@ -631,11 +841,11 @@ class AchievementBanner:
         self.timer = 0.0
         self.title_txt = CrispText(
             "", round(screen_w - 395), round(screen_h - 82), PALETTE["red_dim"], 13,
-            bold=True, font_name=FONT_HEADER,
+            width=365, bold=True, font_name=FONT_HEADER,
         )
         self.desc_txt = CrispText(
             "", round(screen_w - 395), round(screen_h - 106), PALETTE["ink"], 12,
-            width=365, multiline=True, anchor_y="top", font_name=FONT_BODY,
+            width=365, multiline=True, max_lines=3, anchor_y="top", font_name=FONT_BODY,
         )
 
     def show(self, title: str, desc: str) -> None:

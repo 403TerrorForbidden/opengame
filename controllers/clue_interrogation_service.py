@@ -93,8 +93,13 @@ class ClueInterrogationService:
                     "и к делу она не пришьётся!",
                     "angry",
                 )
-            if clue.category == "explicit_cult":
-                self.state.proven_cult_ids.add(v.char_id)
+            if clue.category != "explicit_cult":
+                return (
+                    "Косвенной бумагой ты меня не прижмёшь, начальник! Без прямого доказательства я по просекам "
+                    "не сознаюсь — мало ли у кого в сарае мешок муки или тетрадь завалялась.",
+                    "angry",
+                )
+            self.state.proven_cult_ids.add(v.char_id)
 
             cult_spot = "лесной просеке"
             cult_ray = 2
@@ -343,9 +348,9 @@ class ClueInterrogationService:
                     if sc and sc[1] in ("shrine", "bakery", "glade"):
                         cult_ray = sc[0]
                         break
-                if cult_ray > 0:
-                    self.state.known_cult_site_ray = cult_ray
                 if v.char_id in self.state.proven_cult_ids or len(pairs) >= 2 or v.nerve_state == "cracked":
+                    if cult_ray > 0:
+                        self.state.known_cult_site_ray = cult_ray
                     reply = random.choice(CONFRONTATION_REPLIES["cult_cracked"])
                     self.state.proven_cult_ids.add(v.char_id)
                 else:

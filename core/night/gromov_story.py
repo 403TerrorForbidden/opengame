@@ -21,12 +21,12 @@ def advance_gromov_story(state: GameState, logs: List[str]) -> None:
         target_ch = 5
     if state.day >= 6 or state.known_cult_site_ray > 0 or state.ritual_progress >= 48:
         target_ch = 6
-    if state.day >= 8 or state.ritual_progress >= 60 or len(state.proven_cult_ids) >= 2:
+    if state.day >= 7 and (state.ritual_progress >= 55 or len(state.proven_cult_ids) >= 2 or state.day >= 8):
         target_ch = 7
-    if state.day >= 9 or state.ritual_progress >= 72 or len(state.proven_cult_ids) >= 2:
+    if state.day >= 8 and (state.ritual_progress >= 65 or len(state.proven_cult_ids) >= 2 or state.day >= 9):
         target_ch = 8
 
-    while state.gromov_chapter < target_ch and (state.gromov_chapter + 1) in GROMOV_CHAPTERS:
+    if state.gromov_chapter < target_ch and (state.gromov_chapter + 1) in GROMOV_CHAPTERS:
         state.gromov_chapter += 1
         ch_data = GROMOV_CHAPTERS[state.gromov_chapter]
         entry = f"{ch_data['title']}: {ch_data['note']}"

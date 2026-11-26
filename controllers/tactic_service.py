@@ -377,7 +377,7 @@ class TacticService:
         night_day = max(0, self.state.day - 1)
 
         actual = v.last_night_schedule.get(half)
-        if actual and actual[1] == "visit" and v.player_relation >= 25 and v.layer2_faction != "cult":
+        if actual and actual[1] in ("visit", "errand") and v.player_relation >= 25 and v.layer2_faction != "cult":
             ray, loc_type, label = actual
             reply = f"Скрывать нечего: в {half}-ю половину ночи я был(а) — {label.lower()}."
             is_lie = False

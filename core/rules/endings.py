@@ -79,7 +79,7 @@ ENDING_CATALOG: Dict[str, EndingDefinition] = {
         title="ПОСТАНОВЛЕНИЕ: РИТУАЛ ЗАВЕРШЁН · СВЯЗЬ С «ЗАРЁЙ-12» ПОТЕРЯНА",
         default_summary=(
             "Печь разожгли перед первыми заморозками, спустив живую закваску из тела Громова в общий чан. "
-            "Над тайгой поднялся сладковатый пар, а утренний патруль нашёл пустые избы и тёплый, ещё дышащий каравай на столе сельсовета."
+            "Над тайгой поднялся сладковатый пар, а утренний патруль нашёл пустые избы и ещё тёплый чёрный каравай на столе сельсовета."
         ),
         is_victory=False,
         accent_key="red_dim",
@@ -204,7 +204,7 @@ def evaluate_end_condition(state: GameState) -> Optional[Tuple[str, str]]:
         return (
             "defeat_ritual_complete",
             "Культ Колобка завершил обряд Первого Хлеба до заморозков, обратив Громова в живую закваску "
-            "под тёплыми половицами мельницы. Посёлок «Заря-12» погрузился во тьму.",
+            "в потайном чане под сводом мельницы. Посёлок «Заря-12» погрузился во тьму.",
         )
 
     if state.village_anger >= 100:
@@ -226,7 +226,8 @@ def evaluate_raid_outcome(
 ) -> Tuple[bool, str, str]:
     """Рассчитывает исход финального ночного рейда на капище и возвращает (успех, код, сводка)."""
     tunnel_bonus = 2 if getattr(state, "raid_gromov_rescued", False) else 0
-    power = used_bullets * 2 + allies_count * 2 + (2 if stealth_approach else 1) + tunnel_bonus
+    oven_douse_bonus = 2 if any("ЗАЛИВ ПЕЧИ" in ln for ln in getattr(state, "raid_log", [])) else 0
+    power = used_bullets * 2 + allies_count * 2 + (2 if stealth_approach else 1) + tunnel_bonus + oven_douse_bonus
     resistance = cult_alive_count * 2 + (1 if state.ritual_progress >= 80 else 0)
 
     if power >= resistance or cult_alive_count == 0:

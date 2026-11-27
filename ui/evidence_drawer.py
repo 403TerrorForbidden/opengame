@@ -82,20 +82,32 @@ class EvidenceDrawerWidget:
         self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, width=552, anchor_y="center", bold=True, font_name=FONT_HEADER)
         self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, width=552, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY)
         self.tip_detail = CrispText("", 0, 0, PALETTE["ink_soft"], 12, width=552, multiline=True, max_lines=4, anchor_y="top", font_name=FONT_BODY)
+        # Кэш высот подсказки: пересчитываем переносы только при смене улики/текста
+        self._tip_cache: dict[tuple, tuple[int, int, int]] = {}
+        # Подпись текущего набора спрайтов: защищает от лишних пересборок
+        self._clues_sig: tuple | None = None
         self.rebuild_clues()
 
-    def rebuild_clues(self) -> None:
+    def rebuild_clues(self, force: bool = False) -> None:
+        """Пересоздаёт спрайты улик только при реальном изменении набора/страницы/состояния."""
+        found = [cl for cl in self.state.clues.values() if cl.discovered_by_player]
+        total_pages = max(1, (len(found) + 5) // 6)
+        page = max(0, min(self.page, total_pages - 1))
+        sig = (tuple((cl.clue_id, id(cl)) for cl in found), page, total_pages, self.is_open)
+        if not force and sig == self._clues_sig:
+            return
+        self._clues_sig = sig
+
         self.clue_sprites = arcade.SpriteList()
         self.clue_map.clear()
-        found = [cl for cl in self.state.clues.values() if cl.discovered_by_player]
         self.found_count = len(found)
-        self.total_pages = max(1, (len(found) + 5) // 6)
-        self.page = max(0, min(self.page, self.total_pages - 1))
+        self.total_pages = total_pages
+        self.page = page
         chunk = found[self.page * 6 : self.page * 6 + 6]
 
         for cl in chunk:
             rel = self.repo.get_clue_texture_rel_path(cl)
-            tex = self.loader.get_texture(rel)
+            tex = self.loader.get_texture(rel)  # текстура кэшируется в loader
             sp = arcade.Sprite()
             if tex:
                 sp.texture = tex
@@ -127,7 +139,14 @@ class EvidenceDrawerWidget:
 
     def toggle(self) -> None:
         self.is_open = not self.is_open
-        self.rebuild_clues()
+        # Не вызываем rebuild_clues() полностью — только синхронизируем позиции и метку
+        if self.is_open:
+            self.tab_btn.set_label("»")
+        else:
+            self.tab_btn.set_label(f"« {self.found_count}" if self.found_count > 0 else "«")
+        self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
+        self.next_btn.visible = self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
+        self._sync_positions()
 
     def update(self, dt: float) -> None:
         goal_x = self.open_x if self.is_open else self.closed_x
@@ -205,17 +224,22 @@ class EvidenceDrawerWidget:
             self.tip_title.text = f"ВЕЩДОК: {cl.title}{ver}"
             self.tip_desc.width = bw - 28
             self.tip_desc.text = cl.description
-            desc_h = self.tip_desc.measure_rendered_height()
-
-            detail_h = 0
             if cl.inspect_detail:
                 self.tip_detail.width = bw - 28
                 self.tip_detail.text = f"ОСМОТР: {cl.inspect_detail}"
-                detail_h = self.tip_detail.measure_rendered_height() + 12
             else:
                 self.tip_detail.text = ""
 
-            bh = max(210, min(320, 74 + desc_h + detail_h))
+            tip_key = (cl.clue_id, ver, cl.description, cl.inspect_detail or "")
+            cached = self._tip_cache.get(tip_key)
+            if cached is not None:
+                desc_h, detail_h, bh = cached
+            else:
+                desc_h = self.tip_desc.measure_rendered_height()
+                detail_h = self.tip_detail.measure_rendered_height() + 12 if cl.inspect_detail else 0
+                bh = max(210, min(320, 74 + desc_h + detail_h))
+                self._tip_cache[tip_key] = (desc_h, detail_h, bh)
+
             bx = 240
             by = max(260, 650 - bh)
             draw_dossier_panel(bx, by, bw, bh, title_bar=True)
@@ -230,5 +254,3 @@ class EvidenceDrawerWidget:
             if self.tip_detail.text:
                 self.tip_detail.x, self.tip_detail.y = bx + 14, desc_top - desc_h - 10
                 self.tip_detail.draw()
-
-

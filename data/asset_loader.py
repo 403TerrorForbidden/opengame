@@ -26,6 +26,42 @@ class AsyncAssetLoader:
         self._raw_buffers: Dict[str, bytes] = {}
         self._textures: Dict[str, arcade.Texture] = {}
 
+    @staticmethod
+    def _pil_to_texture(img) -> arcade.Texture:
+        """Создаёт arcade.Texture напрямую из PIL-изображения, минуя PNG-кодирование."""
+        try:
+            return arcade.Texture(img)
+        except Exception:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            return arcade.load_texture(buf)
+
+    def warm_procedural_textures(self) -> int:
+        """Фоново прогревает тяжёлые процедурные текстуры, чтобы первый кадр не подвисал."""
+        jobs = [
+            (self.get_soviet_paper_texture, (920, 580, "paper")),
+            (self.get_oak_desk_texture, (1280, 720)),
+            (self.get_baize_texture, (1280, 240)),
+            (self.get_lamp_vignette_texture, (1280, 720)),
+            (self.get_gunsmoke_puff_texture, (128,)),
+            (self.get_svg_soviet_emblem, (96,)),
+            (self.get_svg_wax_seal, (132,)),
+            (self.get_svg_divider, (560, 24)),
+        ]
+        count = 0
+        for fn, args in jobs:
+            self._executor.submit(self._safe_warm, fn, args)
+            count += 1
+        return count
+
+    @staticmethod
+    def _safe_warm(fn, args) -> None:
+        try:
+            fn(*args)
+        except Exception as exc:
+            logger.warning("warm procedural '%s': %s", getattr(fn, "__name__", fn), exc)
+
     def queue_all_assets(self) -> int:
         count = 0
         for sub in ("game_ready", "game_ready_recolored", "desk_ready", "props_ready"):
@@ -41,11 +77,11 @@ class AsyncAssetLoader:
 
     @staticmethod
     def _read_png_bytes(path: Path) -> bytes:
-        with Image.open(path) as img:
-            rgba = img.convert("RGBA")
-            buf = io.BytesIO()
-            rgba.save(buf, format="PNG")
-            return buf.getvalue()
+        """Читает PNG как есть: файл уже сжат, повторное decode+encode в фоне только жжёт CPU."""
+        try:
+            return path.read_bytes()
+        except Exception:
+            return b""
 
     def poll_ready(self) -> Tuple[int, int]:
         total = len(self._futures)
@@ -116,10 +152,7 @@ class AsyncAssetLoader:
 
         rgba = np.clip(arr, 0, 255).astype(np.uint8)
         img = Image.fromarray(rgba, mode="RGBA")
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        buf.seek(0)
-        tex = arcade.load_texture(buf)
+        tex = self._pil_to_texture(img)
         self._textures[key] = tex
         return tex
 
@@ -143,10 +176,7 @@ class AsyncAssetLoader:
         arr[:, :, 2] = 21.0 + ring * 0.45 + fine * 0.6
         arr[:, :, 3] = 255.0
         rgba = np.clip(arr, 0, 255).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
-        buf.seek(0)
-        tex = arcade.load_texture(buf)
+        tex = self._pil_to_texture(Image.fromarray(rgba, mode="RGBA"))
         self._textures[key] = tex
         return tex
 
@@ -169,10 +199,7 @@ class AsyncAssetLoader:
         arr[:, :, 2] = (40.0 + weave * 0.7) * shade
         arr[:, :, 3] = 255.0
         rgba = np.clip(arr, 0, 255).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
-        buf.seek(0)
-        tex = arcade.load_texture(buf)
+        tex = self._pil_to_texture(Image.fromarray(rgba, mode="RGBA"))
         self._textures[key] = tex
         return tex
 
@@ -195,10 +222,7 @@ class AsyncAssetLoader:
         arr[:, :, 2] = 11.0 + 21.0 * warmth
         arr[:, :, 3] = 255.0
         rgba = np.clip(arr, 0, 255).astype(np.uint8)
-        buf = io.BytesIO()
-        Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
-        buf.seek(0)
-        tex = arcade.load_texture(buf)
+        tex = self._pil_to_texture(Image.fromarray(rgba, mode="RGBA"))
         self._textures[key] = tex
         return tex
 
@@ -215,10 +239,7 @@ class AsyncAssetLoader:
             )
             with Image.open(io.BytesIO(png_bytes)) as im:
                 down = im.convert("RGBA").resize((out_w, out_h), Image.Resampling.LANCZOS)
-                buf = io.BytesIO()
-                down.save(buf, format="PNG")
-                buf.seek(0)
-                tex = arcade.load_texture(buf)
+                tex = self._pil_to_texture(down)
                 self._textures[key] = tex
                 return tex
         except Exception as exc:
@@ -350,10 +371,7 @@ class AsyncAssetLoader:
                         rgb = ImageEnhance.Brightness(Image.merge("RGB", (r, g, b))).enhance(brightness)
                         rr, gg, bb = rgb.split()
                         pil_img = Image.merge("RGBA", (rr, gg, bb, a))
-                    buf = io.BytesIO()
-                    pil_img.save(buf, format="PNG")
-                    buf.seek(0)
-                    tex = arcade.load_texture(buf)
+                    tex = self._pil_to_texture(pil_img)
                     self._textures[cache_key] = tex
                     return tex
         return None
@@ -383,10 +401,7 @@ class AsyncAssetLoader:
             draw.line((gx, wy0 + 18, gx, wy1 - 12), fill=(32, 30, 28, 210), width=4)
         draw.line((wx0 + 16, (wy0 + wy1) // 2 + 60, wx1 - 16, (wy0 + wy1) // 2 + 60), fill=(32, 30, 28, 210), width=4)
 
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        buf.seek(0)
-        tex = arcade.load_texture(buf)
+        tex = self._pil_to_texture(img)
         self._textures[key] = tex
         return tex
 
@@ -423,10 +438,7 @@ class AsyncAssetLoader:
             luma = 0.299 * fill_rgba[0] + 0.587 * fill_rgba[1] + 0.114 * fill_rgba[2]
             text_col = (28, 22, 17, 255) if luma > 140 else (230, 218, 190, 255)
             draw.multiline_text((width // 2, height // 2), label, fill=text_col, font=font, anchor="mm", align="center")
-        buf = io.BytesIO()
-        img.save(buf, format="PNG")
-        buf.seek(0)
-        tex = arcade.load_texture(buf)
+        tex = self._pil_to_texture(img)
         self._textures[full_key] = tex
         return tex
 
@@ -471,10 +483,7 @@ class AsyncAssetLoader:
             return None
         try:
             outline_img = build_contour_outline_image(pil_img, color=color, width=width)
-            buf = io.BytesIO()
-            outline_img.save(buf, format="PNG")
-            buf.seek(0)
-            out_tex = arcade.load_texture(buf)
+            out_tex = self._pil_to_texture(outline_img)
             self._textures[full_key] = out_tex
             return out_tex
         except Exception as exc:

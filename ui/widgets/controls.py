@@ -35,11 +35,17 @@ class HoverTooltip:
             "", 0, 0, PALETTE["ink"], 12,
             width=self.max_w - 24, multiline=True, max_lines=7, anchor_y="top", font_name=FONT_BODY,
         )
+        # Кэш габаритов подсказки, чтобы не перемерять текст на каждом кадре
+        self._layout_sig: tuple | None = None
+        self._layout_box: tuple[int, int, int, int] = (0, 0, 0, 0)
+        self._layout_title_h = 0
+        self._layout_body_h = 0
 
     def clear(self) -> None:
         self.visible = False
         self.title_txt.text = ""
         self.body_txt.text = ""
+        self._layout_sig = None
 
     def set_content(self, body: str, x: float, y: float, title: str = "") -> None:
         clean_body = (body or "").strip()
@@ -83,12 +89,12 @@ class HoverTooltip:
                     return
         self.clear()
 
-    def draw(self) -> None:
-        if not self.visible or arcade is None:
-            return
+    def _compute_layout(self) -> None:
+        """Пересчитывает габариты подсказки только при смене содержимого (кэш)."""
         has_title = bool(self.title_txt.text)
         has_body = bool(self.body_txt.text)
-        if not (has_title or has_body):
+        sig = (self.title_txt.text, self.body_txt.text, has_title, has_body)
+        if sig == self._layout_sig:
             return
 
         w_title = self.title_txt.measure_pixel_width() if has_title else 0.0
@@ -108,6 +114,22 @@ class HoverTooltip:
         h_title = (self.title_txt.measure_rendered_height() + 4) if has_title else 0
         h_body = self.body_txt.measure_rendered_height() if has_body else 0
         box_h = max(36, 18 + h_title + h_body)
+
+        self._layout_sig = sig
+        self._layout_box = (box_w, box_h, h_title, h_body)
+        self._layout_title_h = h_title
+        self._layout_body_h = h_body
+
+    def draw(self) -> None:
+        if not self.visible or arcade is None:
+            return
+        has_title = bool(self.title_txt.text)
+        has_body = bool(self.body_txt.text)
+        if not (has_title or has_body):
+            return
+
+        self._compute_layout()
+        box_w, box_h, h_title, _h_body = self._layout_box
 
         bx = round(self.mouse_x + 16)
         by = round(self.mouse_y - box_h - 14)
@@ -221,14 +243,22 @@ class TypewriterActionItem:
         return None
 
     def set_label(self, new_label: str, tooltip_text: str | None = None) -> None:
-        self.full_label = "" if new_label is None else str(new_label)
+        new_label_s = "" if new_label is None else str(new_label)
+        if tooltip_text is None and new_label_s == self.full_label:
+            return
+        self.full_label = new_label_s
         if tooltip_text is not None:
             self.tooltip_text = str(tooltip_text)
-        self.text_obj.width = self._compute_label_width()
+        new_width = self._compute_label_width()
+        if new_width != self.text_obj.width:
+            self.text_obj.width = new_width
         self.text_obj.text = self.full_label
 
     def set_badge(self, badge: str, color: tuple | None = None) -> None:
-        self.badge = "" if badge is None else str(badge)
+        new_badge = "" if badge is None else str(badge)
+        if new_badge == self.badge and color is None:
+            return
+        self.badge = new_badge
         self.badge_obj.text = self.badge
         if color is not None:
             self.badge_obj.color = color
@@ -236,7 +266,10 @@ class TypewriterActionItem:
         self.text_obj.text = self.full_label
 
     def set_enabled(self, enabled: bool) -> None:
-        self.enabled = bool(enabled)
+        new_enabled = bool(enabled)
+        if new_enabled == self.enabled:
+            return
+        self.enabled = new_enabled
         if not self.enabled:
             self.hovered = False
 
@@ -377,14 +410,22 @@ class UIButton:
         return None
 
     def set_label(self, new_label: str, tooltip_text: str | None = None) -> None:
-        self.full_label = "" if new_label is None else str(new_label)
+        new_label_s = "" if new_label is None else str(new_label)
+        if tooltip_text is None and new_label_s == self.full_label:
+            return
+        self.full_label = new_label_s
         if tooltip_text is not None:
             self.tooltip_text = str(tooltip_text)
-        self.text_obj.width = self._compute_label_width()
+        new_width = self._compute_label_width()
+        if new_width != self.text_obj.width:
+            self.text_obj.width = new_width
         self.text_obj.text = self.full_label
 
     def set_badge(self, badge: str, color: tuple | None = None) -> None:
-        self.badge = "" if badge is None else str(badge)
+        new_badge = "" if badge is None else str(badge)
+        if new_badge == self.badge and color is None:
+            return
+        self.badge = new_badge
         self.badge_obj.text = self.badge
         if color is not None:
             self.badge_obj.color = color
@@ -392,7 +433,10 @@ class UIButton:
         self.text_obj.text = self.full_label
 
     def set_enabled(self, enabled: bool) -> None:
-        self.enabled = bool(enabled)
+        new_enabled = bool(enabled)
+        if new_enabled == self.enabled:
+            return
+        self.enabled = new_enabled
         if not self.enabled:
             self.hovered = False
 

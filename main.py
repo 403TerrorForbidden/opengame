@@ -40,6 +40,7 @@ class DetectiveGameWindow(arcade.Window):
         self.db = DatabaseManager(self.root_dir / "data" / "game.db")
         self.loader = AsyncAssetLoader(self.repo.asset_dir)
         self.loader.queue_all_assets()
+        self.loader.warm_procedural_textures()
         self.audio = AudioManager(self.repo.asset_dir)
 
         self.flow_ctrl = GameFlowController(self.bus, self.repo, self.db)

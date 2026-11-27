@@ -52,6 +52,10 @@ class NotebookOverlay:
         self.selected_gromov_chapter: int = max(1, min(8, int(getattr(state, "gromov_chapter", 1) or 1)))
         self.tooltip = HoverTooltip(screen_w, screen_h)
 
+        # Флаг необходимости полной пересборки: выставляется при изменении данных,
+        # а сама пересборка выполняется один раз в draw().
+        self._dirty = True
+
         cfg = get_ui_layout_section("notebook_overlay")
         close_rect = _rect4(cfg.get("close_btn"), (screen_w - 196, screen_h - 68, 148, 34))
         compare_rect = _rect4(cfg.get("compare_btn"), (492, 48, 340, 38))
@@ -110,6 +114,8 @@ class NotebookOverlay:
 
         self.char_texts: list[CrispText] = []
         self.dossier_char_btns: list[TypewriterActionItem] = []
+
+        # Первичная сборка сразу, чтобы кнопки были доступны до первого кадра
         self.rebuild_items()
 
     # --- Совместимые прокси для существующих тестов и контроллеров ---
@@ -169,7 +175,15 @@ class NotebookOverlay:
     def dossier_facts_header(self):
         return self.dossier_tab.dossier_facts_header
 
+    def mark_dirty(self) -> None:
+        """Отметить изменение данных — полная пересборка произойдёт в draw()."""
+        self._dirty = True
+
     def rebuild_items(self) -> None:
+        """Полная пересборка вкладок. Явный вызов всегда пересобирает (публичный API),
+        а draw() вызывает её только при выставленном флаге _dirty."""
+        self._dirty = False
+
         self.char_texts.clear()
         self.dossier_char_btns.clear()
 
@@ -217,6 +231,41 @@ class NotebookOverlay:
             self.state.unseen_gromov = False
         self.selected_gromov_chapter = self.gromov_tab.rebuild(self.state, self.selected_gromov_chapter)
 
+    # --- Легковесные обновления (без полной пересборки) ---
+
+    def _update_pagination(self) -> None:
+        """Обновить только пагинацию — не пересоздавать кнопки персонажей."""
+        self.leads_page = self.leads_tab.rebuild(self.state, self.leads_page)
+        self.dos_page = self.dossier_tab.rebuild(
+            self.state, self.selected_dossier_cid, self.dos_sub_mode, self.dos_page,
+        )
+
+    def _update_scroll(self) -> None:
+        """Обновить только прокрутку фактов."""
+        self.facts_filter_cid, self.scroll_offset = self.facts_tab.rebuild(
+            self.state, self.facts_filter_cid, self.scroll_offset, self.selected_fact_ids,
+        )
+
+    def _update_facts_filter(self, cid: str | None) -> None:
+        """Сменить фильтр фактов — обновить только вкладку протокола."""
+        self.facts_filter_cid = cid
+        self.scroll_offset = 0
+        self.facts_filter_cid, self.scroll_offset = self.facts_tab.rebuild(
+            self.state, self.facts_filter_cid, self.scroll_offset, self.selected_fact_ids,
+        )
+
+    def _select_fact(self, fid: str) -> None:
+        """Переключить выделение факта — обновить только вкладку протокола."""
+        if fid in self.selected_fact_ids:
+            self.selected_fact_ids.remove(fid)
+        else:
+            if len(self.selected_fact_ids) >= 2:
+                self.selected_fact_ids.pop(0)
+            self.selected_fact_ids.append(fid)
+        self.facts_filter_cid, self.scroll_offset = self.facts_tab.rebuild(
+            self.state, self.facts_filter_cid, self.scroll_offset, self.selected_fact_ids,
+        )
+
     def on_mouse_motion(self, x: float, y: float) -> None:
         self.close_btn.on_mouse_motion(x, y)
         hover_items: list = [self.close_btn]
@@ -253,24 +302,24 @@ class NotebookOverlay:
                     if self.active_tab == "gromov":
                         self.state.unseen_gromov = False
                     self.tooltip.clear()
-                    self.rebuild_items()
+                    self.mark_dirty()
                     return False
 
         if self.active_tab == "gromov":
             for b in self.gromov_tab.ch_btns:
                 if b.contains(x, y):
                     self.selected_gromov_chapter = int(b.action_id.split(":", 1)[1])
-                    self.rebuild_items()
+                    self.mark_dirty()
                     return False
             return False
 
         if self.active_tab == "leads":
             if self.leads_tab.prev_btn.contains(x, y):
                 self.leads_page = max(0, self.leads_page - 1)
-                self.rebuild_items()
+                self._update_pagination()
             elif self.leads_tab.next_btn.contains(x, y):
                 self.leads_page += 1
-                self.rebuild_items()
+                self._update_pagination()
             return False
 
         if self.active_tab == "dossier":
@@ -278,27 +327,27 @@ class NotebookOverlay:
                 if b.contains(x, y):
                     self.selected_dossier_cid = b.action_id.split(":", 1)[1]
                     self.dos_page = 0
-                    self.rebuild_items()
+                    self.mark_dirty()
                     return False
             for b in self.dossier_tab.tag_btns:
                 if b.contains(x, y) and self.selected_dossier_cid:
                     _, tag_val = b.action_id.split(":", 1)
                     self.desk_ctrl.set_player_tag(self.selected_dossier_cid, tag_val)
-                    self.rebuild_items()
+                    self.mark_dirty()
                     return False
             for b in self.dossier_tab.dos_sub_btns:
                 if b.contains(x, y):
                     self.dos_sub_mode = b.action_id.split(":", 1)[1]
                     self.dos_page = 0
-                    self.rebuild_items()
+                    self._update_pagination()
                     return False
             if self.dossier_tab.dos_prev_btn.contains(x, y):
                 self.dos_page = max(0, self.dos_page - 1)
-                self.rebuild_items()
+                self._update_pagination()
                 return False
             if self.dossier_tab.dos_next_btn.contains(x, y):
                 self.dos_page += 1
-                self.rebuild_items()
+                self._update_pagination()
                 return False
             if (
                 self.dossier_tab.auto_contradict_btn.visible
@@ -307,7 +356,7 @@ class NotebookOverlay:
             ):
                 ok = self.desk_ctrl.compare_notebook_facts(*self.dossier_tab.current_auto_pair)
                 self.verdict_text.text = "ПРОТИВОРЕЧИЕ ЗАФИКСИРОВАНО!" if ok else "Не найдено"
-                self.rebuild_items()
+                self.mark_dirty()
                 return False
             return False
 
@@ -315,24 +364,20 @@ class NotebookOverlay:
             return False
 
         if self.facts_tab.facts_filter_btn.contains(x, y):
-            self.facts_filter_cid = None
-            self.scroll_offset = 0
-            self.rebuild_items()
+            self._update_facts_filter(None)
             return False
         for b in self.dossier_char_btns:
             if b.contains(x, y):
                 cid = b.action_id.split(":", 1)[1]
-                self.facts_filter_cid = None if self.facts_filter_cid == cid else cid
-                self.scroll_offset = 0
-                self.rebuild_items()
+                self._update_facts_filter(None if self.facts_filter_cid == cid else cid)
                 return False
         if self.facts_tab.scroll_up_btn.contains(x, y):
             self.scroll_offset = max(0, self.scroll_offset - 1)
-            self.rebuild_items()
+            self._update_scroll()
             return False
         if self.facts_tab.scroll_down_btn.contains(x, y):
             self.scroll_offset += 1
-            self.rebuild_items()
+            self._update_scroll()
             return False
 
         if self.facts_tab.compare_btn.contains(x, y):
@@ -343,19 +388,13 @@ class NotebookOverlay:
                 ok = self.desk_ctrl.compare_notebook_facts(f1, f2)
                 self.verdict_text.text = "ПРОТИВОРЕЧИЕ ЗАФИКСИРОВАНО!" if ok else "Связи не найдено"
                 self.selected_fact_ids.clear()
-                self.rebuild_items()
+                self.mark_dirty()
             return False
 
         for b in self.facts_tab.fact_buttons:
             if b.contains(x, y):
                 _, fid = b.action_id.split(":", 1)
-                if fid in self.selected_fact_ids:
-                    self.selected_fact_ids.remove(fid)
-                else:
-                    if len(self.selected_fact_ids) >= 2:
-                        self.selected_fact_ids.pop(0)
-                    self.selected_fact_ids.append(fid)
-                self.rebuild_items()
+                self._select_fact(fid)
                 return False
 
         return False
@@ -387,6 +426,9 @@ class NotebookOverlay:
                 arcade.draw_circle_filled(tx_spec + 18, self._tabs_y + tab_h // 2 + 1, 4, PALETTE["stamp_red"])
 
     def draw(self) -> None:
+        if self._dirty:
+            self.rebuild_items()
+
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (12, 10, 8, 200))
         arcade.draw_lrbt_rectangle_filled(18, self.screen_w - 18, 18, self.screen_h - 18, PALETTE["folder"])
         arcade.draw_lrbt_rectangle_outline(18, self.screen_w - 18, 18, self.screen_h - 18, PALETTE["folder_dark"], 2)

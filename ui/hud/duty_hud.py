@@ -55,6 +55,8 @@ class DutyHUD:
         self.current_visitor: Character | None = None
         self.current_mood: str = "neutral"
         self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
+        # Кэшируем лимит звонков один раз, чтобы не читать конфиг каждый кадр
+        self._daily_call_limit = int(get_game_config().get("balance", {}).get("daily_call_limit", 6))
 
         w_cfg = layout if isinstance(layout, dict) else get_window_layout()
         self.dialogue_rect = _rect_tuple(w_cfg.get("dialogue_box"), DutyHUD.dialogue_rect)
@@ -281,7 +283,7 @@ class DutyHUD:
             if self.toast_timer == 0:
                 self.sys_toast.text = ""
         act_num = int(getattr(self.state, "act", 1))
-        call_limit = int(get_game_config().get("balance", {}).get("daily_call_limit", 6))
+        call_limit = self._daily_call_limit
         calls_rem = max(0, call_limit - int(getattr(self.state, "calls_used_today", 0)))
         self.hud_top.text = (
             f"АКТ {act_num}/3 · СМЕНА {self.state.day}  |  "

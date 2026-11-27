@@ -4,6 +4,7 @@ from collections import OrderedDict
 import inspect
 import io
 import math
+import time
 from pathlib import Path
 from typing import Any
 
@@ -45,9 +46,52 @@ FONT_FILE_MAP: dict[str, tuple[str, str, str]] = {
 }
 
 _FONT_OBJ_CACHE: dict[tuple[str, int], Any] = {}
+_FONT_PATH_CACHE: dict[tuple[tuple[str, ...], bool, bool], Path | None] = {}
+# Кэш измерений ширины текста (text, font_path, px_size) -> ширина
+_MEASURE_CACHE: dict[tuple[str, str, int], float] = {}
+_MEASURE_CACHE_MAX = 8192
+
+# Кэш готовой раскладки (обрезка/перенос) -> (display_text, was_clipped)
+_LAYOUT_CACHE: OrderedDict[tuple, tuple[str, bool]] = OrderedDict()
+_MAX_CACHED_LAYOUTS = 2048
+
+# Увеличенный кэш текстур: 4096 записей + ограничение по памяти
 _TEXTURE_CACHE: OrderedDict[tuple, tuple[Any, int, int]] = OrderedDict()
-_MAX_CACHED_TEXTURES = 768
+_MAX_CACHED_TEXTURES = 4096
+_TEXTURE_CACHE_BUDGET = 192 * 1024 * 1024
+_texture_cache_bytes = 0
 _DRAW_RECT_PARAMS: set[str] | None = None
+
+# Кэш pixel ratio (обновляется раз в секунду, а не на каждый текст каждый кадр)
+_PIXEL_RATIO_CACHE = 1.0
+_PIXEL_RATIO_TS = 0.0
+_PIXEL_RATIO_TTL = 1.0
+
+
+def _texture_mem(tex: Any) -> int:
+    """Приблизительный размер RGBA-текстуры в байтах."""
+    try:
+        return int(getattr(tex, "width", 0)) * int(getattr(tex, "height", 0)) * 4
+    except Exception:
+        return 0
+
+
+def _cache_put_texture(sig: tuple, entry: tuple[Any, int, int]) -> None:
+    """Кладёт текстуру в LRU-кэш с контролем числа записей и общего объёма памяти."""
+    global _texture_cache_bytes
+    old = _TEXTURE_CACHE.pop(sig, None)
+    if old is not None:
+        _texture_cache_bytes -= _texture_mem(old[0])
+    _TEXTURE_CACHE[sig] = entry
+    _texture_cache_bytes += _texture_mem(entry[0])
+    while _TEXTURE_CACHE and (
+        len(_TEXTURE_CACHE) > _MAX_CACHED_TEXTURES
+        or _texture_cache_bytes > _TEXTURE_CACHE_BUDGET
+    ):
+        _old_sig, _old_entry = _TEXTURE_CACHE.popitem(last=False)
+        _texture_cache_bytes -= _texture_mem(_old_entry[0])
+    if _texture_cache_bytes < 0:
+        _texture_cache_bytes = 0
 
 
 def _get_draw_rect_params() -> set[str]:
@@ -64,17 +108,23 @@ def _get_draw_rect_params() -> set[str]:
 
 
 def _get_pixel_ratio() -> float:
-    if arcade is None:
-        return 1.0
-    try:
-        win = arcade.get_window()
-        if win is not None:
-            ratio = float(win.get_pixel_ratio())
-            if 1.0 <= ratio <= 3.0:
-                return ratio
-    except Exception:
-        pass
-    return 1.0
+    global _PIXEL_RATIO_CACHE, _PIXEL_RATIO_TS
+    now = time.monotonic()
+    if now - _PIXEL_RATIO_TS < _PIXEL_RATIO_TTL:
+        return _PIXEL_RATIO_CACHE
+    ratio = 1.0
+    if arcade is not None:
+        try:
+            win = arcade.get_window()
+            if win is not None:
+                cand = float(win.get_pixel_ratio())
+                if 1.0 <= cand <= 3.0:
+                    ratio = cand
+        except Exception:
+            ratio = _PIXEL_RATIO_CACHE
+    _PIXEL_RATIO_CACHE = ratio
+    _PIXEL_RATIO_TS = now
+    return ratio
 
 
 def resolve_font_path(
@@ -82,30 +132,42 @@ def resolve_font_path(
     bold: bool = False,
     italic: bool = False,
 ) -> Path | None:
-    """Подбирает локальный TTF из assets/fonts/ с учётом семейства и начертания."""
-    font_dir = _get_font_dir()
-    names: list[str] = []
+    """Подбирает локальный TTF из assets/fonts/ с учётом семейства и начертания (с кэшем)."""
     if isinstance(font_name, str):
-        names = [font_name]
+        names: tuple[str, ...] = (font_name,)
     elif isinstance(font_name, (tuple, list)):
-        names = [str(n) for n in font_name]
+        names = tuple(str(n) for n in font_name)
+    else:
+        names = ()
 
+    cache_key = (names, bool(bold), bool(italic))
+    cached = _FONT_PATH_CACHE.get(cache_key)
+    if cached is not None or cache_key in _FONT_PATH_CACHE:
+        return cached
+
+    font_dir = FONT_DIR
     idx = 2 if italic else (1 if bold else 0)
+    result: Path | None = None
     for name in names:
         triple = FONT_FILE_MAP.get(name)
         if triple:
             candidate = font_dir / triple[idx]
             if candidate.exists():
-                return candidate
+                result = candidate
+                break
             fallback = font_dir / triple[0]
             if fallback.exists():
-                return fallback
+                result = fallback
+                break
 
-    default_name = "PTSerif-Bold.ttf" if bold else ("PTSerif-Italic.ttf" if italic else "PTSerif-Regular.ttf")
-    default_path = font_dir / default_name
-    if default_path.exists():
-        return default_path
-    return None
+    if result is None:
+        default_name = "PTSerif-Bold.ttf" if bold else ("PTSerif-Italic.ttf" if italic else "PTSerif-Regular.ttf")
+        default_path = font_dir / default_name
+        if default_path.exists():
+            result = default_path
+
+    _FONT_PATH_CACHE[cache_key] = result
+    return result
 
 
 def _load_pil_font(font_path: Path | None, px_size: int) -> Any:
@@ -145,7 +207,7 @@ def measure_text_width(
     bold: bool = False,
     italic: bool = False,
 ) -> float:
-    """Измеряет точную ширину строки в логических пикселях (через FreeType или детерминированный фоллбек)."""
+    """Измеряет точную ширину строки в логических пикселях (FreeType + кэш измерений)."""
     if not text:
         return 0.0
     if "\n" in text:
@@ -154,18 +216,31 @@ def measure_text_width(
             for line in text.split("\n")
         )
     px_size = _pt_to_px(font_size)
-    font = _load_pil_font(resolve_font_path(font_name, bold=bold, italic=italic), px_size)
+    font_path = resolve_font_path(font_name, bold=bold, italic=italic)
+    key = (text, str(font_path) if font_path else "", px_size)
+    cached = _MEASURE_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    font = _load_pil_font(font_path, px_size)
     if font is not None:
         try:
-            return float(font.getlength(text))
+            width = float(font.getlength(text))
         except Exception:
             try:
                 bbox = font.getbbox(text)
-                return float(max(0, bbox[2] - bbox[0]))
+                width = float(max(0, bbox[2] - bbox[0]))
             except Exception:
-                pass
-    coeff = 0.60 if bold else 0.56
-    return float(len(text) * (px_size * coeff))
+                coeff = 0.60 if bold else 0.56
+                width = float(len(text) * (px_size * coeff))
+    else:
+        coeff = 0.60 if bold else 0.56
+        width = float(len(text) * (px_size * coeff))
+
+    if len(_MEASURE_CACHE) >= _MEASURE_CACHE_MAX:
+        _MEASURE_CACHE.clear()
+    _MEASURE_CACHE[key] = width
+    return width
 
 
 def clip_text_to_width(
@@ -221,7 +296,7 @@ def wrap_text_by_pixel_width(
     bold: bool = False,
     italic: bool = False,
 ) -> list[str]:
-    """Разбивает текст по строкам с точным измерением ширины глифов через FreeType."""
+    """Разбивает текст по строкам с точным измерением ширины глифов через FreeType (измерения кэшируются)."""
     if not text:
         return [""]
     if not max_width or max_width <= 0:
@@ -363,7 +438,12 @@ def _render_rgba_text_image(
 
 
 def clear_text_cache() -> None:
+    global _texture_cache_bytes
     _TEXTURE_CACHE.clear()
+    _texture_cache_bytes = 0
+    _MEASURE_CACHE.clear()
+    _LAYOUT_CACHE.clear()
+    _FONT_PATH_CACHE.clear()
 
 
 class CrispText:
@@ -408,6 +488,12 @@ class CrispText:
         self._display_text = ""
         self.full_text = ""
         self.was_clipped = False
+        # Кэш последней текстуры на уровне экземпляра
+        self._cached_sig: tuple | None = None
+        self._cached_entry: tuple[Any, int, int] | None = None
+        # Кэш измеренной высоты блока
+        self._height_sig: tuple | None = None
+        self._height_val = 0
         self.text = "" if text is None else str(text)
 
     @property
@@ -416,7 +502,10 @@ class CrispText:
 
     @width.setter
     def width(self, val: int) -> None:
-        self._width = int(val) if val else 0
+        new_w = int(val) if val else 0
+        if new_w == self._width:
+            return
+        self._width = new_w
         self._recompute_layout_text()
 
     @property
@@ -425,7 +514,10 @@ class CrispText:
 
     @text.setter
     def text(self, val: str) -> None:
-        self._raw_text = "" if val is None else str(val)
+        new_raw = "" if val is None else str(val)
+        if new_raw == self._raw_text:
+            return
+        self._raw_text = new_raw
         self.full_text = self._raw_text
         self._recompute_layout_text()
 
@@ -437,6 +529,20 @@ class CrispText:
             return min(self.max_lines, by_h)
         return max(self.max_lines, by_h)
 
+    def _layout_cache_key(self) -> tuple:
+        font_key = tuple(self.font_name) if isinstance(self.font_name, (list, tuple)) else self.font_name
+        return (
+            self._raw_text,
+            self._width,
+            self.multiline,
+            self.max_lines,
+            self.max_height,
+            font_key,
+            self.font_size,
+            self.bold,
+            self.italic,
+        )
+
     def _recompute_layout_text(self) -> None:
         raw = self._raw_text
         if not raw:
@@ -444,10 +550,25 @@ class CrispText:
             self.was_clipped = False
             return
 
+        key = self._layout_cache_key()
+        cached = _LAYOUT_CACHE.get(key)
+        if cached is not None:
+            _LAYOUT_CACHE.move_to_end(key)
+            self._display_text, self.was_clipped = cached
+            return
+
+        display, clipped = self._compute_layout_text(raw)
+        _LAYOUT_CACHE[key] = (display, clipped)
+        if len(_LAYOUT_CACHE) > _MAX_CACHED_LAYOUTS:
+            _LAYOUT_CACHE.popitem(last=False)
+        self._display_text = display
+        self.was_clipped = clipped
+
+    def _compute_layout_text(self, raw: str) -> tuple[str, bool]:
         if not self.multiline:
             single = raw.replace("\n", " ")
             if self._width > 0:
-                clipped, was_c = clip_text_to_width(
+                return clip_text_to_width(
                     single,
                     self._width,
                     font_name=self.font_name,
@@ -455,12 +576,7 @@ class CrispText:
                     bold=self.bold,
                     italic=self.italic,
                 )
-                self._display_text = clipped
-                self.was_clipped = was_c
-            else:
-                self._display_text = raw
-                self.was_clipped = False
-            return
+            return raw, False
 
         # Многострочный текст: проверяем ограничение по строкам / высоте
         allowed = self._allowed_lines()
@@ -491,11 +607,8 @@ class CrispText:
                 kept[-1] = last_clipped
             else:
                 kept[-1] = (last[:-1].rstrip() + "…") if last else "…"
-            self._display_text = "\n".join(kept)
-            self.was_clipped = True
-        else:
-            self._display_text = raw
-            self.was_clipped = False
+            return "\n".join(kept), True
+        return raw, False
 
     def wrap_text(self, raw_text: str) -> str:
         """Возвращает текст с предрасставленными переносами под текущую ширину."""
@@ -523,6 +636,13 @@ class CrispText:
     def measure_rendered_height(self) -> int:
         if not self._display_text:
             return 0
+        font_key = tuple(self.font_name) if isinstance(self.font_name, (list, tuple)) else self.font_name
+        sig = (
+            self._display_text, self._width, self.multiline, self.font_size,
+            self.bold, self.italic, font_key, self.max_lines, self.max_height,
+        )
+        if sig == self._height_sig:
+            return self._height_val
         if self.multiline and self._width > 0:
             lines = wrap_text_by_pixel_width(
                 self._display_text,
@@ -534,7 +654,10 @@ class CrispText:
             )
         else:
             lines = self._display_text.split("\n")
-        return max(1, len(lines)) * estimate_line_step(self.font_size)
+        height = max(1, len(lines)) * estimate_line_step(self.font_size)
+        self._height_sig = sig
+        self._height_val = height
+        return height
 
     def _get_cached_texture(self) -> tuple[Any, int, int]:
         if not self._display_text or arcade is None or Image is None:
@@ -545,19 +668,16 @@ class CrispText:
         scale = _get_pixel_ratio()
         font_path = resolve_font_path(self.font_name, bold=self.bold, italic=self.italic)
         wrap_w = self._width if (self.multiline and self._width > 0) else 0
-        key = (
-            self._display_text,
-            str(font_path) if font_path else "",
-            px_size,
-            rgb,
-            wrap_w,
-            self.align,
-            self.multiline,
-            round(scale, 2),
-        )
-        cached = _TEXTURE_CACHE.get(key)
+
+        sig = (self._display_text, font_path, px_size, rgb, wrap_w, self.align, self.multiline, round(scale, 2))
+        if self._cached_sig == sig and self._cached_entry is not None:
+            return self._cached_entry
+
+        cached = _TEXTURE_CACHE.get(sig)
         if cached is not None:
-            _TEXTURE_CACHE.move_to_end(key)
+            _TEXTURE_CACHE.move_to_end(sig)
+            self._cached_sig = sig
+            self._cached_entry = cached
             return cached
 
         img, lw, lh = _render_rgba_text_image(
@@ -587,9 +707,9 @@ class CrispText:
             tex = arcade.load_texture(buf)
 
         entry = (tex, lw, lh)
-        _TEXTURE_CACHE[key] = entry
-        if len(_TEXTURE_CACHE) > _MAX_CACHED_TEXTURES:
-            _TEXTURE_CACHE.popitem(last=False)
+        _cache_put_texture(sig, entry)
+        self._cached_sig = sig
+        self._cached_entry = entry
         return entry
 
     def draw(self) -> None:

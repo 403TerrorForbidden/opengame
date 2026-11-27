@@ -1,3 +1,4 @@
+import io
 import math
 
 import arcade
@@ -17,6 +18,12 @@ from ui.widgets import (
     draw_dossier_panel,
     draw_star,
 )
+
+try:
+    from PIL import Image, ImageDraw
+except ImportError:  # pragma: no cover
+    Image = None  # type: ignore
+    ImageDraw = None  # type: ignore
 
 
 class MapOverlay:
@@ -108,6 +115,10 @@ class MapOverlay:
             CrispText("СЕКТОР III · ВОСТОК", screen_w - 210, screen_h - 122, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
         ]
 
+        # Кэш статического фона: сетка, река, эллипсы, линии к штабу и объекты.
+        self._static_bg_tex: arcade.Texture | None = None
+        self._static_bg_tried = False
+
     def on_mouse_motion(self, x: float, y: float) -> None:
         self.close_btn.on_mouse_motion(x, y)
         self.tracks_btn.on_mouse_motion(x, y)
@@ -165,53 +176,133 @@ class MapOverlay:
                 arcade.draw_circle_outline(round(cult_pt[0]), round(cult_pt[1]), 22, PALETTE["stamp_red"], 3)
                 arcade.draw_circle_outline(round(cult_pt[0]), round(cult_pt[1]), 26, PALETTE["gold"], 2)
 
+    def _build_static_bg(self) -> arcade.Texture | None:
+        """Однократно рендерит статический фон карты в текстуру (PIL), чтобы не рисовать сотни линий каждый кадр."""
+        if Image is None or ImageDraw is None:
+            return None
+        try:
+            w, h = self.screen_w - 80, self.screen_h - 110
+            img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(img)
+
+            grid_color = (200, 180, 140, 80)
+            for gx in range(0, w, 110):
+                draw.line([(gx, 0), (gx, h)], fill=grid_color, width=1)
+            for gy in range(0, h, 90):
+                draw.line([(0, gy), (w, gy)], fill=grid_color, width=1)
+
+            river_pts = [(78, 520), (220, 470), (390, 405), (570, 345), (750, 270), (920, 195), (1100, 105)]
+            for i in range(len(river_pts) - 1):
+                draw.line([river_pts[i], river_pts[i + 1]], fill=(116, 148, 156, 175), width=5)
+
+            for cx_r, cy_r, rad in ((135, 435, 52), (600, 545, 58), (1035, 255, 54)):
+                draw.ellipse(
+                    [cx_r - rad * 2, cy_r - rad * 1.4, cx_r + rad * 2, cy_r + rad * 1.4],
+                    outline=(90, 84, 70, 95), width=1,
+                )
+                draw.ellipse(
+                    [cx_r - rad * 2.8, cy_r - rad * 1.9, cx_r + rad * 2.8, cy_r + rad * 1.9],
+                    outline=(90, 84, 70, 65), width=1,
+                )
+
+            hq_raw = self.map_data.get("hq_pos", [640, 320])
+            hq_x, hq_y = round(float(hq_raw[0])) - 40, round(float(hq_raw[1])) - 40
+            for tx, ty in ((135, 435), (600, 565), (1035, 255)):
+                draw.line([(hq_x, hq_y), (tx, ty)], fill=(90, 84, 70, 110), width=1)
+
+            star_pts = []
+            for i in range(10):
+                angle = math.pi / 2 + i * math.pi / 5
+                r = 13 if i % 2 == 0 else 6
+                star_pts.append((hq_x + r * math.cos(angle), hq_y + r * math.sin(angle)))
+            draw.polygon(star_pts, fill=(180, 40, 40, 255))
+            draw.ellipse([hq_x - 16, hq_y - 16, hq_x + 16, hq_y + 16], outline=(20, 20, 20, 255), width=1)
+
+            for o in self.objects:
+                ox, oy = round(float(o.get("x", 0))) - 40, round(float(o.get("y", 0))) - 40
+                otype = o.get("type", "house")
+                if otype == "house":
+                    res = self.house_resident_map.get(id(o))
+                    col = PALETTE["ink"]
+                    if res:
+                        if res.player_tag == "cult" or res.char_id in self.state.proven_cult_ids:
+                            col = PALETTE["stamp_red"]
+                        elif res.cleared_by_alibi or res.player_tag == "cleared":
+                            col = PALETTE["baize"]
+                    draw.rectangle([ox - 8, oy - 8, ox + 8, oy + 8], fill=col, outline=(220, 210, 180, 255), width=1)
+                elif otype == "intel":
+                    pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
+                    draw.polygon(pts, fill=(46, 98, 122), outline=(20, 20, 20, 255))
+                elif otype == "moonshine":
+                    draw.ellipse([ox - 8, oy - 8, ox + 8, oy + 8], fill=PALETTE["gold"], outline=(20, 20, 20, 255))
+                elif otype == "cult":
+                    pts = [(ox, oy + 11), (ox + 10, oy - 8), (ox - 10, oy - 8)]
+                    draw.polygon(pts, fill=PALETTE["red_dim"], outline=PALETTE["gold"])
+
+            try:
+                return arcade.Texture(img)
+            except Exception:
+                buf = io.BytesIO()
+                img.save(buf, format="PNG")
+                buf.seek(0)
+                return arcade.load_texture(buf)
+        except Exception:
+            return None
+
     def _draw_topographic_canvas(self) -> None:
-        draw_dossier_panel(40, 40, self.screen_w - 80, self.screen_h - 110, title_bar=False)
-        for gx in range(120, self.screen_w - 80, 110):
-            arcade.draw_line(gx, 70, gx, self.screen_h - 90, (*PALETTE["paper_rule"], 80), 1)
-        for gy in range(100, self.screen_h - 90, 90):
-            arcade.draw_line(60, gy, self.screen_w - 60, gy, (*PALETTE["paper_rule"], 80), 1)
+        if not self._static_bg_tried:
+            self._static_bg_tex = self._build_static_bg()
+            self._static_bg_tried = True
 
-        river_pts = [(118, 560), (260, 510), (430, 445), (610, 385), (790, 310), (960, 235), (1140, 145)]
-        for i in range(len(river_pts) - 1):
-            arcade.draw_line(river_pts[i][0], river_pts[i][1], river_pts[i + 1][0], river_pts[i + 1][1], (116, 148, 156, 175), 5)
-
-        for cx_r, cy_r, rad in ((175, 475, 52), (640, 585, 58), (1075, 295, 54)):
-            arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2, rad * 1.4, (*PALETTE["ink_soft"], 95), 1)
-            arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2.8, rad * 1.9, (*PALETTE["ink_soft"], 65), 1)
-
-        hq_raw = self.map_data.get("hq_pos", [640, 320])
-        hq_x, hq_y = round(float(hq_raw[0])), round(float(hq_raw[1]))
-        for tx, ty in ((175, 475), (640, 605), (1075, 295)):
-            arcade.draw_line(hq_x, hq_y, tx, ty, (*PALETTE["ink_soft"], 110), 1)
-
-        draw_star(hq_x, hq_y, 13, PALETTE["stamp_red"])
-        arcade.draw_circle_outline(hq_x, hq_y, 16, PALETTE["ink"], 1)
-
-        for o in self.objects:
-            ox, oy = round(float(o.get("x", 0))), round(float(o.get("y", 0)))
-            otype = o.get("type", "house")
-            if otype == "house":
-                res = self.house_resident_map.get(id(o))
-                col = PALETTE["ink"]
-                if res:
-                    if res.player_tag == "cult" or res.char_id in self.state.proven_cult_ids:
-                        col = PALETTE["stamp_red"]
-                    elif res.cleared_by_alibi or res.player_tag == "cleared":
-                        col = PALETTE["baize"]
-                arcade.draw_lrbt_rectangle_filled(ox - 8, ox + 8, oy - 8, oy + 8, col)
-                arcade.draw_lrbt_rectangle_outline(ox - 8, ox + 8, oy - 8, oy + 8, PALETTE["paper"], 1)
-            elif otype == "intel":
-                pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
-                arcade.draw_polygon_filled(pts, (46, 98, 122))
-                arcade.draw_polygon_outline(pts, PALETTE["ink"], 1)
-            elif otype == "moonshine":
-                arcade.draw_circle_filled(ox, oy, 8, PALETTE["gold"])
-                arcade.draw_circle_outline(ox, oy, 8, PALETTE["ink"], 1)
-            elif otype == "cult":
-                pts = [(ox, oy + 11), (ox + 10, oy - 8), (ox - 10, oy - 8)]
-                arcade.draw_polygon_filled(pts, PALETTE["red_dim"])
-                arcade.draw_polygon_outline(pts, PALETTE["gold"], 1)
+        if self._static_bg_tex is not None:
+            center_y = 40 + (self.screen_h - 110) / 2
+            arcade.draw_texture_rect(
+                self._static_bg_tex,
+                arcade.XYWH(self.screen_w // 2, center_y, self.screen_w - 80, self.screen_h - 110),
+            )
+        else:
+            # Резервная отрисовка без PIL (медленнее, но сохраняет вид)
+            draw_dossier_panel(40, 40, self.screen_w - 80, self.screen_h - 110, title_bar=False)
+            for gx in range(120, self.screen_w - 80, 110):
+                arcade.draw_line(gx, 70, gx, self.screen_h - 90, (*PALETTE["paper_rule"], 80), 1)
+            for gy in range(100, self.screen_h - 90, 90):
+                arcade.draw_line(60, gy, self.screen_w - 60, gy, (*PALETTE["paper_rule"], 80), 1)
+            river_pts = [(118, 560), (260, 510), (430, 445), (610, 385), (790, 310), (960, 235), (1140, 145)]
+            for i in range(len(river_pts) - 1):
+                arcade.draw_line(river_pts[i][0], river_pts[i][1], river_pts[i + 1][0], river_pts[i + 1][1], (116, 148, 156, 175), 5)
+            for cx_r, cy_r, rad in ((175, 475, 52), (640, 585, 58), (1075, 295, 54)):
+                arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2, rad * 1.4, (*PALETTE["ink_soft"], 95), 1)
+                arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2.8, rad * 1.9, (*PALETTE["ink_soft"], 65), 1)
+            hq_raw = self.map_data.get("hq_pos", [640, 320])
+            hq_x, hq_y = round(float(hq_raw[0])), round(float(hq_raw[1]))
+            for tx, ty in ((175, 475), (640, 605), (1075, 295)):
+                arcade.draw_line(hq_x, hq_y, tx, ty, (*PALETTE["ink_soft"], 110), 1)
+            draw_star(hq_x, hq_y, 13, PALETTE["stamp_red"])
+            arcade.draw_circle_outline(hq_x, hq_y, 16, PALETTE["ink"], 1)
+            for o in self.objects:
+                ox, oy = round(float(o.get("x", 0))), round(float(o.get("y", 0)))
+                otype = o.get("type", "house")
+                if otype == "house":
+                    res = self.house_resident_map.get(id(o))
+                    col = PALETTE["ink"]
+                    if res:
+                        if res.player_tag == "cult" or res.char_id in self.state.proven_cult_ids:
+                            col = PALETTE["stamp_red"]
+                        elif res.cleared_by_alibi or res.player_tag == "cleared":
+                            col = PALETTE["baize"]
+                    arcade.draw_lrbt_rectangle_filled(ox - 8, ox + 8, oy - 8, oy + 8, col)
+                    arcade.draw_lrbt_rectangle_outline(ox - 8, ox + 8, oy - 8, oy + 8, PALETTE["paper"], 1)
+                elif otype == "intel":
+                    pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
+                    arcade.draw_polygon_filled(pts, (46, 98, 122))
+                    arcade.draw_polygon_outline(pts, PALETTE["ink"], 1)
+                elif otype == "moonshine":
+                    arcade.draw_circle_filled(ox, oy, 8, PALETTE["gold"])
+                    arcade.draw_circle_outline(ox, oy, 8, PALETTE["ink"], 1)
+                elif otype == "cult":
+                    pts = [(ox, oy + 11), (ox + 10, oy - 8), (ox - 10, oy - 8)]
+                    arcade.draw_polygon_filled(pts, PALETTE["red_dim"])
+                    arcade.draw_polygon_outline(pts, PALETTE["gold"], 1)
 
         for lbl in self._sector_labels:
             lbl.draw()

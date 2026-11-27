@@ -27,27 +27,78 @@ class FactsTabView:
         self.screen_h = screen_h
         self.page_size = 6
         self.scroll_up_btn = TypewriterActionItem(
-            492, screen_h - 156, 122, 26, "[^] Новее", "up", font_size=12, font_name=FONT_MONO, align="center",
+            492,
+            screen_h - 156,
+            122,
+            26,
+            "[^] Новее",
+            "up",
+            font_size=12,
+            font_name=FONT_MONO,
+            align="center",
         )
         self.scroll_down_btn = TypewriterActionItem(
-            620, screen_h - 156, 122, 26, "[v] Раньше", "down", font_size=12, font_name=FONT_MONO, align="center",
+            620,
+            screen_h - 156,
+            122,
+            26,
+            "[v] Раньше",
+            "down",
+            font_size=12,
+            font_name=FONT_MONO,
+            align="center",
         )
         self.facts_filter_btn = TypewriterActionItem(
-            750, screen_h - 156, 224, 26, "Фильтр: ВСЕ", "facts_filter_clear", font_size=12, font_name=FONT_MONO, align="center",
+            750,
+            screen_h - 156,
+            224,
+            26,
+            "Фильтр: ВСЕ",
+            "facts_filter_clear",
+            font_size=12,
+            font_name=FONT_MONO,
+            align="center",
             tooltip_text="Кликните по жителю слева для отбора его показаний или нажмите здесь для сброса.",
         )
         self.compare_btn = UIButton(
-            *compare_btn_rect, "Сверить 2 выделенные записи", "compare",
-            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
-            font_size=12, font_name=FONT_HEADER,
+            *compare_btn_rect,
+            "Сверить 2 выделенные записи",
+            "compare",
+            bg_color=PALETTE["baize"],
+            hover_color=PALETTE["baize_hover"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_HEADER,
         )
-        self.page_info_text = CrispText("", 984, screen_h - 144, PALETTE["ink"], 13, width=240, bold=True, font_name=FONT_MONO)
+        self.page_info_text = CrispText(
+            "", 984, screen_h - 144, PALETTE["ink"], 13, width=240, bold=True, font_name=FONT_MONO
+        )
 
         self.hovered_fact_summary: str | None = None
         self.tooltip_bg = tuple(tooltip_bg_rect)
         tx, ty, tw, th = self.tooltip_bg
-        self.tooltip_title = CrispText("ПОЛНЫЙ ТЕКСТ ЗАПИСИ:", tx + 18, ty + th - 16, PALETTE["red_dim"], 12, width=tw - 38, bold=True, font_name=FONT_HEADER)
-        self.tooltip_text = CrispText("", tx + 18, ty + th - 36, PALETTE["ink"], 13, width=tw - 38, multiline=True, max_lines=3, anchor_y="top", font_name=FONT_BODY)
+        self.tooltip_title = CrispText(
+            "ПОЛНЫЙ ТЕКСТ ЗАПИСИ:",
+            tx + 18,
+            ty + th - 16,
+            PALETTE["red_dim"],
+            12,
+            width=tw - 38,
+            bold=True,
+            font_name=FONT_HEADER,
+        )
+        self.tooltip_text = CrispText(
+            "",
+            tx + 18,
+            ty + th - 36,
+            PALETTE["ink"],
+            13,
+            width=tw - 38,
+            multiline=True,
+            max_lines=3,
+            anchor_y="top",
+            font_name=FONT_BODY,
+        )
 
         self.fact_buttons: list[TypewriterActionItem] = []
         self._fact_summary_cache: dict[str, str] = {}
@@ -78,7 +129,8 @@ class FactsTabView:
 
         self.page_info_text.text = (
             f"Записи {clamped_offset + 1}–{clamped_offset + len(visible)} из {total}"
-            if total else "Записей пока нет"
+            if total
+            else "Записей пока нет"
         )
 
         for idx, fct in enumerate(visible):
@@ -88,15 +140,28 @@ class FactsTabView:
             done_badge = "СВЕРЕНО" if fct.subject_id in state.contradiction_targets else ""
             self.fact_buttons.append(
                 TypewriterActionItem(
-                    492, y, 728, 38, prefix + fct.summary, f"fact:{fct.fact_id}",
-                    font_size=12, font_name=FONT_MONO, badge=done_badge, selected=is_sel, tooltip_text=fct.summary,
+                    492,
+                    y,
+                    728,
+                    38,
+                    prefix + fct.summary,
+                    f"fact:{fct.fact_id}",
+                    font_size=12,
+                    font_name=FONT_MONO,
+                    badge=done_badge,
+                    selected=is_sel,
+                    tooltip_text=fct.summary,
                 )
             )
         return facts_filter_cid, clamped_offset
 
     def on_mouse_motion(self, x: float, y: float, char_btns: list) -> list:
         self.hovered_fact_summary = None
-        hover_items: list = [self.scroll_up_btn, self.scroll_down_btn, self.facts_filter_btn, self.compare_btn] + list(char_btns) + list(self.fact_buttons)
+        hover_items: list = (
+            [self.scroll_up_btn, self.scroll_down_btn, self.facts_filter_btn, self.compare_btn]
+            + list(char_btns)
+            + list(self.fact_buttons)
+        )
         for b in hover_items:
             b.on_mouse_motion(x, y)
         for b in self.fact_buttons:

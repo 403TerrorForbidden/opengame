@@ -1,17 +1,18 @@
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set, Tuple
 
 
 @dataclass
 class Clue:
     clue_id: str
     target_id: str
-    category: str  # "explicit_cult", "ambiguous_flour", "ambiguous_book", "clan_secret", "contradiction"
+    category: (
+        str  # "explicit_cult", "ambiguous_flour", "ambiguous_book", "clan_secret", "contradiction"
+    )
     title: str
     description: str
     discovered_by_player: bool = False
     is_planted: bool = False
-    verified_by_archivist: Optional[bool] = None
+    verified_by_archivist: bool | None = None
     inspect_detail: str = ""
     examined: bool = False
 
@@ -51,6 +52,7 @@ class AnonymousNote:
 @dataclass
 class WindowIncident:
     """Входящее дневное заявление/жалоба у окошка (активная дилемма в стиле дежурной части)."""
+
     incident_id: str
     visitor_id: str
     subject_id: str
@@ -66,6 +68,7 @@ class WindowIncident:
 @dataclass
 class Lead:
     """Сюжетная зацепка или оперативный след, связывающий допросы, арки и сектора."""
+
     lead_id: str
     title: str
     kind: str = "story"  # "story" | "sector" | "arc" | "gromov" | "contradiction"
@@ -78,6 +81,7 @@ class Lead:
 @dataclass
 class DialogueChoice:
     """Вариант ответной реплики игрока внутри активного узла беседы."""
+
     choice_id: str
     label: str
     tone: str = "neutral"  # "empathy" | "probe" | "press" | "deal" | "close"
@@ -89,6 +93,7 @@ class DialogueChoice:
 @dataclass
 class DialogueTopic:
     """Контекстная тема вопроса для первых 3 кнопок у дежурного окошка."""
+
     topic_id: str
     button_label: str
     full_title: str = ""
@@ -101,10 +106,11 @@ class DialogueTopic:
 @dataclass
 class DialogueTurn:
     """Результат шага диалога с текущим состоянием узла и доступными ветками."""
+
     speaker_name: str
     text: str
     emotion: str = "neutral"
-    choices: List[DialogueChoice] = field(default_factory=list)
+    choices: list[DialogueChoice] = field(default_factory=list)
     speaker_id: str = ""
     topic_id: str = ""
     active_node_id: str = ""
@@ -122,12 +128,12 @@ class Character:
     bio: str  # Личность и характер от 1-го лица (не зависит от фракций и культа)
     secret: str  # Бытовой человеческий грешок (не про культ)
 
-    bravery_range: Tuple[int, int] = (3, 8)
-    resilience_range: Tuple[int, int] = (3, 8)
-    intel_range: Tuple[int, int] = (3, 8)
-    greed_range: Tuple[int, int] = (3, 8)
-    flirt_range: Tuple[int, int] = (1, 8)
-    strength_range: Tuple[int, int] = (3, 8)
+    bravery_range: tuple[int, int] = (3, 8)
+    resilience_range: tuple[int, int] = (3, 8)
+    intel_range: tuple[int, int] = (3, 8)
+    greed_range: tuple[int, int] = (3, 8)
+    flirt_range: tuple[int, int] = (1, 8)
+    strength_range: tuple[int, int] = (3, 8)
 
     bravery: int = 5
     resilience: int = 5
@@ -152,44 +158,46 @@ class Character:
     home_clue_kind: str = "book"  # "flour" | "book"
 
     player_relation: int = 0
-    composure: int = 100          # Самообладание / нервы (0..100)
-    nerve_state: str = "calm"     # "calm" | "tense" | "cracking" | "shut_down"
+    composure: int = 100  # Самообладание / нервы (0..100)
+    nerve_state: str = "calm"  # "calm" | "tense" | "cracking" | "shut_down"
     alive: bool = True
     exiled: bool = False
     in_kpz: bool = False
     has_key: bool = False
     flirt_count: int = 0
 
-    love_id: Optional[str] = None
-    friend_ids: List[str] = field(default_factory=list)
-    enemy_ids: List[str] = field(default_factory=list)
+    love_id: str | None = None
+    friend_ids: list[str] = field(default_factory=list)
+    enemy_ids: list[str] = field(default_factory=list)
 
-    home_clues: List[Clue] = field(default_factory=list)
-    known_sightings: List[Sighting] = field(default_factory=list)
+    home_clues: list[Clue] = field(default_factory=list)
+    known_sightings: list[Sighting] = field(default_factory=list)
 
     # Поля для пошагового раскрытия доверия, личных арок, памяти и веток диалога
     unlocked_bg_stage: int = 0
-    background_notes: List[str] = field(default_factory=list)
+    background_notes: list[str] = field(default_factory=list)
     shared_sin: bool = False
     psycho_revealed: bool = False
-    last_night_schedule: Dict[int, Tuple[int, str, str]] = field(default_factory=dict)
+    last_night_schedule: dict[int, tuple[int, str, str]] = field(default_factory=dict)
     last_gift_day: int = 0
     last_flirt_day: int = 0
     last_soul_talk_day: int = 0
     intimidated_day: int = 0
 
-    cult_trait: str = ""          # Наблюдаемая ритуальная примета у культиста (независима от bio/secret)
-    false_lead_trait: str = ""    # Невинная бытовая примета (самогон/работа), создающая честную интригу
+    cult_trait: str = ""  # Наблюдаемая ритуальная примета у культиста (независима от bio/secret)
+    false_lead_trait: str = (
+        ""  # Невинная бытовая примета (самогон/работа), создающая честную интригу
+    )
     cleared_by_alibi: bool = False
-    player_tag: str = ""          # Метка игрока на доске дела: "" | "suspect" | "cleared" | "cult"
+    player_tag: str = ""  # Метка игрока на доске дела: "" | "suspect" | "cleared" | "cult"
     intimidated_by_cult: bool = False
     last_quip_day: int = 0
 
-    arc_stage: int = 0            # 0..4 этап личной сюжетной арки
-    arc_outcome: str = ""         # "" | "helped" | "exposed" | "failed"
-    unlocked_topics: List[str] = field(default_factory=list)
-    asked_topics: List[str] = field(default_factory=list)
-    memory_flags: List[str] = field(default_factory=list)
+    arc_stage: int = 0  # 0..4 этап личной сюжетной арки
+    arc_outcome: str = ""  # "" | "helped" | "exposed" | "failed"
+    unlocked_topics: list[str] = field(default_factory=list)
+    asked_topics: list[str] = field(default_factory=list)
+    memory_flags: list[str] = field(default_factory=list)
 
     def can_be_hired_as_killer(self) -> bool:
         return (
@@ -266,7 +274,7 @@ class DetectiveAgent:
     stealth: int
     combat: int
     alive: bool = True
-    orders: Dict[int, dict] = field(default_factory=dict)
+    orders: dict[int, dict] = field(default_factory=dict)
 
 
 @dataclass
@@ -277,11 +285,11 @@ class GameState:
     phase: str = "morning_report"
     calls_left_today: int = 6
     calls_used_today: int = 0
-    call_queue: List[str] = field(default_factory=list)
+    call_queue: list[str] = field(default_factory=list)
     visitor_actions_left: int = 3
     vodka: int = 3
     bullets: int = 4  # Строго 4 патрона в барабане табельного нагана
-    gifts: List[str] = field(default_factory=lambda: ["Тушёнка"])
+    gifts: list[str] = field(default_factory=lambda: ["Тушёнка"])
     ritual_progress: int = 0
     ritual_max: int = 100
 
@@ -292,46 +300,50 @@ class GameState:
     ammo_bought_tonight: bool = False
     psycho_contact_unlocked: bool = False
 
-    characters: Dict[str, Character] = field(default_factory=dict)
-    detectives: Dict[str, DetectiveAgent] = field(default_factory=dict)
-    clues: Dict[str, Clue] = field(default_factory=dict)
-    leads: Dict[str, Lead] = field(default_factory=dict)
-    facts: List[StatementFact] = field(default_factory=list)
-    proven_cult_ids: Set[str] = field(default_factory=set)
-    presented_council_clues: Set[str] = field(default_factory=set)
-    contradiction_targets: Set[str] = field(default_factory=set)
-    revealed_sins: Set[str] = field(default_factory=set)
-    unjustified_victims: List[str] = field(default_factory=list)
-    daily_incidents: List[WindowIncident] = field(default_factory=list)
+    characters: dict[str, Character] = field(default_factory=dict)
+    detectives: dict[str, DetectiveAgent] = field(default_factory=dict)
+    clues: dict[str, Clue] = field(default_factory=dict)
+    leads: dict[str, Lead] = field(default_factory=dict)
+    facts: list[StatementFact] = field(default_factory=list)
+    proven_cult_ids: set[str] = field(default_factory=set)
+    presented_council_clues: set[str] = field(default_factory=set)
+    contradiction_targets: set[str] = field(default_factory=set)
+    revealed_sins: set[str] = field(default_factory=set)
+    unjustified_victims: list[str] = field(default_factory=list)
+    daily_incidents: list[WindowIncident] = field(default_factory=list)
 
     gromov_chapter: int = 1
-    gromov_notes: List[str] = field(default_factory=list)
-    act_events_triggered: List[str] = field(default_factory=list)
+    gromov_notes: list[str] = field(default_factory=list)
+    act_events_triggered: list[str] = field(default_factory=list)
     pending_crisis_text: str = ""
 
-    cult_site_index: int = 1        # 0: западное капище, 1: северная печь, 2: восточная мельница
-    known_cult_site_ray: int = 0    # Луч (1..3), вычисленный следствием
-    sector_sightings: Dict[int, int] = field(default_factory=dict)
-    specialist_hints_found: List[str] = field(default_factory=list)
+    cult_site_index: int = 1  # 0: западное капище, 1: северная печь, 2: восточная мельница
+    known_cult_site_ray: int = 0  # Луч (1..3), вычисленный следствием
+    sector_sightings: dict[int, int] = field(default_factory=dict)
+    specialist_hints_found: list[str] = field(default_factory=list)
     raid_completed: bool = False
     raid_phase: int = 0
-    raid_log: List[str] = field(default_factory=list)
+    raid_log: list[str] = field(default_factory=list)
     raid_stealth: bool = True
     raid_shots: int = 0
     raid_gromov_rescued: bool = False
 
-    active_note: Optional[AnonymousNote] = None
-    night_log: List[str] = field(default_factory=list)
-    last_night_findings: List[str] = field(default_factory=list)
+    active_note: AnonymousNote | None = None
+    night_log: list[str] = field(default_factory=list)
+    last_night_findings: list[str] = field(default_factory=list)
     council_feedback: str = ""
-    faction_influence: Dict[str, int] = field(default_factory=lambda: {"moonshiners": 0, "intelligentsia": 0})
-    faction_betrayed: Dict[str, bool] = field(default_factory=lambda: {"moonshiners": False, "intelligentsia": False})
-    coerced_ids: Set[str] = field(default_factory=set)
-    council_leverage_notes: List[str] = field(default_factory=list)
-    ending_code: Optional[str] = None
+    faction_influence: dict[str, int] = field(
+        default_factory=lambda: {"moonshiners": 0, "intelligentsia": 0}
+    )
+    faction_betrayed: dict[str, bool] = field(
+        default_factory=lambda: {"moonshiners": False, "intelligentsia": False}
+    )
+    coerced_ids: set[str] = field(default_factory=set)
+    council_leverage_notes: list[str] = field(default_factory=list)
+    ending_code: str | None = None
     ending_summary: str = ""
     village_epilogue: str = ""
-    achievements_unlocked: Set[str] = field(default_factory=set)
+    achievements_unlocked: set[str] = field(default_factory=set)
     patrol_boost_ray: int = 0
     pending_theft_check: str = ""
     psycho_blackmail_stage: int = 0

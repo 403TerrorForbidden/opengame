@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import array
 import math
-import random
-import struct
 import tempfile
 import wave
 from pathlib import Path
 from typing import Any
+
 try:
     import arcade
 except ImportError:  # headless test environment without pyglet/arcade
@@ -120,7 +119,9 @@ class SoundSynthesizer:
             seg = np.zeros_like(lt)
             for j, f in enumerate(freqs):
                 w = 0.32 if j == 0 else 0.18
-                seg += w * np.sin(2.0 * np.pi * f * lt) + (w * 0.25) * np.sin(2.0 * np.pi * (f * 2.0) * lt)
+                seg += w * np.sin(2.0 * np.pi * f * lt) + (w * 0.25) * np.sin(
+                    2.0 * np.pi * (f * 2.0) * lt
+                )
             out[s0:s1] = seg * env
         fade = cls.RATE
         out[-fade:] *= np.linspace(1.0, 0.0, fade)
@@ -159,7 +160,9 @@ class SoundSynthesizer:
         tt = np.linspace(0.0, 0.025, tick_len, endpoint=False)
         for k, pos in enumerate(range(int(0.2 * cls.RATE), n - tick_len, tick_step)):
             pitch = 1650.0 if (k % 2 == 0) else 1320.0
-            tick = (np.sin(2.0 * np.pi * pitch * tt) + 0.35 * rng.uniform(-1, 1, tick_len)) * np.exp(-tt * 140.0)
+            tick = (
+                np.sin(2.0 * np.pi * pitch * tt) + 0.35 * rng.uniform(-1, 1, tick_len)
+            ) * np.exp(-tt * 140.0)
             out[pos : pos + tick_len] += tick * 0.14
 
         fade = int(0.4 * cls.RATE)
@@ -185,7 +188,10 @@ class SoundSynthesizer:
             s0 = idx * chord_len
             s1 = n if idx == len(chords) - 1 else (idx + 1) * chord_len
             seg_t = t[s0:s1]
-            out[s0:s1] = sum((0.15 if j < 2 else 0.09) * np.sin(2.0 * np.pi * f * seg_t) for j, f in enumerate(freqs))
+            out[s0:s1] = sum(
+                (0.15 if j < 2 else 0.09) * np.sin(2.0 * np.pi * f * seg_t)
+                for j, f in enumerate(freqs)
+            )
         rng = np.random.default_rng(1934)
         raw_noise = rng.uniform(-1.0, 1.0, n)
         # Простой low-pass фильтр скользящим средним для шума дождя
@@ -223,8 +229,10 @@ class SoundSynthesizer:
         t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
         rng = np.random.default_rng(101)
         scrape = np.convolve(rng.uniform(-1.0, 1.0, len(t)), np.ones(18) / 18.0, mode="same")
-        thud = np.sin(2.0 * np.pi * 92.0 * np.maximum(0.0, t - 0.16)) * np.exp(-np.maximum(0.0, t - 0.16) * 28.0)
-        thud *= (t >= 0.16)
+        thud = np.sin(2.0 * np.pi * 92.0 * np.maximum(0.0, t - 0.16)) * np.exp(
+            -np.maximum(0.0, t - 0.16) * 28.0
+        )
+        thud *= t >= 0.16
         env = np.sin(np.pi * t / dur)
         return (scrape * env * 0.45 + thud * 0.65) * 0.65
 

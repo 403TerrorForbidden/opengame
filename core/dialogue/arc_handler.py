@@ -1,6 +1,6 @@
 """Обработка личных арок персонажей и моральной дилеммы следователя."""
 
-from typing import Callable, Dict, Tuple
+from collections.abc import Callable
 
 from core.models.entities import Character, DialogueChoice, DialogueTurn, GameState
 from core.night.story_director import discover_lead
@@ -8,7 +8,7 @@ from core.rules import clamp, shift_composure
 from data.dialogues import PERSONAL_ARCS, PERSONAL_STORIES
 
 
-def can_advance_arc(state: GameState, v: Character) -> Tuple[bool, str]:
+def can_advance_arc(state: GameState, v: Character) -> tuple[bool, str]:
     """Проверяет, не заблокирована ли личная арка низким доверием или обидой за близких."""
     close_ids = set(v.friend_ids) | ({v.love_id} if v.love_id else set())
     harmed_close = any(
@@ -17,12 +17,21 @@ def can_advance_arc(state: GameState, v: Character) -> Tuple[bool, str]:
         if cid in state.characters
     )
     if harmed_close or (v.intimidated_day > 0 and v.intimidated_day >= state.day - 1):
-        return False, "После вашего нажима и расправ у меня душа к таким беседам не лежит. Спрашивайте по протоколу."
+        return (
+            False,
+            "После вашего нажима и расправ у меня душа к таким беседам не лежит. Спрашивайте по протоколу.",
+        )
     stage = int(getattr(v, "arc_stage", 0))
     if stage == 1 and v.player_relation < 15:
-        return False, "Рано мы с тобой душу выворачиваем, товарищ уполномоченный. Покажи делом, что справедлив — тогда расскажу больше."
+        return (
+            False,
+            "Рано мы с тобой душу выворачиваем, товарищ уполномоченный. Покажи делом, что справедлив — тогда расскажу больше.",
+        )
     if stage >= 2 and v.player_relation < 28:
-        return False, "Я ещё не уверен(а), можно ли доверить тебе свою тайну целиком. Нам нужно сперва больше доверия (от 28)."
+        return (
+            False,
+            "Я ещё не уверен(а), можно ли доверить тебе свою тайну целиком. Нам нужно сперва больше доверия (от 28).",
+        )
     return True, ""
 
 
@@ -31,7 +40,7 @@ def handle_arc_topic(
     v: Character,
     *,
     claim_reward_fn: Callable[[Character, str], bool],
-    active_branches: Dict[str, dict],
+    active_branches: dict[str, dict],
 ) -> DialogueTurn:
     ok_arc, block_reason = can_advance_arc(state, v)
     if not ok_arc:
@@ -46,7 +55,9 @@ def handle_arc_topic(
     arc = PERSONAL_ARCS.get(v.char_id)
     story = PERSONAL_STORIES.get(v.char_id)
     if not arc or not story:
-        return DialogueTurn(speaker_name=v.name, text="Не о чем нам сейчас по душам говорить.", emotion="neutral")
+        return DialogueTurn(
+            speaker_name=v.name, text="Не о чем нам сейчас по душам говорить.", emotion="neutral"
+        )
 
     stage = int(getattr(v, "arc_stage", 0))
     if stage == 0:
@@ -117,7 +128,9 @@ def handle_arc_topic(
             cost=0,
         ),
     ]
-    return DialogueTurn(speaker_name=v.name, text=txt, emotion="afraid", choices=choices, speaker_id=v.char_id)
+    return DialogueTurn(
+        speaker_name=v.name, text=txt, emotion="afraid", choices=choices, speaker_id=v.char_id
+    )
 
 
 def handle_arc_dilemma_choice(

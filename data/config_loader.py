@@ -1,10 +1,10 @@
 """Загрузка, глубокое слияние и атомарное сохранение JSON-конфигураций игры."""
 
-from copy import deepcopy
 import json
 import os
+from copy import deepcopy
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from data.config_defaults import (
     DEFAULT_COURT_RESIDENTS,
@@ -30,7 +30,7 @@ ASSET_MEDIA_SUBDIRS = (
     "fonts",
 )
 
-DESK_PROP_ALIASES: Dict[str, tuple[str, ...]] = {
+DESK_PROP_ALIASES: dict[str, tuple[str, ...]] = {
     "desk_bg": ("desk_bg", "desk", "table", "desk_surface"),
     "desk": ("desk", "desk_bg", "table", "desk_surface"),
     "revolver": ("revolver", "gun", "pistol", "nagan"),
@@ -93,7 +93,7 @@ def _score_asset_dir(candidate: Path, preferred: Path) -> int:
     return score
 
 
-def get_asset_dir(root_dir: Optional[Path] = None) -> Path:
+def get_asset_dir(root_dir: Path | None = None) -> Path:
     env_dir = os.environ.get("KOLOBOK_ASSET_DIR")
     if env_dir:
         p = Path(env_dir).expanduser().resolve()
@@ -115,7 +115,7 @@ def get_asset_dir(root_dir: Optional[Path] = None) -> Path:
                 seen.add(key)
                 candidates.append(cand)
 
-    best_cand: Optional[Path] = None
+    best_cand: Path | None = None
     best_score = -1
     for cand in candidates:
         sc = _score_asset_dir(cand, preferred)
@@ -130,7 +130,7 @@ def resolve_desk_prop_path(
     asset_dir: Path,
     prop_name: str,
     rel_file: str = "",
-) -> Optional[Path]:
+) -> Path | None:
     """Ищет реальный PNG/изображение предмета стола по явному пути, имени, алиасам и ключевым словам."""
     candidates: list[Path] = []
     if rel_file:
@@ -171,7 +171,7 @@ def resolve_desk_prop_path(
     return None
 
 
-def normalize_desk_layout_dict(loaded: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def normalize_desk_layout_dict(loaded: dict[str, Any] | None) -> dict[str, Any]:
     """Сохраняет пользовательский список предметов стола без подмешивания чужих квадратов из DEFAULT_DESK_LAYOUT."""
     if not isinstance(loaded, dict):
         return deepcopy(DEFAULT_DESK_LAYOUT)
@@ -182,7 +182,7 @@ def normalize_desk_layout_dict(loaded: Optional[Dict[str, Any]]) -> Dict[str, An
             merged["_meta"] = deep_merge(DEFAULT_DESK_LAYOUT["_meta"], loaded["_meta"])
         return merged
 
-    out: Dict[str, Any] = {}
+    out: dict[str, Any] = {}
     for k, v in loaded.items():
         if k == "_meta":
             continue
@@ -198,8 +198,8 @@ def load_json_with_defaults(
     filename: str,
     defaults: Any,
     *,
-    root_dir: Optional[Path] = None,
-    asset_dir: Optional[Path] = None,
+    root_dir: Path | None = None,
+    asset_dir: Path | None = None,
 ) -> Any:
     """Читает JSON из папки assets и дополняет отсутствующие ключи из defaults."""
     target_dir = asset_dir if asset_dir is not None else get_asset_dir(root_dir)
@@ -207,7 +207,7 @@ def load_json_with_defaults(
     if not path.exists():
         return deepcopy(defaults)
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             loaded = json.load(f)
     except Exception:
         return deepcopy(defaults)
@@ -222,8 +222,8 @@ def save_json_atomic(
     filename: str,
     data: Any,
     *,
-    root_dir: Optional[Path] = None,
-    asset_dir: Optional[Path] = None,
+    root_dir: Path | None = None,
+    asset_dir: Path | None = None,
 ) -> Path:
     """Атомарно записывает JSON в папку assets."""
     target_dir = asset_dir if asset_dir is not None else get_asset_dir(root_dir)
@@ -236,15 +236,15 @@ def save_json_atomic(
     return path
 
 
-def get_game_config(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_game_config(root_dir: Path | None = None) -> dict[str, Any]:
     return load_json_with_defaults("game_config.json", DEFAULT_GAME_CONFIG, root_dir=root_dir)
 
 
-def get_ui_layout(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_ui_layout(root_dir: Path | None = None) -> dict[str, Any]:
     return load_json_with_defaults("ui_layout.json", DEFAULT_UI_LAYOUT, root_dir=root_dir)
 
 
-def get_ui_layout_section(section: str, root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_ui_layout_section(section: str, root_dir: Path | None = None) -> dict[str, Any]:
     layout = get_ui_layout(root_dir=root_dir)
     sec = layout.get(section)
     if isinstance(sec, dict):
@@ -253,43 +253,45 @@ def get_ui_layout_section(section: str, root_dir: Optional[Path] = None) -> Dict
     return deepcopy(default_sec) if isinstance(default_sec, dict) else {}
 
 
-def get_window_layout(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_window_layout(root_dir: Path | None = None) -> dict[str, Any]:
     return load_json_with_defaults("window_layout.json", DEFAULT_WINDOW_LAYOUT, root_dir=root_dir)
 
 
-def get_desk_layout(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_desk_layout(root_dir: Path | None = None) -> dict[str, Any]:
     target_dir = get_asset_dir(root_dir)
     path = target_dir / "desk_layout.json"
     if not path.exists():
         return deepcopy(DEFAULT_DESK_LAYOUT)
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             loaded = json.load(f)
     except Exception:
         return deepcopy(DEFAULT_DESK_LAYOUT)
     return normalize_desk_layout_dict(loaded)
 
 
-def get_drawer_layout(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_drawer_layout(root_dir: Path | None = None) -> dict[str, Any]:
     return load_json_with_defaults("drawer_layout.json", DEFAULT_DRAWER_LAYOUT, root_dir=root_dir)
 
 
-def get_court_layout(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_court_layout(root_dir: Path | None = None) -> dict[str, Any]:
     return load_json_with_defaults("court_layout.json", DEFAULT_COURT_RESIDENTS, root_dir=root_dir)
 
 
-def get_village_map(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_village_map(root_dir: Path | None = None) -> dict[str, Any]:
     data = load_json_with_defaults("village_map.json", DEFAULT_VILLAGE_MAP, root_dir=root_dir)
     if not data.get("objects"):
         data["objects"] = deepcopy(DEFAULT_VILLAGE_MAP["objects"])
     return data
 
 
-def get_endings_config(root_dir: Optional[Path] = None) -> Dict[str, Any]:
+def get_endings_config(root_dir: Path | None = None) -> dict[str, Any]:
     return load_json_with_defaults("endings_config.json", DEFAULT_ENDINGS_CONFIG, root_dir=root_dir)
 
 
-def ensure_default_configs(root_dir: Optional[Path] = None, overwrite: bool = False) -> Dict[str, Path]:
+def ensure_default_configs(
+    root_dir: Path | None = None, overwrite: bool = False
+) -> dict[str, Path]:
     """Создаёт отсутствующие JSON-конфиги в assets/ на основе значений по умолчанию."""
     target_dir = get_asset_dir(root_dir)
     mapping = {
@@ -302,7 +304,7 @@ def ensure_default_configs(root_dir: Optional[Path] = None, overwrite: bool = Fa
         "ui_layout.json": DEFAULT_UI_LAYOUT,
         "endings_config.json": DEFAULT_ENDINGS_CONFIG,
     }
-    written: Dict[str, Path] = {}
+    written: dict[str, Path] = {}
     for fname, payload in mapping.items():
         p = target_dir / fname
         if overwrite or not p.exists():

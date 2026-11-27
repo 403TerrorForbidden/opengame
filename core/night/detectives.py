@@ -1,20 +1,19 @@
 """Ночные действия двух следователей: слежка и обыски."""
 
 import random
-from typing import Dict, List, Tuple
 
 from ..models.entities import Character, Clue, GameState, StatementFact
-from .world import direction_label
 from ..rules import clamp, mark_faction_quarrel, shift_faction_relation
+from .world import direction_label
 
 
 def run_detective_actions(
     state: GameState,
-    schedules: Dict[str, Dict[int, Tuple[int, str, str]]],
-    living: List[Character],
-) -> List[str]:
+    schedules: dict[str, dict[int, tuple[int, str, str]]],
+    living: list[Character],
+) -> list[str]:
     """Исполняет приказы следователей и возвращает записи ночного отчёта."""
-    logs: List[str] = []
+    logs: list[str] = []
     # 3. Действия двух следователей
     for agent in state.detectives.values():
         if not agent.alive:
@@ -47,7 +46,9 @@ def run_detective_actions(
                         summary=f"[{agent.name}] Зафиксировал ({dir_str}): {target.name} — {t_label}",
                     )
                     state.facts.append(fact)
-                    logs.append(f"{agent.name} ({half} пол.): проследил за {target.name} ({dir_str}) — {t_label}.")
+                    logs.append(
+                        f"{agent.name} ({half} пол.): проследил за {target.name} ({dir_str}) — {t_label}."
+                    )
 
                     if t_loc in ("shrine", "bakery", "glade"):
                         clue_id = f"tail_cult_{target.char_id}_d{state.day}_h{half}"
@@ -63,18 +64,31 @@ def run_detective_actions(
                                 discovered_by_player=True,
                             )
                             state.proven_cult_ids.add(target.char_id)
-                            if not hasattr(state, "sector_sightings") or state.sector_sightings is None:
+                            if (
+                                not hasattr(state, "sector_sightings")
+                                or state.sector_sightings is None
+                            ):
                                 state.sector_sightings = {}
                             state.sector_sightings[t_ray] = state.sector_sightings.get(t_ray, 0) + 1
                             sightings_here = state.sector_sightings[t_ray]
-                            if sightings_here >= 2 or len(state.proven_cult_ids) >= 2 or state.gromov_chapter >= 5:
+                            if (
+                                sightings_here >= 2
+                                or len(state.proven_cult_ids) >= 2
+                                or state.gromov_chapter >= 5
+                            ):
                                 state.known_cult_site_ray = t_ray
-                                logs.append(f"СЕКТОР КАПИЩА ПОДТВЕРЖДЁН! Повторная слежка вывела группу на луч {t_ray}.")
+                                logs.append(
+                                    f"СЕКТОР КАПИЩА ПОДТВЕРЖДЁН! Повторная слежка вывела группу на луч {t_ray}."
+                                )
                             else:
-                                logs.append(f"НАВОДКА ПО ЛУЧУ {t_ray}: нужна повторная проверка сектора для точного выхода к печи.")
+                                logs.append(
+                                    f"НАВОДКА ПО ЛУЧУ {t_ray}: нужна повторная проверка сектора для точного выхода к печи."
+                                )
                             finding = f"{agent.name} засёк на точке культа ({target.name}): «{clue_title}»"
                             state.last_night_findings.append(finding)
-                            logs.append(f"ЖЕЛЕЗНАЯ УЛИКА! {agent.name} задокументировал участие {target.name} в обряде!")
+                            logs.append(
+                                f"ЖЕЛЕЗНАЯ УЛИКА! {agent.name} задокументировал участие {target.name} в обряде!"
+                            )
 
                     notice_chance = 0.22 + target.intelligence * 0.035
                     if agent.agent_id == "rookie":
@@ -87,10 +101,14 @@ def run_detective_actions(
                         if target.layer2_faction == "cult" and order.get("lethal"):
                             if agent.agent_id == "veteran" and random.random() < 0.75:
                                 target.alive = False
-                                logs.append(f"ПЕРЕСТРЕЛКА! {agent.name} застрелил {target.name} прямо на точке культа!")
+                                logs.append(
+                                    f"ПЕРЕСТРЕЛКА! {agent.name} застрелил {target.name} прямо на точке культа!"
+                                )
                             else:
                                 agent.alive = False
-                                logs.append(f"ТРАГЕДИЯ! Сектанты застрелили следователя ({agent.name}) в темноте!")
+                                logs.append(
+                                    f"ТРАГЕДИЯ! Сектанты застрелили следователя ({agent.name}) в темноте!"
+                                )
 
             elif order["action"] == "search":
                 has_key = bool(target.has_key)
@@ -114,7 +132,9 @@ def run_detective_actions(
                         found_any = True
                         finding = f"{agent.name} нашёл при обыске ({target.name}): «{cl.title}»"
                         state.last_night_findings.append(finding)
-                        logs.append(f"НАЙДЕНА УЛИКА! {agent.name} нашёл при обыске ({target.name}) улику: «{cl.title}»!")
+                        logs.append(
+                            f"НАЙДЕНА УЛИКА! {agent.name} нашёл при обыске ({target.name}) улику: «{cl.title}»!"
+                        )
 
                 # Запасной ключ позволяет без спешки осмотреть запертый ящик и блокноты хозяина
                 if has_key:
@@ -140,16 +160,24 @@ def run_detective_actions(
                             )
                             logs.append(f"ТИХИЙ ОСМОТР ПО КЛЮЧУ: {note_txt}")
                             found_any = True
-                        elif getattr(target, "cult_trait", "") or getattr(target, "false_lead_trait", ""):
+                        elif getattr(target, "cult_trait", "") or getattr(
+                            target, "false_lead_trait", ""
+                        ):
                             trait_note = f"[Ключ-обыск ({target.name})] В чулане замечены следы бытовой/обрядовой утвари; личный грех не тронут."
                             if trait_note not in target.background_notes:
                                 target.background_notes.append(trait_note)
-                                state.last_night_findings.append(f"По ключу осмотрен чулан ({target.name}) — добавлена заметка в досье.")
-                                logs.append(f"ТИХИЙ ОСМОТР ПО КЛЮЧУ: в доме ({target.name}) проверен запертый сундук без следов взлома.")
+                                state.last_night_findings.append(
+                                    f"По ключу осмотрен чулан ({target.name}) — добавлена заметка в досье."
+                                )
+                                logs.append(
+                                    f"ТИХИЙ ОСМОТР ПО КЛЮЧУ: в доме ({target.name}) проверен запертый сундук без следов взлома."
+                                )
                                 found_any = True
 
                 if not found_any:
-                    logs.append(f"{agent.name} обыскал дом ({target.name}), но ничего нового не нашёл.")
+                    logs.append(
+                        f"{agent.name} обыскал дом ({target.name}), но ничего нового не нашёл."
+                    )
 
             break
 
@@ -193,7 +221,9 @@ def run_detective_actions(
             state.last_night_findings.append(msg)
             logs.append(msg)
         else:
-            logs.append(f"ДОЗОР ПО ЖАЛОБЕ (луч {boost_ray}): ночь в секторе прошла без подозрительного движения.")
+            logs.append(
+                f"ДОЗОР ПО ЖАЛОБЕ (луч {boost_ray}): ночь в секторе прошла без подозрительного движения."
+            )
         state.patrol_boost_ray = 0
 
     theft_cid = getattr(state, "pending_theft_check", "") or ""
@@ -201,15 +231,21 @@ def run_detective_actions(
         subj = state.characters[theft_cid]
         if subj.alive and not subj.exiled:
             undiscovered = [cl for cl in subj.home_clues if not cl.discovered_by_player]
-            if undiscovered and any(sc[1] != "home" for sc in schedules.get(subj.char_id, {}).values()):
+            if undiscovered and any(
+                sc[1] != "home" for sc in schedules.get(subj.char_id, {}).values()
+            ):
                 cl = undiscovered[0]
                 cl.discovered_by_player = True
                 state.unseen_clues_count = int(getattr(state, "unseen_clues_count", 0)) + 1
-                msg = f"ПРОВЕРКА КЛАДОВОЙ ПО ЗАЯВЛЕНИЮ ({subj.name}): обнаружена вещь — «{cl.title}»!"
+                msg = (
+                    f"ПРОВЕРКА КЛАДОВОЙ ПО ЗАЯВЛЕНИЮ ({subj.name}): обнаружена вещь — «{cl.title}»!"
+                )
                 state.last_night_findings.append(msg)
                 logs.append(msg)
             else:
-                logs.append(f"ПРОВЕРКА КЛАДОВОЙ ({subj.name}): краденых свечей и шпагата не найдено.")
+                logs.append(
+                    f"ПРОВЕРКА КЛАДОВОЙ ({subj.name}): краденых свечей и шпагата не найдено."
+                )
         state.pending_theft_check = ""
 
     return logs

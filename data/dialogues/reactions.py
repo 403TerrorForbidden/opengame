@@ -1,7 +1,6 @@
 import random
-from typing import Dict, List, Tuple
 
-TACTIC_RESPONSES: Dict[str, Tuple[str, str]] = {
+TACTIC_RESPONSES: dict[str, tuple[str, str]] = {
     "bribe_success": (
         "Ну вот, по-человечески подошёл, без казённого крика. Слушай, только между нами:",
         "happy",
@@ -28,7 +27,10 @@ TACTIC_RESPONSES: Dict[str, Tuple[str, str]] = {
         "Щедрый ты человек. Возьми запасной ключ от моего жилья — у нас с тобой по-честному.",
         "happy",
     ),
-    "no_gift": ("(В инвентаре нет подарков — обменяйте водку на товары в сельпо вечером.)", "neutral"),
+    "no_gift": (
+        "(В инвентаре нет подарков — обменяйте водку на товары в сельпо вечером.)",
+        "neutral",
+    ),
     "flirt_success": (
         "Ой, ну скажете тоже... Приятно слышать доброе слово, не каждый день здесь улыбнёшься.",
         "happy",
@@ -108,11 +110,14 @@ TACTIC_RESPONSES: Dict[str, Tuple[str, str]] = {
         "Вот так находка! Ну что ж, теперь нам есть чем прижать их на Совете — ты в наших глазах вырос.",
         "happy",
     ),
-    "given_to_civilian": ("Спасибо, товарищ начальник. Пусть лучше у меня полежит от греха подальше.", "neutral"),
+    "given_to_civilian": (
+        "Спасибо, товарищ начальник. Пусть лучше у меня полежит от греха подальше.",
+        "neutral",
+    ),
     "invalid_clue": ("(Эту бумагу не с чем сопоставить.)", "neutral"),
 }
 
-CLUE_INSPECT_RESPONSES: Dict[str, Tuple[str, str]] = {
+CLUE_INSPECT_RESPONSES: dict[str, tuple[str, str]] = {
     "self_cult": (
         "Это... не моё! Кто-то подбросил, клянусь! Убери эту дрянь, не смей показывать Совету!",
         "afraid",
@@ -135,13 +140,13 @@ CLUE_INSPECT_RESPONSES: Dict[str, Tuple[str, str]] = {
     ),
 }
 
-INTIMIDATED_WITNESS_LINES: List[str] = [
+INTIMIDATED_WITNESS_LINES: list[str] = [
     "Тише, товарищ начальник... Ночью мне в окно сунули обгоревшую щепку и шепнули: «Забудешь, что видел — цел будешь». Мне страшно!",
     "Не пиши моё имя в протокол! Кто-то под дверью оставил горсть пепла и свёрнутую петлю из шпагата. Я боюсь за семью...",
     "Они знают, что я к тебе ходил! Ночью кто-то стучал в ставни и грозил красным петухом, если не заберу слова назад.",
 ]
 
-CONFRONTATION_REPLIES: Dict[str, List[str]] = {
+CONFRONTATION_REPLIES: dict[str, list[str]] = {
     "cult_cracked": [
         "Замолчи! Убери эти бумаги!.. Да, я выходил той ночью, но не один! Пусть каждый отвечает за себя!",
         "Откуда у тебя эта запись?! Чёрт бы побрал того, кто проболтался... Я лишь исполнял то, что велели старшие!",
@@ -156,7 +161,7 @@ CONFRONTATION_REPLIES: Dict[str, List[str]] = {
     ],
 }
 
-FACTION_MOTIVES: Dict[str, dict] = {
+FACTION_MOTIVES: dict[str, dict] = {
     "moonshiners": {
         "title": "Артель самогонщиков",
         "motive": "Добиваются большинства в Совете, чтобы снять досмотр со складов, держать в узде интеллигенцию и гнать первач на трассу без оглядки на милицию.",
@@ -174,7 +179,7 @@ FACTION_MOTIVES: Dict[str, dict] = {
     },
 }
 
-_CHAR_TACTIC_FLAVOR: Dict[str, Dict[str, str]] = {
+_CHAR_TACTIC_FLAVOR: dict[str, dict[str, str]] = {
     "chairman": {
         "bribe_success": "Ну, раз без протокола... Уважил. Слушай, что по участку слышно:",
         "force_failed": "Ты на председателя сельсовета голос повышаешь? Я одним звонком в райком с тебя погоны сниму!",
@@ -215,62 +220,80 @@ def get_unjustified_reaction(
     victim_name: str,
 ) -> str:
     if is_love:
-        return random.choice([
-            f"{victim_name}... Ты... Я не могу это слышать. Уйди.",
-            f"Ты знал, что {victim_name} дорог мне, и всё равно спустил курок.",
-            "Я не буду кричать при тебе. Но я ничего не забуду.",
-        ])
+        return random.choice(
+            [
+                f"{victim_name}... Ты... Я не могу это слышать. Уйди.",
+                f"Ты знал, что {victim_name} дорог мне, и всё равно спустил курок.",
+                "Я не буду кричать при тебе. Но я ничего не забуду.",
+            ]
+        )
     if is_friend:
-        return random.choice([
-            f"{victim_name} был мне близок. Ты за это ответишь, начальник.",
-            f"Мы с {victim_name} не один пуд соли съели. И вот так — без суда?",
-            "Я знаю, кто спустил курок. Посёлок этого не забудет.",
-        ])
+        return random.choice(
+            [
+                f"{victim_name} был мне близок. Ты за это ответишь, начальник.",
+                f"Мы с {victim_name} не один пуд соли съели. И вот так — без суда?",
+                "Я знаю, кто спустил курок. Посёлок этого не забудет.",
+            ]
+        )
     if is_enemy:
-        return random.choice([
-            f"{victim_name} мне другом не был. Но без суда — это беспредел.",
-            "Жалко? Нет. Но так не делается, начальник.",
-            f"Не ладили мы с {victim_name}. Но и стрелять в окошке — не по-советски.",
-        ])
+        return random.choice(
+            [
+                f"{victim_name} мне другом не был. Но без суда — это беспредел.",
+                "Жалко? Нет. Но так не делается, начальник.",
+                f"Не ладили мы с {victim_name}. Но и стрелять в окошке — не по-советски.",
+            ]
+        )
     if speaker_bravery >= 7:
-        return random.choice([
-            "Ты что творишь? Без суда, без следствия, без бумаги!",
-            "Прямо скажу: не по закону это. И я против.",
-            "Убери свою пушку. Не боюсь я тебя.",
-        ])
+        return random.choice(
+            [
+                "Ты что творишь? Без суда, без следствия, без бумаги!",
+                "Прямо скажу: не по закону это. И я против.",
+                "Убери свою пушку. Не боюсь я тебя.",
+            ]
+        )
     if speaker_bravery <= 3:
-        return random.choice([
-            "Я... я ничего не видел, я ничего не знаю. Не трогай меня.",
-            "Товарищ начальник, я тут ни при чём. Я вообще спал.",
-            "Не надо, пожалуйста. Я вам ещё пригожусь.",
-        ])
+        return random.choice(
+            [
+                "Я... я ничего не видел, я ничего не знаю. Не трогай меня.",
+                "Товарищ начальник, я тут ни при чём. Я вообще спал.",
+                "Не надо, пожалуйста. Я вам ещё пригожусь.",
+            ]
+        )
     if speaker_intel >= 8:
-        return random.choice([
-            "Это прямое нарушение процессуального кодекса. Я подам докладную.",
-            f"{victim_name} был гражданином. У него были права.",
-            "Без улик, без понятых — это не следствие, а расправа.",
-        ])
+        return random.choice(
+            [
+                "Это прямое нарушение процессуального кодекса. Я подам докладную.",
+                f"{victim_name} был гражданином. У него были права.",
+                "Без улик, без понятых — это не следствие, а расправа.",
+            ]
+        )
     if speaker_greed >= 7:
-        return random.choice([
-            f"{victim_name} был работягой. Кто теперь его смену закроет?",
-            "Ты стреляешь, а нам теперь работай за двоих.",
-            "Убытки от твоей самодеятельности кто-то же должен считать.",
-        ])
-    return random.choice([
-        f"Слышал про {victim_name}. И что теперь думать?",
-        "Деревня видела, что ты сделал. И запомнила.",
-        "Не по-советски это. Так не делается, начальник.",
-    ])
+        return random.choice(
+            [
+                f"{victim_name} был работягой. Кто теперь его смену закроет?",
+                "Ты стреляешь, а нам теперь работай за двоих.",
+                "Убытки от твоей самодеятельности кто-то же должен считать.",
+            ]
+        )
+    return random.choice(
+        [
+            f"Слышал про {victim_name}. И что теперь думать?",
+            "Деревня видела, что ты сделал. И запомнила.",
+            "Не по-советски это. Так не делается, начальник.",
+        ]
+    )
 
 
-def get_tactic_reply(char_id: str, code: str, fallback_text: str, fallback_emo: str) -> Tuple[str, str]:
+def get_tactic_reply(
+    char_id: str, code: str, fallback_text: str, fallback_emo: str
+) -> tuple[str, str]:
     custom = _CHAR_TACTIC_FLAVOR.get(char_id, {}).get(code)
     if custom:
         return custom, fallback_emo
     return fallback_text, fallback_emo
 
 
-def get_transfer_clue_reply(rec_faction: str, victim_name: str, code: str) -> Tuple[str, str]:
+def get_transfer_clue_reply(rec_faction: str, victim_name: str, code: str) -> tuple[str, str]:
     if code == "backfired_own_clan":
         if rec_faction == "moonshiners":
             return (
@@ -309,19 +332,23 @@ def get_contextual_quip(
     act: int = 1,
     ritual_progress: int = 0,
     used_quips: set[str] | None = None,
-) -> Tuple[str, str]:
+) -> tuple[str, str]:
     from data.dialogues.voices import CHARACTER_QUIPS, UNCANNY_DREAD_LINES
 
     seen = used_quips or set()
 
-    def _pick_fresh(candidates: List[Tuple[str, str]]) -> Tuple[str, str] | None:
+    def _pick_fresh(candidates: list[tuple[str, str]]) -> tuple[str, str] | None:
         fresh = [item for item in candidates if item[0] not in seen]
         if fresh:
             return fresh[(day + notes_count) % len(fresh)]
         return None
 
-    if dominant_faction and day >= 2 and (
-        (dominant_hostile and dominant_faction == char_faction) or (day + notes_count) % 3 == 0
+    if (
+        dominant_faction
+        and day >= 2
+        and (
+            (dominant_hostile and dominant_faction == char_faction) or (day + notes_count) % 3 == 0
+        )
     ):
         if dominant_faction == char_faction:
             if dominant_hostile:
@@ -341,7 +368,11 @@ def get_contextual_quip(
                 "afraid" if relation >= 15 else "angry",
             )
         else:
-            fname = "артель самогонщиков" if dominant_faction == "moonshiners" else "кружок интеллигенции"
+            fname = (
+                "артель самогонщиков"
+                if dominant_faction == "moonshiners"
+                else "кружок интеллигенции"
+            )
             cand = (
                 f"Говорит вполголоса: «Люди боятся слово поперёк сказать — {fname} кого угодно на Совете прижмёт компроматом».",
                 "neutral",
@@ -351,8 +382,14 @@ def get_contextual_quip(
 
     if relation <= -25:
         neg_pool = [
-            ("Смотрит исподлобья и молчит пару секунд: «Пишите свой протокол, товарищ начальник. Доброго слова от меня не ждите».", "angry"),
-            ("Отворачивается к двери: «После ваших допросов по посёлку шёпот пошёл. Говорите коротко, пока не ушёл(ла)».", "angry"),
+            (
+                "Смотрит исподлобья и молчит пару секунд: «Пишите свой протокол, товарищ начальник. Доброго слова от меня не ждите».",
+                "angry",
+            ),
+            (
+                "Отворачивается к двери: «После ваших допросов по посёлку шёпот пошёл. Говорите коротко, пока не ушёл(ла)».",
+                "angry",
+            ),
         ]
         picked = _pick_fresh(neg_pool)
         if picked:
@@ -362,16 +399,22 @@ def get_contextual_quip(
     effective_act = max(act, 3 if ritual_progress >= 65 else (2 if ritual_progress >= 28 else 1))
     dread_pool = list(UNCANNY_DREAD_LINES.get(effective_act, UNCANNY_DREAD_LINES[1]))
     if ritual_progress >= 75:
-        dread_pool.insert(0, (
-            "Смотрит куда-то поверх вашего плеча: «У колодца вода с утра тёплая и сладковатая пошла... "
-            "Нельзя им дать разжечь ту печь до рассвета».",
-            "afraid",
-        ))
+        dread_pool.insert(
+            0,
+            (
+                "Смотрит куда-то поверх вашего плеча: «У колодца вода с утра тёплая и сладковатая пошла... "
+                "Нельзя им дать разжечь ту печь до рассвета».",
+                "afraid",
+            ),
+        )
     elif ritual_progress >= 55:
-        dread_pool.insert(0, (
-            "Говорит сдавленно: «У соседей с утра в кринках молоко свернулось, а с просеки тянет прелым солодом».",
-            "afraid",
-        ))
+        dread_pool.insert(
+            0,
+            (
+                "Говорит сдавленно: «У соседей с утра в кринках молоко свернулось, а с просеки тянет прелым солодом».",
+                "afraid",
+            ),
+        )
     if effective_act >= 2 and (day + notes_count) % 2 == 1:
         picked = _pick_fresh(dread_pool)
         if picked:

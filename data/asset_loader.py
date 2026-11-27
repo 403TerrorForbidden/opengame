@@ -1,8 +1,7 @@
 import io
-import random
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+
 import arcade
 from PIL import Image, ImageDraw, ImageEnhance
 
@@ -23,8 +22,8 @@ class AsyncAssetLoader:
         self.asset_dir = asset_dir
         self._executor = ThreadPoolExecutor(max_workers=max_workers)
         self._futures = {}
-        self._raw_buffers: Dict[str, bytes] = {}
-        self._textures: Dict[str, arcade.Texture] = {}
+        self._raw_buffers: dict[str, bytes] = {}
+        self._textures: dict[str, arcade.Texture] = {}
 
     @staticmethod
     def _pil_to_texture(img) -> arcade.Texture:
@@ -83,7 +82,7 @@ class AsyncAssetLoader:
         except Exception:
             return b""
 
-    def poll_ready(self) -> Tuple[int, int]:
+    def poll_ready(self) -> tuple[int, int]:
         total = len(self._futures)
         done = 0
         for key, fut in list(self._futures.items()):
@@ -122,7 +121,9 @@ class AsyncAssetLoader:
             logger.warning("court tex '%s': %s", char_id, exc)
 
     # ------------------------------------------------- Процедурный СССР-антураж
-    def get_soviet_paper_texture(self, width: int = 920, height: int = 580, tone: str = "paper") -> arcade.Texture:
+    def get_soviet_paper_texture(
+        self, width: int = 920, height: int = 580, tone: str = "paper"
+    ) -> arcade.Texture:
         """Векторизованная текстура архивной бумаги/картона с волокном, лёгкой линовкой и старением краёв."""
         key = f"proc_paper_v2:{width}x{height}:{tone}"
         if key in self._textures:
@@ -130,7 +131,11 @@ class AsyncAssetLoader:
 
         import numpy as np
 
-        base = np.array([234, 224, 184], dtype=np.float32) if tone == "paper" else np.array([204, 182, 136], dtype=np.float32)
+        base = (
+            np.array([234, 224, 184], dtype=np.float32)
+            if tone == "paper"
+            else np.array([204, 182, 136], dtype=np.float32)
+        )
         rng = np.random.default_rng(1986 if tone == "paper" else 1934)
         grain = rng.integers(-6, 7, size=(height, width, 1), dtype=np.int16).astype(np.float32)
 
@@ -191,7 +196,7 @@ class AsyncAssetLoader:
         rng = np.random.default_rng(1986)
         weave = rng.integers(-6, 7, size=(height, width), dtype=np.int16).astype(np.float32)
         yy = (np.arange(height) / max(1, height - 1))[:, None]
-        shade = (0.85 + 0.20 * np.sin(yy * 3.14159))
+        shade = 0.85 + 0.20 * np.sin(yy * 3.14159)
 
         arr = np.empty((height, width, 4), dtype=np.float32)
         arr[:, :, 0] = (28.0 + weave * 0.6) * shade
@@ -227,11 +232,14 @@ class AsyncAssetLoader:
         return tex
 
     # ------------------------------------------------- Векторная графика CairoSVG (2x DPI)
-    def _svg_to_texture(self, key: str, svg_xml: str, out_w: int, out_h: int) -> Optional[arcade.Texture]:
+    def _svg_to_texture(
+        self, key: str, svg_xml: str, out_w: int, out_h: int
+    ) -> arcade.Texture | None:
         if key in self._textures:
             return self._textures[key]
         try:
             import resvg_py
+
             png_bytes = resvg_py.svg_to_bytes(
                 svg_string=svg_xml,
                 width=out_w * 2,
@@ -246,7 +254,7 @@ class AsyncAssetLoader:
             logger.warning("SVG '%s' fallback: %s", key, exc)
             return None
 
-    def get_svg_soviet_emblem(self, size: int = 96) -> Optional[arcade.Texture]:
+    def get_svg_soviet_emblem(self, size: int = 96) -> arcade.Texture | None:
         """Векторная гербовая эмблема дела МВД / Сельсовета 1986 года (колосья, звезда, лента)."""
         svg = """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
@@ -267,7 +275,7 @@ class AsyncAssetLoader:
         """
         return self._svg_to_texture(f"svg_emblem:{size}", svg, size, size)
 
-    def get_svg_wax_seal(self, size: int = 132) -> Optional[arcade.Texture]:
+    def get_svg_wax_seal(self, size: int = 132) -> arcade.Texture | None:
         """Круглый казённый штемпель сельсовета / РОВД с зубчатой кромкой."""
         svg = """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140">
@@ -288,9 +296,9 @@ class AsyncAssetLoader:
         """
         return self._svg_to_texture(f"svg_seal:{size}", svg, size, size)
 
-    def get_svg_divider(self, width: int = 560, height: int = 24) -> Optional[arcade.Texture]:
+    def get_svg_divider(self, width: int = 560, height: int = 24) -> arcade.Texture | None:
         """Архивный линейный разделитель со звездой по центру."""
-        svg = f"""
+        svg = """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 24">
           <line x1="10" y1="12" x2="255" y2="12" stroke="#801e19" stroke-width="2"/>
           <line x1="305" y1="12" x2="550" y2="12" stroke="#801e19" stroke-width="2"/>
@@ -302,9 +310,8 @@ class AsyncAssetLoader:
         """
         return self._svg_to_texture(f"svg_div:{width}x{height}", svg, width, height)
 
-
     # --------------------------------------------------------------- public
-    def get_texture(self, rel_path: str) -> Optional[arcade.Texture]:
+    def get_texture(self, rel_path: str) -> arcade.Texture | None:
         norm_key = rel_path.replace("\\", "/")
         if norm_key in self._textures:
             return self._textures[norm_key]
@@ -324,7 +331,7 @@ class AsyncAssetLoader:
         self._textures[norm_key] = tex
         return tex
 
-    def get_first_prop_texture(self, subfolder: str = "props_ready") -> Optional[arcade.Texture]:
+    def get_first_prop_texture(self, subfolder: str = "props_ready") -> arcade.Texture | None:
         folder = self.asset_dir / subfolder
         if not folder.exists():
             return None
@@ -335,7 +342,9 @@ class AsyncAssetLoader:
         rel_key = first_png.relative_to(self.asset_dir).as_posix()
         return self.get_texture(rel_key)
 
-    def get_character_texture(self, char_id: str, emotion: str = "neutral") -> Optional[arcade.Texture]:
+    def get_character_texture(
+        self, char_id: str, emotion: str = "neutral"
+    ) -> arcade.Texture | None:
         for folder in ("game_ready", "game_ready_recolored"):
             tex = self.get_texture(f"{folder}/{char_id}/{emotion}.png")
             if tex:
@@ -351,7 +360,7 @@ class AsyncAssetLoader:
         crop_bottom: float = 0.0,
         flip_x: bool = False,
         brightness: float = 1.0,
-    ) -> Optional[arcade.Texture]:
+    ) -> arcade.Texture | None:
         cache_key = f"court:{char_id}:{crop_bottom:.2f}:{flip_x}:{brightness:.2f}"
         if cache_key in self._textures:
             return self._textures[cache_key]
@@ -368,7 +377,9 @@ class AsyncAssetLoader:
                         pil_img = pil_img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
                     if abs(brightness - 1.0) > 0.02:
                         r, g, b, a = pil_img.split()
-                        rgb = ImageEnhance.Brightness(Image.merge("RGB", (r, g, b))).enhance(brightness)
+                        rgb = ImageEnhance.Brightness(Image.merge("RGB", (r, g, b))).enhance(
+                            brightness
+                        )
                         rr, gg, bb = rgb.split()
                         pil_img = Image.merge("RGBA", (rr, gg, bb, a))
                     tex = self._pil_to_texture(pil_img)
@@ -395,11 +406,17 @@ class AsyncAssetLoader:
         draw.rectangle((wx0 - 16, wy0 - 16, wx1 + 16, wy1 + 16), outline=frame, width=16)
         draw.rectangle((wx0, wy0, wx1, wy1), outline=trim, width=3)
         # Подоконник
-        draw.rectangle((wx0 - 34, wy1 - 6, wx1 + 34, wy1 + 22), fill=(72, 48, 30, 255), outline=trim, width=2)
+        draw.rectangle(
+            (wx0 - 34, wy1 - 6, wx1 + 34, wy1 + 22), fill=(72, 48, 30, 255), outline=trim, width=2
+        )
         # Решётка окошка приёма граждан
         for gx in range(wx0 + 72, wx1, 72):
             draw.line((gx, wy0 + 18, gx, wy1 - 12), fill=(32, 30, 28, 210), width=4)
-        draw.line((wx0 + 16, (wy0 + wy1) // 2 + 60, wx1 - 16, (wy0 + wy1) // 2 + 60), fill=(32, 30, 28, 210), width=4)
+        draw.line(
+            (wx0 + 16, (wy0 + wy1) // 2 + 60, wx1 - 16, (wy0 + wy1) // 2 + 60),
+            fill=(32, 30, 28, 210),
+            width=4,
+        )
 
         tex = self._pil_to_texture(img)
         self._textures[key] = tex
@@ -410,8 +427,8 @@ class AsyncAssetLoader:
         key: str,
         width: int,
         height: int,
-        fill_rgba: Tuple[int, int, int, int],
-        border_rgba: Tuple[int, int, int, int] = (28, 22, 17, 255),
+        fill_rgba: tuple[int, int, int, int],
+        border_rgba: tuple[int, int, int, int] = (28, 22, 17, 255),
         label: str = "",
     ) -> arcade.Texture:
         """Процедурная заглушка для предметов стола или силуэта жителя при запуске без PNG-пака."""
@@ -424,6 +441,7 @@ class AsyncAssetLoader:
         draw.rectangle((6, 6, width - 7, height - 7), outline=(186, 148, 66, 180), width=2)
         if label:
             from PIL import ImageFont
+
             font = None
             for fname in ("PTSans-Bold.ttf", "PTSerif-Bold.ttf", "PTSans-Regular.ttf"):
                 fpath = self.asset_dir / "fonts" / fname
@@ -437,7 +455,14 @@ class AsyncAssetLoader:
                 font = ImageFont.load_default()
             luma = 0.299 * fill_rgba[0] + 0.587 * fill_rgba[1] + 0.114 * fill_rgba[2]
             text_col = (28, 22, 17, 255) if luma > 140 else (230, 218, 190, 255)
-            draw.multiline_text((width // 2, height // 2), label, fill=text_col, font=font, anchor="mm", align="center")
+            draw.multiline_text(
+                (width // 2, height // 2),
+                label,
+                fill=text_col,
+                font=font,
+                anchor="mm",
+                align="center",
+            )
         tex = self._pil_to_texture(img)
         self._textures[full_key] = tex
         return tex
@@ -471,9 +496,9 @@ class AsyncAssetLoader:
         self,
         tex: arcade.Texture,
         cache_key: str,
-        color: Tuple[int, int, int, int] = (232, 178, 84, 240),
+        color: tuple[int, int, int, int] = (232, 178, 84, 240),
         width: int = 4,
-    ) -> Optional[arcade.Texture]:
+    ) -> arcade.Texture | None:
         """Генерирует и кэширует обводку строго по альфа-контуру предмета (без квадратной рамки)."""
         full_key = f"contour:{cache_key}:{width}:{color}"
         if full_key in self._textures:
@@ -492,4 +517,3 @@ class AsyncAssetLoader:
 
     def shutdown(self) -> None:
         self._executor.shutdown(wait=False)
-

@@ -1,5 +1,7 @@
 import random
+
 import arcade
+
 from controllers.desk_and_evening_ctrl import DeskAndEveningController
 from controllers.game_flow_ctrl import GameFlowController
 from controllers.interrogation_ctrl import InterrogationController
@@ -9,7 +11,7 @@ from core.event_bus import EventBus
 from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config
 from data.repositories import SceneRepository
-from ui.duty_desk_scene import DutyDeskScene, SCREEN_HEIGHT, SCREEN_WIDTH
+from ui.duty_desk_scene import SCREEN_HEIGHT, SCREEN_WIDTH, DutyDeskScene
 from ui.duty_hud import DutyHUD
 from ui.effects import FirstPersonRevolverEffect
 from ui.evidence_drawer import EvidenceDrawerWidget
@@ -21,9 +23,15 @@ class DutyView(arcade.View):
     """Дневная дежурная часть: окошко с полным обзором лица, бумажный протокол и картонная папка действий."""
 
     def __init__(
-        self, bus: EventBus, state: GameState, repo: SceneRepository,
-        loader: AsyncAssetLoader, audio: AudioManager, flow_ctrl: GameFlowController,
-        inter_ctrl: InterrogationController, desk_ctrl: DeskAndEveningController,
+        self,
+        bus: EventBus,
+        state: GameState,
+        repo: SceneRepository,
+        loader: AsyncAssetLoader,
+        audio: AudioManager,
+        flow_ctrl: GameFlowController,
+        inter_ctrl: InterrogationController,
+        desk_ctrl: DeskAndEveningController,
     ):
         super().__init__()
         self.bus = bus
@@ -54,9 +62,13 @@ class DutyView(arcade.View):
         self.drawer = EvidenceDrawerWidget(state, repo, loader)
         self.ink_stamp = InkStampEffect(self.screen_w, self.screen_h)
 
-        rev_tex = loader.get_texture("desk_ready/gun.png") or loader.get_texture("desk_ready/revolver.png")
+        rev_tex = loader.get_texture("desk_ready/gun.png") or loader.get_texture(
+            "desk_ready/revolver.png"
+        )
         smoke_tex = loader.get_gunsmoke_puff_texture()
-        self.revolver_fx = FirstPersonRevolverEffect(rev_tex, self.screen_w, self.screen_h, smoke_tex=smoke_tex)
+        self.revolver_fx = FirstPersonRevolverEffect(
+            rev_tex, self.screen_w, self.screen_h, smoke_tex=smoke_tex
+        )
 
         dx, dy, dw, dh = self.hud.dialogue_rect
         self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=False)
@@ -170,14 +182,21 @@ class DutyView(arcade.View):
             self.audio.play_sfx("paper", volume=0.45)
             self.active_overlay = MapOverlay(
                 self.loader.get_texture("desk_ready/map_final.png"),
-                self.repo.get_village_map(), self.state, SCREEN_WIDTH, SCREEN_HEIGHT,
+                self.repo.get_village_map(),
+                self.state,
+                SCREEN_WIDTH,
+                SCREEN_HEIGHT,
             )
         elif ov == "notebook":
             self.audio.play_sfx("paper", volume=0.45)
-            self.active_overlay = NotebookOverlay(self.state, self.desk_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
+            self.active_overlay = NotebookOverlay(
+                self.state, self.desk_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
+            )
         elif ov == "phone":
             self.audio.play_sfx("phone_dial", volume=0.5)
-            self.active_overlay = DayPhoneOverlay(self.state, self.inter_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT)
+            self.active_overlay = DayPhoneOverlay(
+                self.state, self.inter_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
+            )
 
     def _set_camera_to_desk(self, to_desk: bool) -> None:
         self.looking_at_desk = to_desk
@@ -239,7 +258,9 @@ class DutyView(arcade.View):
                         elif self.hud.clue_picker_mode == "lead":
                             self.hud.open_lead_picker(self.hud.clue_picker_page - 1)
                         else:
-                            self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page - 1)
+                            self.hud.open_clue_picker(
+                                self.hud.clue_picker_mode, self.hud.clue_picker_page - 1
+                            )
                         return
                     if b.action_id == "page_next":
                         if self.hud.clue_picker_mode == "confront":
@@ -247,7 +268,9 @@ class DutyView(arcade.View):
                         elif self.hud.clue_picker_mode == "lead":
                             self.hud.open_lead_picker(self.hud.clue_picker_page + 1)
                         else:
-                            self.hud.open_clue_picker(self.hud.clue_picker_mode, self.hud.clue_picker_page + 1)
+                            self.hud.open_clue_picker(
+                                self.hud.clue_picker_mode, self.hud.clue_picker_page + 1
+                            )
                         return
                     self.hud.clue_picker_open = False
                     if b.action_id != "cancel":
@@ -364,7 +387,11 @@ class DutyView(arcade.View):
             self.hud.set_active_tab("evidence")
         elif key == arcade.key.KEY_3 and not self.looking_at_desk and not self.active_overlay:
             self.hud.set_active_tab("pressure")
-        elif key in (arcade.key.SPACE, arcade.key.ENTER) and not self.looking_at_desk and not self.active_overlay:
+        elif (
+            key in (arcade.key.SPACE, arcade.key.ENTER)
+            and not self.looking_at_desk
+            and not self.active_overlay
+        ):
             self.dialogue_box.skip_animation()
         elif key in (arcade.key.DOWN, arcade.key.S) and not self.active_overlay:
             self._set_camera_to_desk(True)

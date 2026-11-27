@@ -1,8 +1,6 @@
-from typing import Dict, List
-
 # Сквозная история пропавшего лейтенанта Петра Громова и совхоза «Заря-12» (октябрь 1986)
 # 8 записей: от сухой хозяйственной ревизии до холодного осознания, что Громова держат как «живую закваску» Первого Хлеба.
-GROMOV_CHAPTERS: Dict[int, dict] = {
+GROMOV_CHAPTERS: dict[int, dict] = {
     1: {
         "title": "ЗАПИСЬ I · РЕВИЗОРСКАЯ ПРОВЕРКА (3 ОКТЯБРЯ)",
         "act": 1,
@@ -77,7 +75,7 @@ GROMOV_CHAPTERS: Dict[int, dict] = {
     },
 }
 
-ACT_EVENTS: Dict[str, dict] = {
+ACT_EVENTS: dict[str, dict] = {
     "act1_bridge_out": {
         "act": 1,
         "min_day": 2,
@@ -153,7 +151,7 @@ ACT_EVENTS: Dict[str, dict] = {
 }
 
 # 3-ступенчатые личные истории каждого жителя (совместимость со старым кодом)
-PERSONAL_STORIES: Dict[str, dict] = {
+PERSONAL_STORIES: dict[str, dict] = {
     "chairman": {
         "stage_2": (
             "В восемьдесят четвёртом из района уже привозили бумагу о сселении «Зари-12». "
@@ -299,7 +297,7 @@ PERSONAL_STORIES: Dict[str, dict] = {
     },
 }
 
-HAYLOFT_SCENES: Dict[str, str] = {
+HAYLOFT_SCENES: dict[str, str] = {
     "seller": (
         "Зина провела тебя через чёрный ход сельпо на тёплый сеновал над складом. "
         "Снизу пахло рогожей, антоновкой и сухим клевером, а в щелях крыши стоял ясный октябрьский месяц. "
@@ -317,7 +315,7 @@ HAYLOFT_SCENES: Dict[str, str] = {
     ),
 }
 
-HAYLOFT_ATMOSPHERE: List[str] = [
+HAYLOFT_ATMOSPHERE: list[str] = [
     "«Ты только не пропади, как Громов, слышишь? В селе все чувствуют беду, но молчат.»",
     "«Обещай, что, когда всё это кончится, ты не уедешь в первый же день.»",
     "«Мне страшно, но с тобой впервые за всю осень стало спокойно.»",

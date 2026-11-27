@@ -1,7 +1,5 @@
 """Противоречия в показаниях: проверка пары фактов и поиск нестыковок по жителю."""
 
-from typing import List, Tuple
-
 from ..models.entities import StatementFact
 
 
@@ -16,13 +14,13 @@ def check_facts_contradiction(f1: StatementFact, f2: StatementFact) -> bool:
 
 
 def find_contradiction_pairs_for_char(
-    facts: List[StatementFact],
+    facts: list[StatementFact],
     char_id: str,
-) -> List[Tuple[StatementFact, StatementFact]]:
+) -> list[tuple[StatementFact, StatementFact]]:
     """Возвращает пары противоречащих записей по конкретному жителю (без спойлера его фракции)."""
     rel = [f for f in facts if f.subject_id == char_id]
-    pairs: List[Tuple[StatementFact, StatementFact]] = []
-    seen_keys: set[Tuple[int, int]] = set()
+    pairs: list[tuple[StatementFact, StatementFact]] = []
+    seen_keys: set[tuple[int, int]] = set()
     for i in range(len(rel)):
         for j in range(i + 1, len(rel)):
             f1, f2 = rel[i], rel[j]

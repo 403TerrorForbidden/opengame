@@ -1,10 +1,9 @@
 """Единые значения по умолчанию для JSON-конфигураций игры и редакторов."""
 
 from copy import deepcopy
-from typing import Any, Dict, List
+from typing import Any
 
-
-DEFAULT_GAME_CONFIG: Dict[str, Any] = {
+DEFAULT_GAME_CONFIG: dict[str, Any] = {
     "screen": {
         "width": 1280,
         "height": 720,
@@ -39,7 +38,7 @@ DEFAULT_GAME_CONFIG: Dict[str, Any] = {
 }
 
 
-DEFAULT_WINDOW_LAYOUT: Dict[str, Any] = {
+DEFAULT_WINDOW_LAYOUT: dict[str, Any] = {
     "window": {
         "x": 640.0,
         "y": 410.0,
@@ -86,7 +85,7 @@ DEFAULT_WINDOW_LAYOUT: Dict[str, Any] = {
 }
 
 
-DEFAULT_DESK_LAYOUT: Dict[str, Any] = {
+DEFAULT_DESK_LAYOUT: dict[str, Any] = {
     "desk_bg": {"x": 640.0, "y": 360.0, "scale": 1.0, "angle": 0.0, "z_index": 0},
     "map": {"x": 325.0, "y": 430.0, "scale": 1.0, "angle": 0.0, "z_index": 2},
     "notebook": {"x": 610.0, "y": 335.0, "scale": 1.0, "angle": 0.0, "z_index": 3},
@@ -100,7 +99,7 @@ DEFAULT_DESK_LAYOUT: Dict[str, Any] = {
 }
 
 
-DEFAULT_DRAWER_LAYOUT: Dict[str, Any] = {
+DEFAULT_DRAWER_LAYOUT: dict[str, Any] = {
     "closed_x": 1235.0,
     "open_x": 1040.0,
     "y": 340.0,
@@ -121,22 +120,132 @@ DEFAULT_DRAWER_LAYOUT: Dict[str, Any] = {
 }
 
 
-DEFAULT_COURT_RESIDENTS: Dict[str, Any] = {
-    "chairman": {"name": "chairman", "x": 150.0, "y": 420.0, "scale": 0.38, "flip_x": False, "emotion": "neutral", "z_index": 2, "crop_bottom": 0.32, "brightness": 0.96},
-    "seller": {"name": "seller", "x": 345.0, "y": 430.0, "scale": 0.36, "flip_x": False, "emotion": "neutral", "z_index": 2, "crop_bottom": 0.34, "brightness": 0.94},
-    "milkmaid": {"name": "milkmaid", "x": 540.0, "y": 435.0, "scale": 0.36, "flip_x": False, "emotion": "neutral", "z_index": 2, "crop_bottom": 0.34, "brightness": 0.94},
-    "postman": {"name": "postman", "x": 740.0, "y": 435.0, "scale": 0.36, "flip_x": True, "emotion": "neutral", "z_index": 2, "crop_bottom": 0.34, "brightness": 0.94},
-    "groom": {"name": "groom", "x": 935.0, "y": 430.0, "scale": 0.36, "flip_x": True, "emotion": "neutral", "z_index": 2, "crop_bottom": 0.34, "brightness": 0.94},
-    "geneticist": {"name": "geneticist", "x": 1130.0, "y": 420.0, "scale": 0.38, "flip_x": True, "emotion": "neutral", "z_index": 2, "crop_bottom": 0.32, "brightness": 0.96},
-    "ranger": {"name": "ranger", "x": 240.0, "y": 315.0, "scale": 0.41, "flip_x": False, "emotion": "neutral", "z_index": 4, "crop_bottom": 0.40, "brightness": 1.0},
-    "librarian": {"name": "librarian", "x": 445.0, "y": 315.0, "scale": 0.41, "flip_x": False, "emotion": "neutral", "z_index": 4, "crop_bottom": 0.40, "brightness": 1.0},
-    "mushroomer": {"name": "mushroomer", "x": 640.0, "y": 320.0, "scale": 0.41, "flip_x": False, "emotion": "neutral", "z_index": 4, "crop_bottom": 0.40, "brightness": 1.0},
-    "tractor": {"name": "tractor", "x": 840.0, "y": 315.0, "scale": 0.41, "flip_x": True, "emotion": "neutral", "z_index": 4, "crop_bottom": 0.40, "brightness": 1.0},
-    "paramedic": {"name": "paramedic", "x": 1040.0, "y": 315.0, "scale": 0.41, "flip_x": True, "emotion": "neutral", "z_index": 4, "crop_bottom": 0.40, "brightness": 1.0},
+DEFAULT_COURT_RESIDENTS: dict[str, Any] = {
+    "chairman": {
+        "name": "chairman",
+        "x": 150.0,
+        "y": 420.0,
+        "scale": 0.38,
+        "flip_x": False,
+        "emotion": "neutral",
+        "z_index": 2,
+        "crop_bottom": 0.32,
+        "brightness": 0.96,
+    },
+    "seller": {
+        "name": "seller",
+        "x": 345.0,
+        "y": 430.0,
+        "scale": 0.36,
+        "flip_x": False,
+        "emotion": "neutral",
+        "z_index": 2,
+        "crop_bottom": 0.34,
+        "brightness": 0.94,
+    },
+    "milkmaid": {
+        "name": "milkmaid",
+        "x": 540.0,
+        "y": 435.0,
+        "scale": 0.36,
+        "flip_x": False,
+        "emotion": "neutral",
+        "z_index": 2,
+        "crop_bottom": 0.34,
+        "brightness": 0.94,
+    },
+    "postman": {
+        "name": "postman",
+        "x": 740.0,
+        "y": 435.0,
+        "scale": 0.36,
+        "flip_x": True,
+        "emotion": "neutral",
+        "z_index": 2,
+        "crop_bottom": 0.34,
+        "brightness": 0.94,
+    },
+    "groom": {
+        "name": "groom",
+        "x": 935.0,
+        "y": 430.0,
+        "scale": 0.36,
+        "flip_x": True,
+        "emotion": "neutral",
+        "z_index": 2,
+        "crop_bottom": 0.34,
+        "brightness": 0.94,
+    },
+    "geneticist": {
+        "name": "geneticist",
+        "x": 1130.0,
+        "y": 420.0,
+        "scale": 0.38,
+        "flip_x": True,
+        "emotion": "neutral",
+        "z_index": 2,
+        "crop_bottom": 0.32,
+        "brightness": 0.96,
+    },
+    "ranger": {
+        "name": "ranger",
+        "x": 240.0,
+        "y": 315.0,
+        "scale": 0.41,
+        "flip_x": False,
+        "emotion": "neutral",
+        "z_index": 4,
+        "crop_bottom": 0.40,
+        "brightness": 1.0,
+    },
+    "librarian": {
+        "name": "librarian",
+        "x": 445.0,
+        "y": 315.0,
+        "scale": 0.41,
+        "flip_x": False,
+        "emotion": "neutral",
+        "z_index": 4,
+        "crop_bottom": 0.40,
+        "brightness": 1.0,
+    },
+    "mushroomer": {
+        "name": "mushroomer",
+        "x": 640.0,
+        "y": 320.0,
+        "scale": 0.41,
+        "flip_x": False,
+        "emotion": "neutral",
+        "z_index": 4,
+        "crop_bottom": 0.40,
+        "brightness": 1.0,
+    },
+    "tractor": {
+        "name": "tractor",
+        "x": 840.0,
+        "y": 315.0,
+        "scale": 0.41,
+        "flip_x": True,
+        "emotion": "neutral",
+        "z_index": 4,
+        "crop_bottom": 0.40,
+        "brightness": 1.0,
+    },
+    "paramedic": {
+        "name": "paramedic",
+        "x": 1040.0,
+        "y": 315.0,
+        "scale": 0.41,
+        "flip_x": True,
+        "emotion": "neutral",
+        "z_index": 4,
+        "crop_bottom": 0.40,
+        "brightness": 1.0,
+    },
 }
 
 
-DEFAULT_VILLAGE_OBJECTS: List[dict] = [
+DEFAULT_VILLAGE_OBJECTS: list[dict] = [
     # Луч 1 (Запад — просека, теплица, амбар, кордон)
     {"type": "house", "ray": 1, "label": "Изба №1 (Кордон)", "x": 350.0, "y": 405.0},
     {"type": "house", "ray": 1, "label": "Изба №2 (У амбара)", "x": 270.0, "y": 295.0},
@@ -152,19 +261,82 @@ DEFAULT_VILLAGE_OBJECTS: List[dict] = [
     {"type": "house", "ray": 3, "label": "Изба №10 (Почта)", "x": 875.0, "y": 240.0},
     {"type": "house", "ray": 3, "label": "Изба №11 (У болота)", "x": 985.0, "y": 175.0},
     # Оперативные точки фракций и культа (видны на топографической карте)
-    {"type": "intel", "loc_key": "lab", "ray": 1, "label": "Теплица-лаборатория", "x": 415.0, "y": 495.0},
-    {"type": "intel", "loc_key": "clinic", "ray": 2, "label": "Фельдшерский медпункт", "x": 735.0, "y": 515.0},
-    {"type": "intel", "loc_key": "archive", "ray": 3, "label": "Читальный зал и архив", "x": 970.0, "y": 445.0},
-    {"type": "moonshine", "loc_key": "barn", "ray": 1, "label": "Старый амбар", "x": 195.0, "y": 215.0},
-    {"type": "moonshine", "loc_key": "cellar", "ray": 2, "label": "Погреб у фермы", "x": 545.0, "y": 555.0},
-    {"type": "moonshine", "loc_key": "shed", "ray": 3, "label": "Заброшенный сарай", "x": 890.0, "y": 140.0},
-    {"type": "cult", "loc_key": "shrine", "ray": 1, "label": "Капище в чаще", "x": 175.0, "y": 475.0},
-    {"type": "cult", "loc_key": "bakery", "ray": 2, "label": "Потайная печь на просеке", "x": 640.0, "y": 605.0},
-    {"type": "cult", "loc_key": "glade", "ray": 3, "label": "Сгоревшая мельница 1934 г.", "x": 1075.0, "y": 295.0},
+    {
+        "type": "intel",
+        "loc_key": "lab",
+        "ray": 1,
+        "label": "Теплица-лаборатория",
+        "x": 415.0,
+        "y": 495.0,
+    },
+    {
+        "type": "intel",
+        "loc_key": "clinic",
+        "ray": 2,
+        "label": "Фельдшерский медпункт",
+        "x": 735.0,
+        "y": 515.0,
+    },
+    {
+        "type": "intel",
+        "loc_key": "archive",
+        "ray": 3,
+        "label": "Читальный зал и архив",
+        "x": 970.0,
+        "y": 445.0,
+    },
+    {
+        "type": "moonshine",
+        "loc_key": "barn",
+        "ray": 1,
+        "label": "Старый амбар",
+        "x": 195.0,
+        "y": 215.0,
+    },
+    {
+        "type": "moonshine",
+        "loc_key": "cellar",
+        "ray": 2,
+        "label": "Погреб у фермы",
+        "x": 545.0,
+        "y": 555.0,
+    },
+    {
+        "type": "moonshine",
+        "loc_key": "shed",
+        "ray": 3,
+        "label": "Заброшенный сарай",
+        "x": 890.0,
+        "y": 140.0,
+    },
+    {
+        "type": "cult",
+        "loc_key": "shrine",
+        "ray": 1,
+        "label": "Капище в чаще",
+        "x": 175.0,
+        "y": 475.0,
+    },
+    {
+        "type": "cult",
+        "loc_key": "bakery",
+        "ray": 2,
+        "label": "Потайная печь на просеке",
+        "x": 640.0,
+        "y": 605.0,
+    },
+    {
+        "type": "cult",
+        "loc_key": "glade",
+        "ray": 3,
+        "label": "Сгоревшая мельница 1934 г.",
+        "x": 1075.0,
+        "y": 295.0,
+    },
 ]
 
 
-DEFAULT_VILLAGE_MAP: Dict[str, Any] = {
+DEFAULT_VILLAGE_MAP: dict[str, Any] = {
     "cx": 520.0,
     "cy": 370.0,
     "rays": [],
@@ -172,7 +344,7 @@ DEFAULT_VILLAGE_MAP: Dict[str, Any] = {
 }
 
 
-DEFAULT_UI_LAYOUT: Dict[str, Any] = {
+DEFAULT_UI_LAYOUT: dict[str, Any] = {
     "screen": {"width": 1280, "height": 720},
     "start_menu": {
         "margin": 26,
@@ -320,7 +492,7 @@ DEFAULT_UI_LAYOUT: Dict[str, Any] = {
 }
 
 
-DEFAULT_ENDINGS_CONFIG: Dict[str, Any] = {
+DEFAULT_ENDINGS_CONFIG: dict[str, Any] = {
     "endings": {
         "victory_cult_destroyed_gromov_saved": {
             "title": "ПОСТАНОВЛЕНИЕ: ДЕЛО ЗАКРЫТО · ЛЕЙТЕНАНТ ГРОМОВ СПАСЁН",

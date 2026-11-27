@@ -1,12 +1,9 @@
-from typing import List
-
-
-def wrap_line(text: str, max_chars: int = 72) -> List[str]:
+def wrap_line(text: str, max_chars: int = 72) -> list[str]:
     """Разбивает один абзац на строки длиной не более max_chars с переносом по словам."""
     words = text.split()
     if not words:
         return [""]
-    lines: List[str] = []
+    lines: list[str] = []
     cur = words[0]
     for w in words[1:]:
         if len(cur) + 1 + len(w) <= max_chars:
@@ -18,13 +15,15 @@ def wrap_line(text: str, max_chars: int = 72) -> List[str]:
     return lines
 
 
-def paginate_text(text: str, max_chars_per_line: int = 72, max_lines_per_page: int = 3) -> List[str]:
+def paginate_text(
+    text: str, max_chars_per_line: int = 72, max_lines_per_page: int = 3
+) -> list[str]:
     """Разбивает произвольный текст на страницы, гарантированно помещающиеся в окно диалога."""
     clean = (text or "").strip()
     if not clean:
         return [""]
 
-    all_lines: List[str] = []
+    all_lines: list[str] = []
     paragraphs = clean.split("\n")
     for p_idx, para in enumerate(paragraphs):
         p_stripped = para.strip()
@@ -40,7 +39,7 @@ def paginate_text(text: str, max_chars_per_line: int = 72, max_lines_per_page: i
     if not all_lines:
         return [""]
 
-    pages: List[str] = []
+    pages: list[str] = []
     for i in range(0, len(all_lines), max_lines_per_page):
         chunk = all_lines[i : i + max_lines_per_page]
         pages.append("\n".join(chunk).strip())

@@ -1,9 +1,7 @@
 """Этапы эскалации культа."""
 
-from typing import Tuple
 
-
-def get_ritual_stage_info(progress: int) -> Tuple[int, str]:
+def get_ritual_stage_info(progress: int) -> tuple[int, str]:
     """Возвращает (номер этапа 1..4, название этапа эскалации культа)."""
     if progress < 25:
         return 1, "Тревожные слухи"

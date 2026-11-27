@@ -1,20 +1,19 @@
 """Ночные расписания жителей: кто где проводит каждую половину ночи."""
 
 import random
-from typing import Dict, List, Tuple
 
 from ..models.entities import GameState
+from ..rules import get_living_residents
 from .world import (
     CULT_LOCATIONS,
     INTEL_LOCATIONS,
-    INTEL_SPECIAL_LOC,
     MOONSHINE_LOCATIONS,
     direction_label,
 )
-from ..rules import get_living_residents
 
-def build_night_schedules(state: GameState) -> Dict[str, Dict[int, Tuple[int, str, str]]]:
-    schedules: Dict[str, Dict[int, Tuple[int, str, str]]] = {}
+
+def build_night_schedules(state: GameState) -> dict[str, dict[int, tuple[int, str, str]]]:
+    schedules: dict[str, dict[int, tuple[int, str, str]]] = {}
     living = get_living_residents(state)
 
     cultists = [c for c in living if c.layer2_faction == "cult" and not c.in_kpz]
@@ -38,10 +37,10 @@ def build_night_schedules(state: GameState) -> Dict[str, Dict[int, Tuple[int, st
             c.last_night_schedule = sched
             continue
 
-        h1: Tuple[int, str, str] = (c.house_ray, "home", f"Дома ({c.home_locative})")
-        h2: Tuple[int, str, str] = (c.house_ray, "home", f"Дома ({c.home_locative})")
+        h1: tuple[int, str, str] = (c.house_ray, "home", f"Дома ({c.home_locative})")
+        h2: tuple[int, str, str] = (c.house_ray, "home", f"Дома ({c.home_locative})")
         out_half = random.choice((1, 2))
-        destination: Tuple[int, str, str] | None = None
+        destination: tuple[int, str, str] | None = None
 
         if c.layer2_faction == "cult" and len(cultists) >= 1:
             destination = cult_spot
@@ -57,14 +56,16 @@ def build_night_schedules(state: GameState) -> Dict[str, Dict[int, Tuple[int, st
             else:
                 destination = intel_spot
         else:
-            close_ids: List[str] = []
+            close_ids: list[str] = []
             if c.love_id:
                 close_ids.append(c.love_id)
             close_ids.extend(c.friend_ids)
             valid_close = [
                 state.characters[cid]
                 for cid in close_ids
-                if cid in state.characters and state.characters[cid].alive and not state.characters[cid].in_kpz
+                if cid in state.characters
+                and state.characters[cid].alive
+                and not state.characters[cid].in_kpz
             ]
             if valid_close and random.random() < 0.65:
                 peer = random.choice(valid_close)

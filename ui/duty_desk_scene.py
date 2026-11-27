@@ -1,4 +1,5 @@
 import arcade
+
 from data.asset_loader import AsyncAssetLoader
 from data.config_defaults import DEFAULT_DESK_LAYOUT
 from data.config_loader import get_game_config, resolve_desk_prop_path
@@ -31,7 +32,9 @@ class DutyDeskScene:
             self.desk_cfg[k] = v
 
         has_ammo_prop = any(
-            isinstance(v, dict) and not str(k).startswith("_") and ("bullet" in k.lower() or "ammo" in k.lower())
+            isinstance(v, dict)
+            and not str(k).startswith("_")
+            and ("bullet" in k.lower() or "ammo" in k.lower())
             for k, v in self.desk_cfg.items()
         )
         if not has_ammo_prop:
@@ -74,10 +77,9 @@ class DutyDeskScene:
         self._setup_desk()
 
     def _setup_window(self) -> None:
-        win_tex = (
-            self.loader.get_texture("props_ready/TIcket_WIndow_209.png")
-            or self.loader.get_first_prop_texture("props_ready")
-        )
+        win_tex = self.loader.get_texture(
+            "props_ready/TIcket_WIndow_209.png"
+        ) or self.loader.get_first_prop_texture("props_ready")
         if not win_tex:
             win_tex = self.loader.make_window_fallback_texture(SCREEN_WIDTH, SCREEN_HEIGHT)
             w_sp = arcade.Sprite(win_tex)
@@ -229,7 +231,9 @@ class DutyDeskScene:
             sp.center_x = sx
             sp.center_y = sy + self.desk_offset_y
             base_scale = float(cfg.get("scale", 0.5))
-            sp.scale_x = float(cfg.get("scale_x", base_scale)) * (-1.0 if cfg.get("flip_x") else 1.0)
+            sp.scale_x = float(cfg.get("scale_x", base_scale)) * (
+                -1.0 if cfg.get("flip_x") else 1.0
+            )
             sp.scale_y = float(cfg.get("scale_y", base_scale))
             sp.angle = float(cfg.get("angle", 0.0))
             self.desk_sprites.append(sp)
@@ -242,7 +246,9 @@ class DutyDeskScene:
         # Патроны размещаем гарантированно на свободном участке стола, не перекрывая револьвер и папки
         for name, cfg in deferred_bullets:
             rel_file = cfg.get("file", "")
-            tex = self._resolve_prop_texture(name, rel_file) or self.loader.get_bullets_prop_texture(self._bullets_count)
+            tex = self._resolve_prop_texture(
+                name, rel_file
+            ) or self.loader.get_bullets_prop_texture(self._bullets_count)
             sp = arcade.Sprite(tex)
             base_scale = float(cfg.get("scale", 1.0))
             sp.scale_x = float(cfg.get("scale_x", base_scale))
@@ -269,7 +275,11 @@ class DutyDeskScene:
         tex = self.loader.get_character_texture(char_id, emotion)
         if not tex:
             tex = self.loader.make_fallback_card_texture(
-                f"char_{char_id}_{emotion}", 260, 320, (70, 62, 52, 255), label=f"{char_id.upper()}\n[{emotion}]"
+                f"char_{char_id}_{emotion}",
+                260,
+                320,
+                (70, 62, 52, 255),
+                label=f"{char_id.upper()}\n[{emotion}]",
             )
             self.visitor_sprite.texture = tex
             self.visitor_sprite.scale = 1.0
@@ -288,7 +298,11 @@ class DutyDeskScene:
             self.visitor_sprite.texture = tex
         else:
             self.visitor_sprite.texture = self.loader.make_fallback_card_texture(
-                f"char_{char_id}_{emotion}", 260, 320, (70, 62, 52, 255), label=f"{char_id.upper()}\n[{emotion}]"
+                f"char_{char_id}_{emotion}",
+                260,
+                320,
+                (70, 62, 52, 255),
+                label=f"{char_id.upper()}\n[{emotion}]",
             )
         self.visitor_sprite.visible = True
 
@@ -321,7 +335,9 @@ class DutyDeskScene:
                 break
 
     def draw(self) -> None:
-        arcade.draw_lrbt_rectangle_filled(-60, SCREEN_WIDTH + 60, -1500, SCREEN_HEIGHT + 200, (24, 19, 15))
+        arcade.draw_lrbt_rectangle_filled(
+            -60, SCREEN_WIDTH + 60, -1500, SCREEN_HEIGHT + 200, (24, 19, 15)
+        )
         arcade.draw_lrbt_rectangle_filled(-60, SCREEN_WIDTH + 60, -180, 24, (34, 25, 18))
         arcade.draw_line(-60, 0, SCREEN_WIDTH + 60, 0, (62, 46, 32), 2)
         self.char_sprites.draw()

@@ -1,6 +1,7 @@
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List
+from typing import Any
 
 from core.logging_config import get_logger
 
@@ -10,14 +11,14 @@ _logger = get_logger(__name__)
 @dataclass
 class GameEvent:
     name: str
-    payload: Dict[str, Any] = field(default_factory=dict)
+    payload: dict[str, Any] = field(default_factory=dict)
 
 
 class EventBus:
     """Лёгкая шина событий (Publish/Subscribe) для связи ядра и интерфейса."""
 
     def __init__(self):
-        self._subscribers: Dict[str, List[Callable[[GameEvent], None]]] = defaultdict(list)
+        self._subscribers: dict[str, list[Callable[[GameEvent], None]]] = defaultdict(list)
 
     def subscribe(self, event_name: str, handler: Callable[[GameEvent], None]) -> None:
         if handler not in self._subscribers[event_name]:

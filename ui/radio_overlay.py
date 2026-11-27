@@ -30,12 +30,26 @@ class _RadioToggleSwitch:
         self.is_on = False
         text_w = max(80, w - 58)
         self.cap_txt = CrispText(
-            caption, x + 46, y + h - 13, PALETTE["paper_dark"], 12,
-            width=text_w, anchor_y="center", bold=True, font_name=FONT_MONO,
+            caption,
+            x + 46,
+            y + h - 13,
+            PALETTE["paper_dark"],
+            12,
+            width=text_w,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.val_txt = CrispText(
-            "", x + 46, y + 13, PALETTE["vfd_green"], 12,
-            width=text_w, anchor_y="center", bold=True, font_name=FONT_BOOK,
+            "",
+            x + 46,
+            y + 13,
+            PALETTE["vfd_green"],
+            12,
+            width=text_w,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_BOOK,
         )
 
     def set_value(self, text: str, is_on: bool = False, alert: bool = False) -> None:
@@ -62,7 +76,9 @@ class _RadioToggleSwitch:
         arcade.draw_circle_outline(kx, ky, 10, PALETTE["gold"], 1)
         tip_y = ky + 12 if self.is_on else ky - 12
         arcade.draw_line(kx, ky, kx, tip_y, (208, 202, 188), 4)
-        arcade.draw_circle_filled(kx, tip_y, 4, PALETTE["amber_dial"] if self.is_on else (164, 160, 148))
+        arcade.draw_circle_filled(
+            kx, tip_y, 4, PALETTE["amber_dial"] if self.is_on else (164, 160, 148)
+        )
 
         self.cap_txt.draw()
         self.val_txt.draw()
@@ -71,7 +87,9 @@ class _RadioToggleSwitch:
 class RadioSwitchboardOverlay:
     """Радиостанция «Лён-В» (154.2 МГц): люминофорный экран эфира, частотная шкала, тумблеры и журнал позывных."""
 
-    def __init__(self, state: GameState, desk_ctrl: DeskAndEveningController, screen_w: int, screen_h: int):
+    def __init__(
+        self, state: GameState, desk_ctrl: DeskAndEveningController, screen_w: int, screen_h: int
+    ):
         self.state = state
         self.desk_ctrl = desk_ctrl
         self.screen_w = screen_w
@@ -99,29 +117,62 @@ class RadioSwitchboardOverlay:
 
         self.plate_lbl = CrispText(
             "РАДИОСТАНЦИЯ «ЛЁН-В» · МИНСВЯЗИ СССР · КАНАЛ 154.2 МГц",
-            self.box_x + 30, self.box_y + self.box_h - 25, PALETTE["paper_dark"], 12,
-            width=self.box_w - 60, anchor_y="center", bold=True, font_name=FONT_MONO,
+            self.box_x + 30,
+            self.box_y + self.box_h - 25,
+            PALETTE["paper_dark"],
+            12,
+            width=self.box_w - 60,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.freq_lbl = CrispText(
             "150       152       154.2 МГц       156       158",
-            (sx0 + sx1) // 2, sy1 - 16, PALETTE["amber_dial"], 12,
-            width=(sx1 - sx0 - 24), anchor_x="center", anchor_y="center", bold=True, font_name=FONT_MONO,
+            (sx0 + sx1) // 2,
+            sy1 - 16,
+            PALETTE["amber_dial"],
+            12,
+            width=(sx1 - sx0 - 24),
+            anchor_x="center",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.vfd_title = CrispText(
             "ПРИЁМО-ПЕРЕДАТЧИК В СЕТИ  ·  1 НАРЯД НА СЫЩИКА",
-            sx0 + 12, sy1 - 92, PALETTE["vfd_green"], 12,
-            width=(sx1 - sx0 - 24), anchor_y="center", bold=True, font_name=FONT_MONO,
+            sx0 + 12,
+            sy1 - 92,
+            PALETTE["vfd_green"],
+            12,
+            width=(sx1 - sx0 - 24),
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.orders_lbl = CrispText(
-            "", self._orders_box[0] + 4, self._orders_box[3] - 4, PALETTE["paper"], 12,
+            "",
+            self._orders_box[0] + 4,
+            self._orders_box[3] - 4,
+            PALETTE["paper"],
+            12,
             width=(self._orders_box[2] - self._orders_box[0] - 8),
-            multiline=True, max_lines=3, anchor_y="top", font_name=FONT_MONO,
+            multiline=True,
+            max_lines=3,
+            anchor_y="top",
+            font_name=FONT_MONO,
         )
         self.status_lbl = CrispText(
             "Выберите параметры тумблерами и укажите цель в списке позывных.",
-            self._status_box[0] + 4, self._status_box[3] - 4, PALETTE["amber_dial"], 12,
+            self._status_box[0] + 4,
+            self._status_box[3] - 4,
+            PALETTE["amber_dial"],
+            12,
             width=(self._status_box[2] - self._status_box[0] - 8),
-            multiline=True, max_lines=3, anchor_y="top", bold=True, font_name=FONT_BOOK,
+            multiline=True,
+            max_lines=3,
+            anchor_y="top",
+            bold=True,
+            font_name=FONT_BOOK,
         )
 
         # 4 физических тумблера строго ниже нижней границы VFD-экрана
@@ -131,25 +182,45 @@ class RadioSwitchboardOverlay:
         sw_w = max(240, int(vp[1]) - int(vp[0]))
         self.switches = [
             _RadioToggleSwitch(sw_x, sw_y0, sw_w, 50, "ПОЗЫВНОЙ ОПЕРАТИВНИКА", "toggle_agent"),
-            _RadioToggleSwitch(sw_x, sw_y0 - sw_step, sw_w, 50, "ВРЕМЯ ВЫХОДА В СЕКТОР", "toggle_half"),
-            _RadioToggleSwitch(sw_x, sw_y0 - sw_step * 2, sw_w, 50, "ПОСТАВЛЕННАЯ ЗАДАЧА", "toggle_act"),
-            _RadioToggleSwitch(sw_x, sw_y0 - sw_step * 3, sw_w, 50, "ПРИМЕНЕНИЕ ТАБЕЛЬНОГО", "toggle_lethal"),
+            _RadioToggleSwitch(
+                sw_x, sw_y0 - sw_step, sw_w, 50, "ВРЕМЯ ВЫХОДА В СЕКТОР", "toggle_half"
+            ),
+            _RadioToggleSwitch(
+                sw_x, sw_y0 - sw_step * 2, sw_w, 50, "ПОСТАВЛЕННАЯ ЗАДАЧА", "toggle_act"
+            ),
+            _RadioToggleSwitch(
+                sw_x, sw_y0 - sw_step * 3, sw_w, 50, "ПРИМЕНЕНИЕ ТАБЕЛЬНОГО", "toggle_lethal"
+            ),
         ]
         self._sync_switches()
 
         cb = self.lay.get("close_btn_offset", [32, 14, 404, 38])
         self.close_btn = UIButton(
-            self.box_x + int(cb[0]), self.box_y + int(cb[1]), int(cb[2]), int(cb[3]),
-            "Отбой связи · Закрыть рацию (ESC)", "close",
-            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
-            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER,
+            self.box_x + int(cb[0]),
+            self.box_y + int(cb[1]),
+            int(cb[2]),
+            int(cb[3]),
+            "Отбой связи · Закрыть рацию (ESC)",
+            "close",
+            bg_color=PALETTE["red_dim"],
+            hover_color=PALETTE["stamp_red"],
+            border_color=PALETTE["gold"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_HEADER,
         )
 
         # Правая сторона: решётка динамика сверху + бумажный планшет позывных снизу
         self.slip_title = CrispText(
             "ПЛАНШЕТ ПОЗЫВНЫХ (НАЗНАЧИТЬ ЦЕЛЬ)",
-            self.box_x + int(self.lay.get("target_x_offset", 464)) + 4, self.box_y + 448, PALETTE["red_dim"], 12,
-            width=372, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            self.box_x + int(self.lay.get("target_x_offset", 464)) + 4,
+            self.box_y + 448,
+            PALETTE["red_dim"],
+            12,
+            width=372,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.target_items: list[TypewriterActionItem] = []
         self._build_target_list()
@@ -164,15 +235,29 @@ class RadioSwitchboardOverlay:
                 sector_counts[fct.ray] = sector_counts.get(fct.ray, 0) + 1
         if sector_counts:
             parts = [f"луч {r}: {cnt}" for r, cnt in sorted(sector_counts.items())]
-            self.status_lbl.text = f"ЭФИР: вчера замечено движение ({', '.join(parts)}). Задайте наряд."
+            self.status_lbl.text = (
+                f"ЭФИР: вчера замечено движение ({', '.join(parts)}). Задайте наряд."
+            )
         elif int(getattr(self.state, "patrol_boost_ray", 0)) in (1, 2, 3):
             self.status_lbl.text = f"ЭФИР: сегодня на луче {self.state.patrol_boost_ray} работает усиленный дозор по сигналу."
 
     def _sync_switches(self) -> None:
-        self.switches[0].set_value("Ветеран (опытный)" if self.agent_id == "veteran" else "Стажёр", is_on=(self.agent_id == "rookie"))
-        self.switches[1].set_value("II половина ночи" if self.half == 2 else "I половина ночи", is_on=(self.half == 2))
-        self.switches[2].set_value("Обыск избы" if self.action == "search" else "Скрытая слежка", is_on=(self.action == "search"))
-        self.switches[3].set_value("ОГОНЬ ПРИ УГРОЗЕ: ДА" if self.lethal else "Без стрельбы (тихо)", is_on=self.lethal, alert=self.lethal)
+        self.switches[0].set_value(
+            "Ветеран (опытный)" if self.agent_id == "veteran" else "Стажёр",
+            is_on=(self.agent_id == "rookie"),
+        )
+        self.switches[1].set_value(
+            "II половина ночи" if self.half == 2 else "I половина ночи", is_on=(self.half == 2)
+        )
+        self.switches[2].set_value(
+            "Обыск избы" if self.action == "search" else "Скрытая слежка",
+            is_on=(self.action == "search"),
+        )
+        self.switches[3].set_value(
+            "ОГОНЬ ПРИ УГРОЗЕ: ДА" if self.lethal else "Без стрельбы (тихо)",
+            is_on=self.lethal,
+            alert=self.lethal,
+        )
 
     def _build_target_list(self) -> None:
         self.target_items.clear()
@@ -186,14 +271,23 @@ class RadioSwitchboardOverlay:
             assigned_badge = self._assigned_badge_for(c.char_id)
             key_hint = " [КЛ]" if c.has_key else ""
             full_lbl = f"{idx + 1:02d}. {c.name}{key_hint}"
-            tip = f"{c.name} ({c.profession})" + (" — есть запасной ключ" if c.has_key else " — без ключа (риск шума при обыске)")
+            tip = f"{c.name} ({c.profession})" + (
+                " — есть запасной ключ" if c.has_key else " — без ключа (риск шума при обыске)"
+            )
             if assigned_badge:
                 tip += f" | Назначено: {assigned_badge}"
             self.target_items.append(
                 TypewriterActionItem(
-                    rx, ry, rw, 30,
-                    full_lbl, f"send:{c.char_id}",
-                    font_size=12, font_name=FONT_MONO, badge=assigned_badge, selected=bool(assigned_badge),
+                    rx,
+                    ry,
+                    rw,
+                    30,
+                    full_lbl,
+                    f"send:{c.char_id}",
+                    font_size=12,
+                    font_name=FONT_MONO,
+                    badge=assigned_badge,
+                    selected=bool(assigned_badge),
                     tooltip_text=tip,
                 )
             )
@@ -239,9 +333,19 @@ class RadioSwitchboardOverlay:
         extras = [
             (self.orders_lbl, self._orders_box),
             (self.status_lbl, self._status_box),
-            (self.vfd_title, (self._vfd_rect[0], self._vfd_rect[3] - 106, self._vfd_rect[2], self._vfd_rect[3] - 78)),
+            (
+                self.vfd_title,
+                (
+                    self._vfd_rect[0],
+                    self._vfd_rect[3] - 106,
+                    self._vfd_rect[2],
+                    self._vfd_rect[3] - 78,
+                ),
+            ),
         ]
-        self.tooltip.update_from_items([self.close_btn, *self.target_items], x, y, extra_texts=extras)
+        self.tooltip.update_from_items(
+            [self.close_btn, *self.target_items], x, y, extra_texts=extras
+        )
 
     def on_mouse_press(self, x: float, y: float) -> bool:
         if self.close_btn.contains(x, y):
@@ -262,7 +366,9 @@ class RadioSwitchboardOverlay:
         for item in self.target_items:
             if item.contains(x, y):
                 _, cid = item.action_id.split(":", 1)
-                ok = self.desk_ctrl.set_detective_order(self.agent_id, self.half, self.action, cid, self.lethal)
+                ok = self.desk_ctrl.set_detective_order(
+                    self.agent_id, self.half, self.action, cid, self.lethal
+                )
                 if ok:
                     t_name = self.state.characters[cid].name
                     callsign = "ВЕТЕРАН" if self.agent_id == "veteran" else "СТАЖЁР"
@@ -279,8 +385,12 @@ class RadioSwitchboardOverlay:
         bx, by, bw, bh = self.box_x, self.box_y, self.box_w, self.box_h
         draw_bakelite_casing(bx, by, bw, bh, screen_h=0)
 
-        arcade.draw_lrbt_rectangle_filled(bx + 22, bx + bw - 22, by + bh - 38, by + bh - 12, (24, 21, 18))
-        arcade.draw_lrbt_rectangle_outline(bx + 22, bx + bw - 22, by + bh - 38, by + bh - 12, PALETTE["gold"], 1)
+        arcade.draw_lrbt_rectangle_filled(
+            bx + 22, bx + bw - 22, by + bh - 38, by + bh - 12, (24, 21, 18)
+        )
+        arcade.draw_lrbt_rectangle_outline(
+            bx + 22, bx + bw - 22, by + bh - 38, by + bh - 12, PALETTE["gold"], 1
+        )
         self.plate_lbl.draw()
 
         sx0, sy0, sx1, sy1 = self._vfd_rect
@@ -293,16 +403,24 @@ class RadioSwitchboardOverlay:
         arcade.draw_line(sx0 + 16, dial_y0 + 16, sx1 - 16, dial_y0 + 16, (110, 96, 56), 1)
         for tx in range(sx0 + 22, sx1 - 20, 14):
             h_tick = 10 if ((tx - sx0) % 42 == 22) else 5
-            arcade.draw_line(tx, dial_y0 + 16 - h_tick // 2, tx, dial_y0 + 16 + h_tick, PALETTE["amber_dial"], 1)
-        needle_x = sx0 + 202 + (24 if self.half == 2 else 0) + (14 if self.action == "search" else 0)
+            arcade.draw_line(
+                tx, dial_y0 + 16 - h_tick // 2, tx, dial_y0 + 16 + h_tick, PALETTE["amber_dial"], 1
+            )
+        needle_x = (
+            sx0 + 202 + (24 if self.half == 2 else 0) + (14 if self.action == "search" else 0)
+        )
         arcade.draw_line(needle_x, dial_y0 + 4, needle_x, dial_y0 + 28, PALETTE["stamp_red"], 3)
 
         arcade.draw_circle_filled(sx0 + 18, dial_y0 - 14, 5, (84, 214, 102))
-        arcade.draw_circle_filled(sx1 - 22, dial_y0 - 14, 5, (218, 52, 42) if self.lethal else (64, 36, 32))
+        arcade.draw_circle_filled(
+            sx1 - 22, dial_y0 - 14, 5, (218, 52, 42) if self.lethal else (64, 36, 32)
+        )
         for bar_i in range(6):
             bar_x = sx1 - 92 + bar_i * 10
             bar_h = 6 + bar_i * 2
-            arcade.draw_lrbt_rectangle_filled(bar_x, bar_x + 6, dial_y0 - 18, dial_y0 - 18 + bar_h, PALETTE["vfd_green"])
+            arcade.draw_lrbt_rectangle_filled(
+                bar_x, bar_x + 6, dial_y0 - 18, dial_y0 - 18 + bar_h, PALETTE["vfd_green"]
+            )
 
         arcade.draw_line(sx0 + 8, dial_y0 - 26, sx1 - 8, dial_y0 - 26, (54, 78, 58), 1)
         ox0, oy0, ox1, oy1 = self._orders_box

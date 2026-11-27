@@ -28,12 +28,27 @@ class HoverTooltip:
         self.mouse_y = 0.0
         self.max_w = 430
         self.title_txt = CrispText(
-            "", 0, 0, PALETTE["red_dim"], 12,
-            width=self.max_w - 24, bold=True, anchor_y="top", font_name=FONT_HEADER,
+            "",
+            0,
+            0,
+            PALETTE["red_dim"],
+            12,
+            width=self.max_w - 24,
+            bold=True,
+            anchor_y="top",
+            font_name=FONT_HEADER,
         )
         self.body_txt = CrispText(
-            "", 0, 0, PALETTE["ink"], 12,
-            width=self.max_w - 24, multiline=True, max_lines=7, anchor_y="top", font_name=FONT_BODY,
+            "",
+            0,
+            0,
+            PALETTE["ink"],
+            12,
+            width=self.max_w - 24,
+            multiline=True,
+            max_lines=7,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
         # Кэш габаритов подсказки, чтобы не перемерять текст на каждом кадре
         self._layout_sig: tuple | None = None
@@ -107,7 +122,10 @@ class HoverTooltip:
                 font_size=self.body_txt.font_size,
             )
             w_body = max(
-                (measure_text_width(ln, self.body_txt.font_name, self.body_txt.font_size) for ln in lines),
+                (
+                    measure_text_width(ln, self.body_txt.font_name, self.body_txt.font_size)
+                    for ln in lines
+                ),
                 default=0.0,
             )
         box_w = max(180, min(self.max_w, round(max(w_title, w_body)) + 26))
@@ -140,10 +158,16 @@ class HoverTooltip:
             by = round(self.mouse_y + 18)
         by = max(10, min(self.screen_h - box_h - 10, by))
 
-        arcade.draw_lrbt_rectangle_filled(bx + 3, bx + box_w + 3, by - 3, by + box_h - 3, (*PALETTE["shadow"], 185))
+        arcade.draw_lrbt_rectangle_filled(
+            bx + 3, bx + box_w + 3, by - 3, by + box_h - 3, (*PALETTE["shadow"], 185)
+        )
         arcade.draw_lrbt_rectangle_filled(bx, bx + box_w, by, by + box_h, (*PALETTE["paper"], 252))
-        arcade.draw_lrbt_rectangle_outline(bx, bx + box_w, by, by + box_h, PALETTE["folder_dark"], 2)
-        arcade.draw_lrbt_rectangle_outline(bx + 3, bx + box_w - 3, by + 3, by + box_h - 3, (*PALETTE["ink_soft"], 120), 1)
+        arcade.draw_lrbt_rectangle_outline(
+            bx, bx + box_w, by, by + box_h, PALETTE["folder_dark"], 2
+        )
+        arcade.draw_lrbt_rectangle_outline(
+            bx + 3, bx + box_w - 3, by + 3, by + box_h - 3, (*PALETTE["ink_soft"], 120), 1
+        )
 
         cur_y = by + box_h - 9
         if has_title:
@@ -210,12 +234,27 @@ class TypewriterActionItem:
 
         avail_w = self._compute_label_width(pad_x)
         self.text_obj = CrispText(
-            self.full_label, tx, ty, self.base_color, self.font_size,
-            width=avail_w, anchor_x=ax, anchor_y="center", bold=self.bold, font_name=font_name,
+            self.full_label,
+            tx,
+            ty,
+            self.base_color,
+            self.font_size,
+            width=avail_w,
+            anchor_x=ax,
+            anchor_y="center",
+            bold=self.bold,
+            font_name=font_name,
         )
         self.badge_obj = CrispText(
-            self.badge, round(self.x + self.w - 10), ty, PALETTE["stamp_red"], 12,
-            anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
+            self.badge,
+            round(self.x + self.w - 10),
+            ty,
+            PALETTE["stamp_red"],
+            12,
+            anchor_x="right",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.lbl = self.text_obj
         self.badge_lbl = self.badge_obj
@@ -223,9 +262,7 @@ class TypewriterActionItem:
     def _compute_label_width(self, pad_x: int | None = None) -> int:
         px = (12 if self.danger else 14) if pad_x is None else pad_x
         badge_w = (
-            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0
-            if self.badge
-            else 8.0
+            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0 if self.badge else 8.0
         )
         if self.align == "center":
             return max(40, int(self.w - 2 * px - (badge_w if self.badge else 0)))
@@ -278,7 +315,9 @@ class TypewriterActionItem:
         self.y = round(y)
         ty = round(self.y + self.h / 2)
         pad_x = 12 if self.danger else 14
-        self.text_obj.x = round(self.x + self.w / 2) if self.align == "center" else round(self.x + pad_x)
+        self.text_obj.x = (
+            round(self.x + self.w / 2) if self.align == "center" else round(self.x + pad_x)
+        )
         self.text_obj.y = ty
         self.badge_obj.x = round(self.x + self.w - 10)
         self.badge_obj.y = ty
@@ -292,7 +331,9 @@ class TypewriterActionItem:
         )
 
     def on_mouse_motion(self, px: float, py: float) -> None:
-        self.hovered = self.visible and (self.x <= px <= self.x + self.w) and (self.y <= py <= self.y + self.h)
+        self.hovered = (
+            self.visible and (self.x <= px <= self.x + self.w) and (self.y <= py <= self.y + self.h)
+        )
 
     def draw(self) -> None:
         if not self.visible:
@@ -302,40 +343,55 @@ class TypewriterActionItem:
         if not self.enabled:
             self.text_obj.color = (164, 118, 108) if self.danger else self.disabled_color
             if self.danger:
-                arcade.draw_lrbt_rectangle_outline(bx, bx + bw, by + 1, by + bh - 1, (164, 118, 108, 150), 1)
+                arcade.draw_lrbt_rectangle_outline(
+                    bx, bx + bw, by + 1, by + bh - 1, (164, 118, 108, 150), 1
+                )
             self.text_obj.draw()
             if self.badge:
                 self.badge_obj.draw()
             return
 
         if self.selected:
-            arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, (*PALETTE["paper_dark"], 180))
+            arcade.draw_lrbt_rectangle_filled(
+                bx, bx + bw, by + 1, by + bh - 1, (*PALETTE["paper_dark"], 180)
+            )
             arcade.draw_line(bx + 2, by + 3, bx + 2, by + bh - 3, PALETTE["stamp_red"], 3)
 
         if self.danger:
             if self.hovered:
-                arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, (158, 34, 28, 32))
+                arcade.draw_lrbt_rectangle_filled(
+                    bx, bx + bw, by + 1, by + bh - 1, (158, 34, 28, 32)
+                )
             stamp_col = PALETTE["stamp_red"]
             arcade.draw_lrbt_rectangle_outline(bx, bx + bw, by + 1, by + bh - 1, stamp_col, 2)
-            arcade.draw_lrbt_rectangle_outline(bx + 2, bx + bw - 2, by + 3, by + bh - 3, (*stamp_col, 155), 1)
+            arcade.draw_lrbt_rectangle_outline(
+                bx + 2, bx + bw - 2, by + 3, by + bh - 3, (*stamp_col, 155), 1
+            )
             self.text_obj.color = stamp_col
-        else:
-            if self.hovered:
-                arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, (176, 152, 108, 72))
-                self.text_obj.color = PALETTE["red_dim"]
-                tw = min(float(bw - 18), max(40.0, self.text_obj.measure_pixel_width()))
-                if self.align == "center":
-                    ux0 = round(bx + bw / 2 - tw / 2)
-                    ux1 = round(bx + bw / 2 + tw / 2)
-                else:
-                    ux0 = bx + 14
-                    ux1 = round(ux0 + tw)
-                arcade.draw_line(ux0, by + 3, ux1, by + 3, PALETTE["stamp_red"], 2)
+        elif self.hovered:
+            arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, (176, 152, 108, 72))
+            self.text_obj.color = PALETTE["red_dim"]
+            tw = min(float(bw - 18), max(40.0, self.text_obj.measure_pixel_width()))
+            if self.align == "center":
+                ux0 = round(bx + bw / 2 - tw / 2)
+                ux1 = round(bx + bw / 2 + tw / 2)
             else:
-                self.text_obj.color = self.base_color
+                ux0 = bx + 14
+                ux1 = round(ux0 + tw)
+            arcade.draw_line(ux0, by + 3, ux1, by + 3, PALETTE["stamp_red"], 2)
+        else:
+            self.text_obj.color = self.base_color
 
         if self.hovered and not self.danger and self.align == "left":
-            arcade.draw_triangle_filled(bx + 4, by + bh // 2 + 4, bx + 4, by + bh // 2 - 4, bx + 10, by + bh // 2, PALETTE["stamp_red"])
+            arcade.draw_triangle_filled(
+                bx + 4,
+                by + bh // 2 + 4,
+                bx + 4,
+                by + bh // 2 - 4,
+                bx + 10,
+                by + bh // 2,
+                PALETTE["stamp_red"],
+            )
 
         self.text_obj.draw()
         if self.badge:
@@ -347,11 +403,24 @@ class UIButton:
     """Выпуклый тактильный элемент управления с фаской и мягким откликом (ГОСТ / МВД 1986)."""
 
     def __init__(
-        self, x: float, y: float, w: float, h: float, label: str, action_id: str,
-        bg_color: tuple = PALETTE["paper_dark"], hover_color: tuple = PALETTE["paper"],
-        border_color: tuple = PALETTE["folder_dark"], text_color: tuple = PALETTE["ink"],
-        font_size: int = 13, font_name: tuple = FONT_BOOK, align_left: bool = False,
-        bold: bool = True, enabled: bool = True, badge: str = "", tooltip_text: str = "",
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str,
+        action_id: str,
+        bg_color: tuple = PALETTE["paper_dark"],
+        hover_color: tuple = PALETTE["paper"],
+        border_color: tuple = PALETTE["folder_dark"],
+        text_color: tuple = PALETTE["ink"],
+        font_size: int = 13,
+        font_name: tuple = FONT_BOOK,
+        align_left: bool = False,
+        bold: bool = True,
+        enabled: bool = True,
+        badge: str = "",
+        tooltip_text: str = "",
     ):
         self.x = round(x)
         self.y = round(y)
@@ -378,21 +447,34 @@ class UIButton:
         anchor_x = "left" if align_left else "center"
         avail_w = self._compute_label_width()
         self.text_obj = CrispText(
-            self.full_label, tx, ty, text_color, self.font_size,
-            width=avail_w, anchor_x=anchor_x, anchor_y="center", bold=self.bold, font_name=font_name,
+            self.full_label,
+            tx,
+            ty,
+            text_color,
+            self.font_size,
+            width=avail_w,
+            anchor_x=anchor_x,
+            anchor_y="center",
+            bold=self.bold,
+            font_name=font_name,
         )
         self.badge_obj = CrispText(
-            self.badge, round(self.x + self.w - 10), ty, PALETTE["amber_dial"], 12,
-            anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
+            self.badge,
+            round(self.x + self.w - 10),
+            ty,
+            PALETTE["amber_dial"],
+            12,
+            anchor_x="right",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.lbl = self.text_obj
         self.badge_lbl = self.badge_obj
 
     def _compute_label_width(self) -> int:
         badge_w = (
-            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0
-            if self.badge
-            else 8.0
+            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0 if self.badge else 8.0
         )
         if self.align_left:
             return max(36, int(self.w - 22 - badge_w))
@@ -458,7 +540,9 @@ class UIButton:
         )
 
     def on_mouse_motion(self, px: float, py: float) -> None:
-        self.hovered = self.visible and (self.x <= px <= self.x + self.w) and (self.y <= py <= self.y + self.h)
+        self.hovered = (
+            self.visible and (self.x <= px <= self.x + self.w) and (self.y <= py <= self.y + self.h)
+        )
 
     def draw(self) -> None:
         if not self.visible:
@@ -474,7 +558,9 @@ class UIButton:
         bx, by, bw, bh = self.x, self.y, self.w, self.h
         if self.enabled:
             lift = 1 if self.hovered else 0
-            arcade.draw_lrbt_rectangle_filled(bx + 2, bx + bw + 2, by - 2, by + bh - 2, (*PALETTE["shadow"], 125))
+            arcade.draw_lrbt_rectangle_filled(
+                bx + 2, bx + bw + 2, by - 2, by + bh - 2, (*PALETTE["shadow"], 125)
+            )
             draw_y = by + lift
             hi = _clamp_rgb(col[0] + 34, col[1] + 30, col[2] + 24)
             lo = _clamp_rgb(col[0] - 36, col[1] - 34, col[2] - 28)

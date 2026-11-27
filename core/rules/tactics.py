@@ -1,7 +1,6 @@
 """Тактики допроса: подкуп, подарки, флирт, давление, шантаж и блеф."""
 
 import random
-from typing import Optional, Tuple
 
 from ..models.entities import Character, GameState
 from .relations import clamp, mark_faction_quarrel, shift_composure, shift_faction_relation
@@ -11,8 +10,8 @@ def evaluate_tactic(
     state: GameState,
     target: Character,
     tactic: str,
-    extra: Optional[str] = None,
-) -> Tuple[bool, str]:
+    extra: str | None = None,
+) -> tuple[bool, str]:
     nerve = getattr(target, "nerve_state", "calm")
     nerve_bonus = {"calm": 0, "tense": 1, "shaken": 3, "cracked": 5}.get(nerve, 0)
 
@@ -98,7 +97,10 @@ def evaluate_tactic(
         target.intimidated_day = state.day
         shift_composure(target, -26 if clue.category == "explicit_cult" else -20)
         if target.is_faction_leader or (
-            target.bravery >= 9 and target.resilience >= 9 and clue.category != "explicit_cult" and nerve not in ("shaken", "cracked")
+            target.bravery >= 9
+            and target.resilience >= 9
+            and clue.category != "explicit_cult"
+            and nerve not in ("shaken", "cracked")
         ):
             target.player_relation = clamp(target.player_relation - 40)
             shift_faction_relation(state, target.layer1_faction, -12)
@@ -110,7 +112,11 @@ def evaluate_tactic(
         return True, "blackmail_success"
 
     if tactic == "bluff":
-        if target.is_faction_leader or (target.intelligence >= 9 and target.resilience >= 9 and nerve not in ("shaken", "cracked")):
+        if target.is_faction_leader or (
+            target.intelligence >= 9
+            and target.resilience >= 9
+            and nerve not in ("shaken", "cracked")
+        ):
             target.player_relation = clamp(target.player_relation - 25)
             shift_composure(target, -6)
             mark_faction_quarrel(state, target, severity=1)
@@ -125,4 +131,3 @@ def evaluate_tactic(
         return False, "bluff_failed"
 
     return False, "unknown_tactic"
-

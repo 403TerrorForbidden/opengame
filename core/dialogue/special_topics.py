@@ -1,6 +1,6 @@
 """Специализированные обработчики диалоговых тем: запугивание, специалисты, Громов, зацепки и слухи."""
 
-from typing import Callable, Dict
+from collections.abc import Callable
 
 from core.dialogue.memory import (
     ensure_memory_flags,
@@ -65,7 +65,9 @@ def handle_specialist_topic(
     visitor: Character,
     topic_id: str,
 ) -> DialogueTurn | None:
-    spec_traits = [k for k, info in CULT_TRAIT_CATALOG.items() if info["specialist"] == visitor.char_id]
+    spec_traits = [
+        k for k, info in CULT_TRAIT_CATALOG.items() if info["specialist"] == visitor.char_id
+    ]
     if not (spec_traits and visitor.player_relation >= 15):
         return None
     t_code = spec_traits[0]
@@ -73,16 +75,24 @@ def handle_specialist_topic(
     ray_map = {1: "в западной стороне", 2: "в северной стороне", 3: "на восточной окраине"}
     cult_bearer = next(
         (
-            c for c in state.characters.values()
-            if c.alive and not c.exiled and c.cult_trait == t_code and c.char_id != visitor.char_id
+            c
+            for c in state.characters.values()
+            if c.alive
+            and not c.exiled
+            and c.cult_trait == t_code
+            and c.char_id != visitor.char_id
             and f"spec:{t_code}:{c.char_id}" not in state.specialist_hints_found
         ),
         None,
     )
     decoy_bearer = next(
         (
-            c for c in state.characters.values()
-            if c.alive and not c.exiled and c.false_lead_trait == t_code and c.char_id != visitor.char_id
+            c
+            for c in state.characters.values()
+            if c.alive
+            and not c.exiled
+            and c.false_lead_trait == t_code
+            and c.char_id != visitor.char_id
             and f"spec:{t_code}:{c.char_id}" not in state.specialist_hints_found
         ),
         None,
@@ -91,7 +101,7 @@ def handle_specialist_topic(
     if not chosen:
         return None
 
-    is_real = (chosen is cult_bearer)
+    is_real = chosen is cult_bearer
     tpl = info["cult_hint"] if is_real else info["decoy_hint"]
     text = format_line(tpl, target=chosen.name, ray_loc=ray_map.get(chosen.house_ray, "рядом"))
     state.specialist_hints_found.append(f"spec:{t_code}:{chosen.char_id}")
@@ -147,8 +157,11 @@ def handle_gromov_yeast_topic(state: GameState, visitor: Character, topic_id: st
             "Когда с просеки тянет тёплой сладостью — значит, чан уже растапливают."
         )
         return DialogueTurn(
-            speaker_name=visitor.name, text=txt, emotion="afraid",
-            speaker_id=visitor.char_id, topic_id=topic_id,
+            speaker_name=visitor.name,
+            text=txt,
+            emotion="afraid",
+            speaker_id=visitor.char_id,
+            topic_id=topic_id,
         )
     return DialogueTurn(
         speaker_name=visitor.name,
@@ -173,7 +186,9 @@ def handle_gromov_oven_topic(state: GameState, visitor: Character, topic_id: str
             topic_id=topic_id,
         )
     ray_hint = (state.cult_site_index % 3) + 1
-    dir_w = {1: "западной просеке", 2: "северной балке за фермой", 3: "восточному оврагу у болота"}[ray_hint]
+    dir_w = {1: "западной просеке", 2: "северной балке за фермой", 3: "восточному оврагу у болота"}[
+        ray_hint
+    ]
     note = f"[Наводка на печь 1934 г. — {visitor.name}] Дым с печным жаром замечали по {dir_w} (луч {ray_hint})."
     if note not in state.gromov_notes:
         state.gromov_notes.append(note)
@@ -201,17 +216,24 @@ def handle_mood_topic(
     reward_key = f"dlg_reward:mood:{visitor.char_id}:d{state.day}"
     if not first_time_this_visit or has_rewarded_fn(visitor, reward_key):
         if visitor.player_relation <= -20:
-            repeat_txt = "Я уже сказал(а), что думаю о ваших порядках. Не тяни резину, уполномоченный."
+            repeat_txt = (
+                "Я уже сказал(а), что думаю о ваших порядках. Не тяни резину, уполномоченный."
+            )
             repeat_emo = "angry"
         elif visitor.nerve_state in ("shaken", "cracked"):
-            repeat_txt = "Всё в ушах гудит от этих разговоров... Задавай конкретный вопрос, не мучай душу."
+            repeat_txt = (
+                "Всё в ушах гудит от этих разговоров... Задавай конкретный вопрос, не мучай душу."
+            )
             repeat_emo = "afraid"
         else:
             repeat_txt = "Да мы только что перебрали все деревенские новости, начальник — за десять минут новых слухов не прибавилось."
             repeat_emo = "neutral"
         return DialogueTurn(
-            speaker_name=visitor.name, text=repeat_txt, emotion=repeat_emo,
-            speaker_id=visitor.char_id, topic_id=topic_id,
+            speaker_name=visitor.name,
+            text=repeat_txt,
+            emotion=repeat_emo,
+            speaker_id=visitor.char_id,
+            topic_id=topic_id,
         )
 
     claim_reward_fn(visitor, reward_key, True)
@@ -224,8 +246,13 @@ def handle_mood_topic(
     flags = ensure_memory_flags(visitor)
     used_quips = {f[5:] for f in flags if f.startswith("quip:")}
     q_text, q_emo = get_contextual_quip(
-        visitor.char_id, visitor.player_relation, visitor.layer1_faction,
-        dom_f, dom_hostile, state.day, len(visitor.background_notes),
+        visitor.char_id,
+        visitor.player_relation,
+        visitor.layer1_faction,
+        dom_f,
+        dom_hostile,
+        state.day,
+        len(visitor.background_notes),
         act=getattr(state, "act", 1),
         ritual_progress=state.ritual_progress,
         used_quips=used_quips,
@@ -234,8 +261,11 @@ def handle_mood_topic(
     if q_marker not in flags:
         flags.append(q_marker)
     return DialogueTurn(
-        speaker_name=visitor.name, text=q_text, emotion=q_emo,
-        speaker_id=visitor.char_id, topic_id=topic_id,
+        speaker_name=visitor.name,
+        text=q_text,
+        emotion=q_emo,
+        speaker_id=visitor.char_id,
+        topic_id=topic_id,
     )
 
 
@@ -246,7 +276,7 @@ def handle_followup_topic(
     first_this_visit: bool,
     *,
     has_rewarded_fn: Callable[[Character, str], bool],
-    active_branches: Dict[str, dict],
+    active_branches: dict[str, dict],
 ) -> DialogueTurn:
     """Живой контекстный разговор, реагирующий на нервы, близких в беде и события акта."""
     reward_key = f"dlg_reward:followup:{v.char_id}:d{state.day}"
@@ -262,11 +292,26 @@ def handle_followup_topic(
 
     trouble_peer = find_close_in_trouble(state, v)
     if trouble_peer:
-        status_word = "под замком в КПЗ" if trouble_peer.in_kpz else ("изгнан(а) из посёлка" if trouble_peer.exiled else "погиб(ла)")
-        active_branches[v.char_id] = {"kind": "followup_peer", "peer": trouble_peer, "reward_key": reward_key}
+        status_word = (
+            "под замком в КПЗ"
+            if trouble_peer.in_kpz
+            else ("изгнан(а) из посёлка" if trouble_peer.exiled else "погиб(ла)")
+        )
+        active_branches[v.char_id] = {
+            "kind": "followup_peer",
+            "peer": trouble_peer,
+            "reward_key": reward_key,
+        }
         choices = [
-            DialogueChoice("fu_peer_soft", f"Объяснить: «Без проверки {trouble_peer.name.split()[0]} нельзя»", tone="empathy", cost=0),
-            DialogueChoice("fu_peer_hard", "Отрезать: «Перед законом все равны»", tone="press", cost=0),
+            DialogueChoice(
+                "fu_peer_soft",
+                f"Объяснить: «Без проверки {trouble_peer.name.split()[0]} нельзя»",
+                tone="empathy",
+                cost=0,
+            ),
+            DialogueChoice(
+                "fu_peer_hard", "Отрезать: «Перед законом все равны»", tone="press", cost=0
+            ),
         ]
         return DialogueTurn(
             speaker_name=v.name,
@@ -281,7 +326,9 @@ def handle_followup_topic(
         active_branches[v.char_id] = {"kind": "followup_nerve", "reward_key": reward_key}
         choices = [
             DialogueChoice("fu_calm", "Налить воды: «Выдохни, я не палач»", tone="empathy", cost=0),
-            DialogueChoice("fu_push", "Надавить: «Дрожишь? Значит, есть что скрывать»", tone="press", cost=0),
+            DialogueChoice(
+                "fu_push", "Надавить: «Дрожишь? Значит, есть что скрывать»", tone="press", cost=0
+            ),
         ]
         return DialogueTurn(
             speaker_name=v.name,
@@ -294,8 +341,15 @@ def handle_followup_topic(
 
     active_branches[v.char_id] = {"kind": "followup_act", "reward_key": reward_key}
     choices = [
-        DialogueChoice("fu_act_ally", "«Нужны глаза и уши тех, кто хочет дожить до весны»", tone="empathy", cost=0),
-        DialogueChoice("fu_act_order", "«Хватит слухов — называй имена и время»", tone="probe", cost=0),
+        DialogueChoice(
+            "fu_act_ally",
+            "«Нужны глаза и уши тех, кто хочет дожить до весны»",
+            tone="empathy",
+            cost=0,
+        ),
+        DialogueChoice(
+            "fu_act_order", "«Хватит слухов — называй имена и время»", tone="probe", cost=0
+        ),
     ]
     if state.act >= 3:
         prompt = (
@@ -326,7 +380,9 @@ def present_lead_to_visitor(state: GameState, visitor: Character, lead_id: str) 
     """Предъявление предметной зацепки посетителю для уточнения деталей и проверки алиби/культа."""
     lead = state.leads.get(lead_id)
     if not lead or not lead.discovered:
-        return DialogueTurn(speaker_name=visitor.name, text="(Такой зацепки в деле пока нет.)", emotion="neutral")
+        return DialogueTurn(
+            speaker_name=visitor.name, text="(Такой зацепки в деле пока нет.)", emotion="neutral"
+        )
 
     if visitor.can_verify_clues or lead.owner_id == visitor.char_id:
         was_verified = lead.verified
@@ -349,7 +405,9 @@ def present_lead_to_visitor(state: GameState, visitor: Character, lead_id: str) 
                 emotion="happy",
             )
         if lead.lead_id == "lead_notebooks_1934":
-            note = "[Тетради 1934] Под сгоревшей мельницей есть дымоходный лаз в обход засова погреба."
+            note = (
+                "[Тетради 1934] Под сгоревшей мельницей есть дымоходный лаз в обход засова погреба."
+            )
             if note not in state.gromov_notes:
                 state.gromov_notes.append(note)
             return DialogueTurn(
@@ -370,7 +428,11 @@ def present_lead_to_visitor(state: GameState, visitor: Character, lead_id: str) 
             flags.append(lead_flag)
             nerve = shift_composure(visitor, -16)
             visitor.player_relation = clamp(visitor.player_relation - 8)
-            extra = " (Заметно побледнел и сжал пальцы на краю окна.)" if nerve in ("shaken", "cracked") else ""
+            extra = (
+                " (Заметно побледнел и сжал пальцы на краю окна.)"
+                if nerve in ("shaken", "cracked")
+                else ""
+            )
             return DialogueTurn(
                 speaker_name=visitor.name,
                 text=f"Откуда у вас эта бумага?.. Я к этому отношения не имею и ничего о том вечере не знаю!{extra}",

@@ -1,20 +1,27 @@
 import math
+
 import arcade
+
 from controllers.game_flow_ctrl import GameFlowController
 from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.night_sim import CULT_LOCATIONS
-from core.rules import get_living_residents, get_raid_allies, get_ritual_stage_info, has_secret_passage_lead
+from core.rules import (
+    get_living_residents,
+    get_raid_allies,
+    get_ritual_stage_info,
+    has_secret_passage_lead,
+)
 from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
     FONT_HEADER,
+    PALETTE,
     CrispText,
     HoverTooltip,
     InkStampEffect,
-    PALETTE,
     UIButton,
     draw_dossier_panel,
     draw_ledger_panel,
@@ -70,7 +77,9 @@ class NightRaidView(arcade.View):
         self.lamp_tex = loader.get_lamp_vignette_texture(self.screen_w, self.screen_h)
         self.raid_bg_tex = loader.get_texture("desk_ready/raid_bg.png")
         self.raid_mill_tex = loader.get_texture("desk_ready/raid_mill.png")
-        self.paper_tex = loader.get_soviet_paper_texture(self.paper_rect[2], max(200, self.paper_rect[3] - 30), tone="paper")
+        self.paper_tex = loader.get_soviet_paper_texture(
+            self.paper_rect[2], max(200, self.paper_rect[3] - 30), tone="paper"
+        )
         self.ink_stamp = InkStampEffect(self.screen_w, self.screen_h)
         self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
         self._elapsed = 0.0
@@ -85,37 +94,98 @@ class NightRaidView(arcade.View):
         content_w = max(300, self.paper_rect[2] - 60)
         self.top_bar = CrispText(
             f"ОПЕРАТИВНЫЙ ВЫЕЗД · ОКТЯБРЬ 1986 · ОБЪЕКТ: {self.site_name.upper()}",
-            int(tb_pos[0]), int(tb_pos[1]), PALETTE["paper"], 13, width=max(400, self.screen_w - 60), anchor_y="center", bold=True, font_name=FONT_HEADER,
+            int(tb_pos[0]),
+            int(tb_pos[1]),
+            PALETTE["paper"],
+            13,
+            width=max(400, self.screen_w - 60),
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.sheet_title = CrispText(
             "ПЛАН НОЧНОГО ЗАХВАТА КАПИЩА (ПРИКАЗ № 14)",
-            int(st_pos[0]), int(st_pos[1]), PALETTE["red_dim"], 16, width=content_w + 20, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+            int(st_pos[0]),
+            int(st_pos[1]),
+            PALETTE["red_dim"],
+            16,
+            width=content_w + 20,
+            anchor_x="center",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.briefing_txt = CrispText(
-            "", int(br_pos[0]), int(br_pos[1]), PALETTE["ink"], 13, width=content_w, multiline=True, max_lines=3, anchor_y="top", font_name=FONT_BODY,
+            "",
+            int(br_pos[0]),
+            int(br_pos[1]),
+            PALETTE["ink"],
+            13,
+            width=content_w,
+            multiline=True,
+            max_lines=3,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
         self.allies_txt = CrispText(
-            "", int(al_pos[0]), int(al_pos[1]), PALETTE["ink_soft"], 13, width=content_w, multiline=True, max_lines=2, anchor_y="top", font_name=FONT_BODY,
+            "",
+            int(al_pos[0]),
+            int(al_pos[1]),
+            PALETTE["ink_soft"],
+            13,
+            width=content_w,
+            multiline=True,
+            max_lines=2,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
         self.stage_title = CrispText(
-            "", int(br_pos[0]), 418, PALETTE["red_dim"], 14, width=content_w, multiline=False, anchor_y="top", bold=True, font_name=FONT_HEADER,
+            "",
+            int(br_pos[0]),
+            418,
+            PALETTE["red_dim"],
+            14,
+            width=content_w,
+            multiline=False,
+            anchor_y="top",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.log_txt = CrispText(
-            "", int(br_pos[0]), 388, PALETTE["ink"], 13, width=content_w, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY,
+            "",
+            int(br_pos[0]),
+            388,
+            PALETTE["ink"],
+            13,
+            width=content_w,
+            multiline=True,
+            max_lines=5,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
         self._sep_y = 434
 
         self.stage_buttons: list[UIButton] = []
         self.btn_back = UIButton(
-            int(bb[0]), int(bb[1]), int(bb[2]), int(bb[3]), "Отложить выезд и вернуться в кабинет", "back",
-            bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"],
-            font_size=12, font_name=FONT_BOOK,
+            int(bb[0]),
+            int(bb[1]),
+            int(bb[2]),
+            int(bb[3]),
+            "Отложить выезд и вернуться в кабинет",
+            "back",
+            bg_color=PALETTE["paper_dark"],
+            hover_color=PALETTE["paper"],
+            text_color=PALETTE["ink"],
+            font_size=12,
+            font_name=FONT_BOOK,
         )
         self._rebuild_stage_ui()
 
     def _rebuild_stage_ui(self) -> None:
         _, stage_name = get_ritual_stage_info(self.state.ritual_progress)
-        dir_word = {1: "Западный лес", 2: "Северная просека", 3: "Восточный овраг"}.get(self.site_ray, "Лесной сектор")
+        dir_word = {1: "Западный лес", 2: "Северная просека", 3: "Восточный овраг"}.get(
+            self.site_ray, "Лесной сектор"
+        )
         tunnel_note = "ДА (по плану из тетрадей Веры)" if self.secret_tunnel else "Не обнаружен"
         self.briefing_txt.text = (
             f"Направление удара: {dir_word} — {self.site_name}  |  Угроза обряда: {self.state.ritual_progress}% ({stage_name})\n"
@@ -124,7 +194,9 @@ class NightRaidView(arcade.View):
         if self.allies:
             self.allies_txt.text = "СОЮЗНИКИ В ОТРЯДЕ: " + "  ·  ".join(self.allies)
         else:
-            self.allies_txt.text = "СОЮЗНИКИ: вы идёте в одиночку — рассчитывайте на скрытность и точный выстрел."
+            self.allies_txt.text = (
+                "СОЮЗНИКИ: вы идёте в одиночку — рассчитывайте на скрытность и точный выстрел."
+            )
 
         brief_h = self.briefing_txt.measure_rendered_height()
         self.allies_txt.y = round(self.briefing_txt.y - brief_h - 10)
@@ -143,7 +215,9 @@ class NightRaidView(arcade.View):
             specs = [
                 ("Тихий обход по низине (скрытность +2)", "stealth", PALETTE["baize"], True, ""),
                 (
-                    "Ослепить прожектором трактора ДТ-75" if has_tractor else "Идти с карманным фонарём по тропе",
+                    "Ослепить прожектором трактора ДТ-75"
+                    if has_tractor
+                    else "Идти с карманным фонарём по тропе",
                     "tractor_light",
                     PALETTE["baize"] if has_tractor else PALETTE["paper_dark"],
                     True,
@@ -175,21 +249,34 @@ class NightRaidView(arcade.View):
                     shoot_tip,
                 ),
                 (
-                    "Обойти засов по тайному лазу 1934 г." if self.secret_tunnel else "Искать боковой лаз наугад (риск завала)",
+                    "Обойти засов по тайному лазу 1934 г."
+                    if self.secret_tunnel
+                    else "Искать боковой лаз наугад (риск завала)",
                     "secret_tunnel",
                     PALETTE["baize"] if self.secret_tunnel else PALETTE["paper_dark"],
                     True,
                     "",
                 ),
-                ("Назвать имена и потребовать сдачи", "bluff_surrender", PALETTE["paper_dark"], True, ""),
+                (
+                    "Назвать имена и потребовать сдачи",
+                    "bluff_surrender",
+                    PALETTE["paper_dark"],
+                    True,
+                    "",
+                ),
             ]
             self.btn_back.visible = False
         else:
             self.stage_title.text = "ЭТАП III ИЗ III — ПОГРЕБ И ПЕЧЬ ПЕРВОГО ХЛЕБА:"
             self.log_txt.text = "\n".join(self.state.raid_log[-3:])
             specs = [
-                ("Рвануться в погреб — вытащить лейтенанта Громова!", "rescue_gromov", PALETTE["baize"], True,
-                 "Спасти лейтенанта из-под печи до того, как сектанты подожгут закладку."),
+                (
+                    "Рвануться в погреб — вытащить лейтенанта Громова!",
+                    "rescue_gromov",
+                    PALETTE["baize"],
+                    True,
+                    "Спасти лейтенанта из-под печи до того, как сектанты подожгут закладку.",
+                ),
                 (
                     f"Залить заслонку и добить печь ({'1 патр.' if self.state.bullets > 0 else 'водой и прикладом'})",
                     "extinguish_oven",
@@ -202,14 +289,30 @@ class NightRaidView(arcade.View):
 
         bx, by, bw, bh = self._stage_btn_rect
         for i, (lbl, act_id, bg, en, tip) in enumerate(specs):
-            fg = PALETTE["paper"] if bg in (PALETTE["baize"], PALETTE["red_dim"]) else PALETTE["ink"]
-            hov = PALETTE["baize_hover"] if bg == PALETTE["baize"] else (PALETTE["stamp_red"] if bg == PALETTE["red_dim"] else PALETTE["paper"])
+            fg = (
+                PALETTE["paper"] if bg in (PALETTE["baize"], PALETTE["red_dim"]) else PALETTE["ink"]
+            )
+            hov = (
+                PALETTE["baize_hover"]
+                if bg == PALETTE["baize"]
+                else (PALETTE["stamp_red"] if bg == PALETTE["red_dim"] else PALETTE["paper"])
+            )
             y = by - i * self._stage_btn_gap
             self.stage_buttons.append(
                 UIButton(
-                    bx, y, bw, bh, lbl, act_id,
-                    bg_color=bg, hover_color=hov, text_color=fg,
-                    font_size=13, font_name=FONT_BOOK, enabled=en, tooltip_text=tip,
+                    bx,
+                    y,
+                    bw,
+                    bh,
+                    lbl,
+                    act_id,
+                    bg_color=bg,
+                    hover_color=hov,
+                    text_color=fg,
+                    font_size=13,
+                    font_name=FONT_BOOK,
+                    enabled=en,
+                    tooltip_text=tip,
                 )
             )
 
@@ -245,7 +348,10 @@ class NightRaidView(arcade.View):
             y,
             extra_texts=[
                 (self.top_bar, (20, self.screen_h - 44, self.screen_w - 20, self.screen_h)),
-                (self.briefing_txt, (px + 30, self.allies_txt.y + 4, px + pw - 30, self.briefing_txt.y + 4)),
+                (
+                    self.briefing_txt,
+                    (px + 30, self.allies_txt.y + 4, px + pw - 30, self.briefing_txt.y + 4),
+                ),
                 (self.allies_txt, (px + 30, self._sep_y, px + pw - 30, self.allies_txt.y + 4)),
                 (self.log_txt, (px + 30, 268, px + pw - 30, self.log_txt.y + 4)),
             ],
@@ -276,11 +382,15 @@ class NightRaidView(arcade.View):
                 self.lamp_tex,
                 arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w, self.screen_h),
             )
-            arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 160, self.screen_h - 44, (14, 18, 22, 210))
+            arcade.draw_lrbt_rectangle_filled(
+                0, self.screen_w, 160, self.screen_h - 44, (14, 18, 22, 210)
+            )
             arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, 160, (18, 15, 13, 245))
             for px in range(-20, self.screen_w + 40, 74):
                 th = 95 + (px % 45)
-                arcade.draw_triangle_filled(px, 160 + th, px - 42, 156, px + 42, 156, (10, 17, 15, 245))
+                arcade.draw_triangle_filled(
+                    px, 160 + th, px - 42, 156, px + 42, 156, (10, 17, 15, 245)
+                )
 
         if self.raid_mill_tex:
             arcade.draw_texture_rect(self.raid_mill_tex, arcade.XYWH(1150, 310, 260, 320))
@@ -292,7 +402,9 @@ class NightRaidView(arcade.View):
             for idx in range(4):
                 sy = 454 + idx * 38 + ((self._elapsed * 22.0 + idx * 14.0) % 32.0)
                 sx = 1207 + math.sin(self._elapsed * 1.8 + idx) * 10.0
-                arcade.draw_circle_filled(sx, sy, 14 + idx * 5, (72, 66, 62, max(25, 105 - idx * 20)))
+                arcade.draw_circle_filled(
+                    sx, sy, 14 + idx * 5, (72, 66, 62, max(25, 105 - idx * 20))
+                )
 
         has_searchlight = any("Степан" in a for a in self.allies) or any(
             "прожектор" in ln.lower() for ln in self.state.raid_log
@@ -304,9 +416,13 @@ class NightRaidView(arcade.View):
             )
 
         if not getattr(self.state, "raid_stealth", True):
-            arcade.draw_lrbt_rectangle_filled(0, self.screen_w, self.screen_h - 105, self.screen_h, (148, 24, 18, 42))
+            arcade.draw_lrbt_rectangle_filled(
+                0, self.screen_w, self.screen_h - 105, self.screen_h, (148, 24, 18, 42)
+            )
 
-        arcade.draw_circle_filled(self.screen_w // 2, self.screen_h // 2 + 30, 320, (135, 38, 18, 28))
+        arcade.draw_circle_filled(
+            self.screen_w // 2, self.screen_h // 2 + 30, 320, (135, 38, 18, 28)
+        )
 
         if self._muzzle_flash > 0.0:
             alpha = int(155 * (self._muzzle_flash / 0.22))
@@ -316,18 +432,31 @@ class NightRaidView(arcade.View):
         self.clear()
         self._draw_night_backdrop()
 
-        arcade.draw_lrbt_rectangle_filled(0, self.screen_w, self.screen_h - 44, self.screen_h, (18, 19, 17, 248))
-        arcade.draw_line(0, self.screen_h - 44, self.screen_w, self.screen_h - 44, PALETTE["red_dim"], 1)
+        arcade.draw_lrbt_rectangle_filled(
+            0, self.screen_w, self.screen_h - 44, self.screen_h, (18, 19, 17, 248)
+        )
+        arcade.draw_line(
+            0, self.screen_h - 44, self.screen_w, self.screen_h - 44, PALETTE["red_dim"], 1
+        )
         self.top_bar.draw()
 
         draw_soviet_calendar(self.calendar_pos[0], self.calendar_pos[1], self.state.day)
         draw_ledger_panel(self.screen_w - 234, self.screen_h - 120, 206, 56, title_bar=False)
-        draw_ritual_gauge(self.screen_w - 220, self.screen_h - 102, 178, 22, self.state.ritual_progress, self.state.ritual_max)
+        draw_ritual_gauge(
+            self.screen_w - 220,
+            self.screen_h - 102,
+            178,
+            22,
+            self.state.ritual_progress,
+            self.state.ritual_max,
+        )
 
         px, py, pw, ph = self.paper_rect
         draw_dossier_panel(px, py, pw, ph, title_bar=True)
         if self.paper_tex:
-            arcade.draw_texture_rect(self.paper_tex, arcade.XYWH(px + pw // 2, py + ph // 2 - 16, pw - 16, ph - 52))
+            arcade.draw_texture_rect(
+                self.paper_tex, arcade.XYWH(px + pw // 2, py + ph // 2 - 16, pw - 16, ph - 52)
+            )
         self.sheet_title.draw()
         self.briefing_txt.draw()
         self.allies_txt.draw()

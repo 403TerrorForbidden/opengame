@@ -1,6 +1,7 @@
 import io
 import math
 import random
+
 import arcade
 
 from data.procedural_assets import build_gunsmoke_puff_bytes
@@ -36,7 +37,10 @@ class PhysicalShell:
     def draw(self) -> None:
         alpha = int(min(255, max(0, (self.life / 0.6) * 255)))
         arcade.draw_lrbt_rectangle_filled(
-            self.x - 6, self.x + 6, self.y - 3, self.y + 3,
+            self.x - 6,
+            self.x + 6,
+            self.y - 3,
+            self.y + 3,
             (205, 165, 65, alpha),
         )
 
@@ -155,7 +159,9 @@ class FirstPersonRevolverEffect:
             self.sprite.texture = texture
             self.sprite.scale = 0.56
         else:
-            self.sprite.texture = arcade.make_soft_square_texture(120, (55, 50, 48, 255), outer_alpha=255)
+            self.sprite.texture = arcade.make_soft_square_texture(
+                120, (55, 50, 48, 255), outer_alpha=255
+            )
         self.sprite.center_x = self.base_x
         self.sprite.center_y = self.base_y
         self.sprite_list.append(self.sprite)
@@ -166,7 +172,9 @@ class FirstPersonRevolverEffect:
             try:
                 self.smoke_tex = arcade.load_texture(io.BytesIO(build_gunsmoke_puff_bytes(128)))
             except Exception:
-                self.smoke_tex = arcade.make_soft_circle_texture(96, (224, 219, 208, 200), outer_alpha=0)
+                self.smoke_tex = arcade.make_soft_circle_texture(
+                    96, (224, 219, 208, 200), outer_alpha=0
+                )
 
         self._smoke_sprites = arcade.SpriteList()
         self._plumes: list[_SmokePlume] = []
@@ -247,7 +255,9 @@ class FirstPersonRevolverEffect:
         self.after_smoke_timer = 3.6
         self.smoke_acc = 0.0
 
-        self.shells.append(PhysicalShell(self.sprite.center_x + 15, self.sprite.center_y + 20, floor_y=165.0))
+        self.shells.append(
+            PhysicalShell(self.sprite.center_x + 15, self.sprite.center_y + 20, floor_y=165.0)
+        )
         self._spawn_blast_plume()
 
     def update(self, dt: float) -> None:
@@ -287,7 +297,9 @@ class FirstPersonRevolverEffect:
     def draw(self, active: bool) -> None:
         if self.flash_timer > 0:
             frac = min(1.0, self.flash_timer / 0.095)
-            arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (255, 220, 145, round(72 * frac)))
+            arcade.draw_lrbt_rectangle_filled(
+                0, self.screen_w, 0, self.screen_h, (255, 220, 145, round(72 * frac))
+            )
             mx, my = self._muzzle_pos()
             # Направленный факел дульной вспышки
             outer_pts = [

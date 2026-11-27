@@ -1,11 +1,8 @@
 """Очередь вызовов жителей на дневной приём."""
 
-from typing import List, Optional
-
 from core.entities import Character, GameState
 from core.event_bus import EventBus
 from data.config_loader import get_game_config
-
 
 DAILY_CALL_LIMIT = 6
 
@@ -24,7 +21,7 @@ class VisitorQueueService:
         used = max(0, int(getattr(self.state, "calls_used_today", 0)))
         return max(0, self._call_limit() - used)
 
-    def set_daily_call_queue(self, char_ids: List[str]) -> bool:
+    def set_daily_call_queue(self, char_ids: list[str]) -> bool:
         remaining = self.remaining_call_budget()
         if remaining <= 0:
             self.state.call_queue = []
@@ -36,7 +33,7 @@ class VisitorQueueService:
             )
             return False
 
-        valid: List[str] = []
+        valid: list[str] = []
         for cid in char_ids:
             if len(valid) >= remaining:
                 break
@@ -48,7 +45,7 @@ class VisitorQueueService:
         self.bus.publish("QUEUE_UPDATED", queue=valid)
         return True
 
-    def take_next_visitor(self) -> Optional[Character]:
+    def take_next_visitor(self) -> Character | None:
         """Снимает с очереди следующего живого и доступного жителя, списывая 1 дневной вызов."""
         if self.remaining_call_budget() <= 0:
             self.state.call_queue.clear()

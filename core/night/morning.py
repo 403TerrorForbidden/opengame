@@ -1,7 +1,6 @@
 """Утренний переход: выпуск из КПЗ, анонимка, новые заявления и дело Громова."""
 
 import random
-from typing import List
 
 from ..models.entities import AnonymousNote, Character, GameState
 from .gromov_story import advance_gromov_story
@@ -9,9 +8,9 @@ from .incidents import generate_daily_incidents
 from .story_director import advance_story_director
 
 
-def apply_morning_transition(state: GameState, living: List[Character]) -> List[str]:
+def apply_morning_transition(state: GameState, living: list[Character]) -> list[str]:
     """Завершает ночь, готовит новый день и возвращает утренние записи."""
-    logs: List[str] = []
+    logs: list[str] = []
     # 5. Освобождение из КПЗ и генерация утренней анонимной записки + дневных заявлений
     for c in state.characters.values():
         if c.in_kpz:
@@ -25,7 +24,11 @@ def apply_morning_transition(state: GameState, living: List[Character]) -> List[
     if targets:
         t_char = random.choice(targets)
         act_type = random.choice(["arrest_kpz", "search_home"])
-        action_hint = "посади в КПЗ до конца сегодняшней смены" if act_type == "arrest_kpz" else "обыщи его(её) избу сегодня ночью"
+        action_hint = (
+            "посади в КПЗ до конца сегодняшней смены"
+            if act_type == "arrest_kpz"
+            else "обыщи его(её) избу сегодня ночью"
+        )
         state.active_note = AnonymousNote(
             sender_faction=sender,
             target_id=t_char.char_id,
@@ -42,7 +45,9 @@ def apply_morning_transition(state: GameState, living: List[Character]) -> List[
     state.ammo_bought_tonight = False
     state.council_feedback = ""
     if int(getattr(state, "psycho_blackmail_stage", 0)) >= 1:
-        logs.append("НЕГЛАСНЫЙ ШЁПОТ: Ваш тайный ночной исполнитель напоминает о себе — «мы теперь в одной связке, начальник».")
+        logs.append(
+            "НЕГЛАСНЫЙ ШЁПОТ: Ваш тайный ночной исполнитель напоминает о себе — «мы теперь в одной связке, начальник»."
+        )
     generate_daily_incidents(state)
     advance_gromov_story(state, logs)
     advance_story_director(state, logs)

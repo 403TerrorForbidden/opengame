@@ -1,9 +1,8 @@
 """Режиссёр 3 актов кампании, кризисных событий и предметных зацепок."""
 
-from typing import List
+from data.dialogues import ACT_EVENTS, STORY_LEADS
 
 from ..models.entities import GameState, Lead
-from data.dialogues import ACT_EVENTS, STORY_LEADS
 
 
 def seed_story_leads(state: GameState) -> None:
@@ -37,12 +36,16 @@ def discover_lead(state: GameState, lead_id: str) -> Lead | None:
     return lead
 
 
-def advance_story_director(state: GameState, logs: List[str]) -> None:
+def advance_story_director(state: GameState, logs: list[str]) -> None:
     """Обновляет номер акта (1..3) и активирует кризисные события посёлка «Заря-12»."""
     seed_story_leads(state)
     prev_act = getattr(state, "act", 1)
 
-    if state.day >= 7 or state.ritual_progress >= 65 or (state.day >= 5 and len(state.proven_cult_ids) >= 2):
+    if (
+        state.day >= 7
+        or state.ritual_progress >= 65
+        or (state.day >= 5 and len(state.proven_cult_ids) >= 2)
+    ):
         state.act = 3
     elif state.day >= 4 or state.ritual_progress >= 25 or state.gromov_chapter >= 4:
         state.act = 2

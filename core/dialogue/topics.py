@@ -1,6 +1,6 @@
 """Формирование 3 актуальных контекстных тем диалога для панели у окошка."""
 
-from typing import Callable, List, Optional, Set
+from collections.abc import Callable
 
 from core.dialogue.memory import find_close_in_trouble
 from core.models.entities import Character, DialogueTopic, GameState
@@ -11,11 +11,11 @@ from data.dialogues import ARC_STAGE_PROMPTS, BASE_TOPICS_BY_CHAR, CULT_TRAIT_CA
 def get_probe_branches_left(
     visitor: Character,
     visit_state: dict,
-    ensure_flags_fn: Callable[[Character], List[str]],
-) -> List[dict]:
+    ensure_flags_fn: Callable[[Character], list[str]],
+) -> list[dict]:
     spec = BASE_TOPICS_BY_CHAR.get(visitor.char_id, BASE_TOPICS_BY_CHAR["chairman"])
     flags = set(ensure_flags_fn(visitor))
-    vbranches: Set[str] = visit_state["branches"]
+    vbranches: set[str] = visit_state["branches"]
     remaining = []
     for b in spec["slot1_branches"]:
         bkey = f"probe:{visitor.char_id}:{b['id']}"
@@ -26,25 +26,29 @@ def get_probe_branches_left(
 
 def build_contextual_topics(
     state: GameState,
-    visitor: Optional[Character],
+    visitor: Character | None,
     *,
-    visit_state: Optional[dict],
+    visit_state: dict | None,
     has_rewarded_fn: Callable[[Character, str], bool],
-    ensure_flags_fn: Callable[[Character], List[str]],
-) -> List[DialogueTopic]:
+    ensure_flags_fn: Callable[[Character], list[str]],
+) -> list[DialogueTopic]:
     """Возвращает ровно 3 актуальные живые темы для верхних кнопок допроса у окошка."""
     if not visitor:
         return [
-            DialogueTopic("empty_1", "1. Вызовите жителя по Телефону", "Ожидание", "Нет посетителя", cost=0),
+            DialogueTopic(
+                "empty_1", "1. Вызовите жителя по Телефону", "Ожидание", "Нет посетителя", cost=0
+            ),
             DialogueTopic("empty_2", "2. Осмотрите стол [S]", "Ожидание", "Нет посетителя", cost=0),
-            DialogueTopic("empty_3", "3. Личное дело в Журнале", "Ожидание", "Нет посетителя", cost=0),
+            DialogueTopic(
+                "empty_3", "3. Личное дело в Журнале", "Ожидание", "Нет посетителя", cost=0
+            ),
         ]
 
     vstate = visit_state or {"topics": set(), "branches": set()}
-    topics: List[DialogueTopic] = []
+    topics: list[DialogueTopic] = []
     base_spec = BASE_TOPICS_BY_CHAR.get(visitor.char_id, BASE_TOPICS_BY_CHAR["chairman"])
     asked = set(getattr(visitor, "asked_topics", []))
-    vtopics: Set[str] = vstate["topics"]
+    vtopics: set[str] = vstate["topics"]
     update_nerve_state(visitor)
 
     # Слот 1: Знакомство -> Предметный опрос по делу -> Живой контекстный разбор обстановки/состояния
@@ -95,17 +99,26 @@ def build_contextual_topics(
         )
 
     # Слот 2: Запугивание -> Специалист -> Зацепка -> Громов -> Пульс деревни / слухи
-    spec_traits = [k for k, info in CULT_TRAIT_CATALOG.items() if info["specialist"] == visitor.char_id]
-    unfound_spec = any(
-        (c.cult_trait == spec_traits[0] or c.false_lead_trait == spec_traits[0])
-        and f"spec:{spec_traits[0]}:{c.char_id}" not in state.specialist_hints_found
-        for c in state.characters.values()
-        if c.alive and not c.exiled and c.char_id != visitor.char_id
-    ) if spec_traits else False
+    spec_traits = [
+        k for k, info in CULT_TRAIT_CATALOG.items() if info["specialist"] == visitor.char_id
+    ]
+    unfound_spec = (
+        any(
+            (c.cult_trait == spec_traits[0] or c.false_lead_trait == spec_traits[0])
+            and f"spec:{spec_traits[0]}:{c.char_id}" not in state.specialist_hints_found
+            for c in state.characters.values()
+            if c.alive and not c.exiled and c.char_id != visitor.char_id
+        )
+        if spec_traits
+        else False
+    )
 
     unverified_leads = [
-        ld for ld in state.leads.values()
-        if ld.discovered and not ld.verified and (visitor.can_verify_clues or ld.owner_id == visitor.char_id)
+        ld
+        for ld in state.leads.values()
+        if ld.discovered
+        and not ld.verified
+        and (visitor.can_verify_clues or ld.owner_id == visitor.char_id)
     ]
 
     if visitor.intimidated_by_cult:
@@ -189,13 +202,21 @@ def build_contextual_topics(
             title = f"{arc['title']} (Этап 1/3)"
             is_new = True
         elif stage == 1:
-            lbl = "Доверительный разговор" if visitor.player_relation >= 15 else "Тайна [нужно доверие 15+]"
+            lbl = (
+                "Доверительный разговор"
+                if visitor.player_relation >= 15
+                else "Тайна [нужно доверие 15+]"
+            )
             title = f"{arc['title']} (Этап 2/3)"
-            is_new = (visitor.player_relation >= 15)
+            is_new = visitor.player_relation >= 15
         elif stage == 2:
-            lbl = "Решить личную дилемму [АРКА]" if visitor.player_relation >= 28 else "Дилемма [нужно доверие 28+]"
+            lbl = (
+                "Решить личную дилемму [АРКА]"
+                if visitor.player_relation >= 28
+                else "Дилемма [нужно доверие 28+]"
+            )
             title = f"{arc['title']} — Выбор следователя"
-            is_new = (visitor.player_relation >= 28)
+            is_new = visitor.player_relation >= 28
         else:
             lbl = "Поговорить по душам"
             title = "Откровенный разговор"

@@ -1,0 +1,30 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+exclude = ["dev_tools", ".venv", "__pycache__"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C90", "PLR"]
+ignore = ["PLR2004", "PLR0913"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.mypy]
+python_version = "3.12"
+exclude = ["dev_tools/", "tests/"]
+check_untyped_defs = true
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_packages = ["ui", "controllers", "core", "data"]
+
+[[tool.importlinter.contracts]]
+name = "Layers"
+type = "layers"
+layers = ["ui", "controllers", "core", "data"]
+
+[tool.vulture]
+paths = ["ui", "controllers", "core", "data", "main.py"]
+min_confidence = 80
+exclude = ["dev_tools"]

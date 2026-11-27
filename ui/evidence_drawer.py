@@ -1,8 +1,17 @@
 import arcade
+
 from core.entities import Clue, GameState
 from data.asset_loader import AsyncAssetLoader
 from data.repositories import SceneRepository
-from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton, draw_dossier_panel
+from ui.widgets import (
+    FONT_BODY,
+    FONT_HEADER,
+    FONT_MONO,
+    PALETTE,
+    CrispText,
+    UIButton,
+    draw_dossier_panel,
+)
 
 
 class EvidenceDrawerWidget:
@@ -35,7 +44,9 @@ class EvidenceDrawerWidget:
         if tex:
             self.drawer_sp.texture = tex
         else:
-            self.drawer_sp.texture = arcade.make_soft_square_texture(360, (110, 76, 46, 255), outer_alpha=255)
+            self.drawer_sp.texture = arcade.make_soft_square_texture(
+                360, (110, 76, 46, 255), outer_alpha=255
+            )
         self.drawer_sp.scale = self.scale
         self.drawer_sp.center_x = self.cur_x
         self.drawer_sp.center_y = self.y
@@ -47,7 +58,9 @@ class EvidenceDrawerWidget:
         self.hovered_clue_sprite: arcade.Sprite | None = None
         self.found_count = 0
         self._hover_outline_list = arcade.SpriteList()
-        self._hover_outline_sprite = arcade.Sprite(arcade.make_soft_square_texture(4, (0, 0, 0, 0), outer_alpha=0))
+        self._hover_outline_sprite = arcade.Sprite(
+            arcade.make_soft_square_texture(4, (0, 0, 0, 0), outer_alpha=0)
+        )
         self._hover_outline_list.append(self._hover_outline_sprite)
 
         tab_cfg = self.cfg.get("tab_btn", {})
@@ -70,18 +83,85 @@ class EvidenceDrawerWidget:
 
         # Компактная ручка ящика без текстовых подсказок
         self.tab_btn = UIButton(
-            self._tab_closed_x, round(self.y + self._tab_offset_y), tab_w, tab_h, "«", "toggle_drawer",
-            bg_color=PALETTE["bakelite"], hover_color=PALETTE["slate_hover"],
-            border_color=PALETTE["slate_border"], text_color=PALETTE["amber_dial"],
-            font_size=14, font_name=FONT_MONO,
+            self._tab_closed_x,
+            round(self.y + self._tab_offset_y),
+            tab_w,
+            tab_h,
+            "«",
+            "toggle_drawer",
+            bg_color=PALETTE["bakelite"],
+            hover_color=PALETTE["slate_hover"],
+            border_color=PALETTE["slate_border"],
+            text_color=PALETTE["amber_dial"],
+            font_size=14,
+            font_name=FONT_MONO,
         )
-        self.prev_btn = UIButton(round(self.open_x + prev_ox), prev_y, prev_w, prev_h, "< Назад", "prev_page", font_size=12, font_name=FONT_HEADER)
-        self.next_btn = UIButton(round(self.open_x + next_ox), next_y, next_w, next_h, "Далее >", "next_page", font_size=12, font_name=FONT_HEADER)
-        self.page_txt = CrispText("", round(self.open_x), page_txt_y, PALETTE["paper"], 13, anchor_x="center", bold=True, font_name=FONT_MONO)
+        self.prev_btn = UIButton(
+            round(self.open_x + prev_ox),
+            prev_y,
+            prev_w,
+            prev_h,
+            "< Назад",
+            "prev_page",
+            font_size=12,
+            font_name=FONT_HEADER,
+        )
+        self.next_btn = UIButton(
+            round(self.open_x + next_ox),
+            next_y,
+            next_w,
+            next_h,
+            "Далее >",
+            "next_page",
+            font_size=12,
+            font_name=FONT_HEADER,
+        )
+        self.page_txt = CrispText(
+            "",
+            round(self.open_x),
+            page_txt_y,
+            PALETTE["paper"],
+            13,
+            anchor_x="center",
+            bold=True,
+            font_name=FONT_MONO,
+        )
 
-        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, width=552, anchor_y="center", bold=True, font_name=FONT_HEADER)
-        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, width=552, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY)
-        self.tip_detail = CrispText("", 0, 0, PALETTE["ink_soft"], 12, width=552, multiline=True, max_lines=4, anchor_y="top", font_name=FONT_BODY)
+        self.tip_title = CrispText(
+            "",
+            0,
+            0,
+            PALETTE["red_dim"],
+            14,
+            width=552,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
+        )
+        self.tip_desc = CrispText(
+            "",
+            0,
+            0,
+            PALETTE["ink"],
+            13,
+            width=552,
+            multiline=True,
+            max_lines=5,
+            anchor_y="top",
+            font_name=FONT_BODY,
+        )
+        self.tip_detail = CrispText(
+            "",
+            0,
+            0,
+            PALETTE["ink_soft"],
+            12,
+            width=552,
+            multiline=True,
+            max_lines=4,
+            anchor_y="top",
+            font_name=FONT_BODY,
+        )
         # Кэш высот подсказки: пересчитываем переносы только при смене улики/текста
         self._tip_cache: dict[tuple, tuple[int, int, int]] = {}
         # Подпись текущего набора спрайтов: защищает от лишних пересборок
@@ -112,7 +192,9 @@ class EvidenceDrawerWidget:
             if tex:
                 sp.texture = tex
             else:
-                sp.texture = arcade.make_soft_square_texture(84, (215, 195, 155, 255), outer_alpha=255)
+                sp.texture = arcade.make_soft_square_texture(
+                    84, (215, 195, 155, 255), outer_alpha=255
+                )
             sp.scale = self.clue_scale
             self.clue_sprites.append(sp)
             self.clue_map.append((cl, sp))
@@ -123,17 +205,27 @@ class EvidenceDrawerWidget:
         else:
             self.tab_btn.set_label(f"« {self.found_count}" if self.found_count > 0 else "«")
         self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
-        self.next_btn.visible = self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
+        self.next_btn.visible = (
+            self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
+        )
         self._sync_positions()
 
     def _sync_positions(self) -> None:
         self.drawer_sp.center_x = self.cur_x
         self.drawer_sp.center_y = self.y
-        tab_x = min(self._tab_closed_x, max(self._tab_open_min_x, round(self.drawer_sp.left - 34))) if self.is_open else self._tab_closed_x
+        tab_x = (
+            min(self._tab_closed_x, max(self._tab_open_min_x, round(self.drawer_sp.left - 34)))
+            if self.is_open
+            else self._tab_closed_x
+        )
         self.tab_btn.set_position(tab_x, round(self.y + self._tab_offset_y))
         for idx, (_, sp) in enumerate(self.clue_map):
             pair = self.offsets[idx] if idx < len(self.offsets) else [0.0, 0.0]
-            dx, dy = (float(pair[0]), float(pair[1])) if isinstance(pair, (list, tuple)) and len(pair) >= 2 else (0.0, 0.0)
+            dx, dy = (
+                (float(pair[0]), float(pair[1]))
+                if isinstance(pair, (list, tuple)) and len(pair) >= 2
+                else (0.0, 0.0)
+            )
             sp.center_x = self.cur_x + dx
             sp.center_y = self.y + dy
 
@@ -145,7 +237,9 @@ class EvidenceDrawerWidget:
         else:
             self.tab_btn.set_label(f"« {self.found_count}" if self.found_count > 0 else "«")
         self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
-        self.next_btn.visible = self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
+        self.next_btn.visible = (
+            self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
+        )
         self._sync_positions()
 
     def update(self, dt: float) -> None:
@@ -236,7 +330,9 @@ class EvidenceDrawerWidget:
                 desc_h, detail_h, bh = cached
             else:
                 desc_h = self.tip_desc.measure_rendered_height()
-                detail_h = self.tip_detail.measure_rendered_height() + 12 if cl.inspect_detail else 0
+                detail_h = (
+                    self.tip_detail.measure_rendered_height() + 12 if cl.inspect_detail else 0
+                )
                 bh = max(210, min(320, 74 + desc_h + detail_h))
                 self._tip_cache[tip_key] = (desc_h, detail_h, bh)
 

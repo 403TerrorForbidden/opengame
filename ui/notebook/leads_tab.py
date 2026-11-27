@@ -10,24 +10,72 @@ class LeadsTabView:
     def __init__(self, screen_w: int, screen_h: int):
         self.screen_w = screen_w
         self.screen_h = screen_h
-        self.prev_btn = UIButton(58, 48, 150, 36, "< Пред.", "leads_prev", font_size=12, font_name=FONT_HEADER)
-        self.next_btn = UIButton(220, 48, 150, 36, "След. >", "leads_next", font_size=12, font_name=FONT_HEADER)
-        self.page_lbl = CrispText("", 390, 66, PALETTE["ink_soft"], 12, width=220, anchor_y="center", bold=True, font_name=FONT_MONO)
+        self.prev_btn = UIButton(
+            58, 48, 150, 36, "< Пред.", "leads_prev", font_size=12, font_name=FONT_HEADER
+        )
+        self.next_btn = UIButton(
+            220, 48, 150, 36, "След. >", "leads_next", font_size=12, font_name=FONT_HEADER
+        )
+        self.page_lbl = CrispText(
+            "",
+            390,
+            66,
+            PALETTE["ink_soft"],
+            12,
+            width=220,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
+        )
         self.left_hdr = CrispText(
-            "СЮЖЕТНЫЕ ЗАЦЕПКИ И СЛЕДЫ ПО ДЕЛУ", 58, screen_h - 142, PALETTE["red_dim"], 14, width=548, bold=True, font_name=FONT_HEADER,
+            "СЮЖЕТНЫЕ ЗАЦЕПКИ И СЛЕДЫ ПО ДЕЛУ",
+            58,
+            screen_h - 142,
+            PALETTE["red_dim"],
+            14,
+            width=548,
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.right_hdr = CrispText(
-            "ВЕЩЕСТВЕННЫЕ УЛИКИ (ЯЩИК СТОЛА)", 648, screen_h - 142, PALETTE["red_dim"], 14, width=565, bold=True, font_name=FONT_HEADER,
+            "ВЕЩЕСТВЕННЫЕ УЛИКИ (ЯЩИК СТОЛА)",
+            648,
+            screen_h - 142,
+            PALETTE["red_dim"],
+            14,
+            width=565,
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.left_body = CrispText(
-            "", 58, screen_h - 174, PALETTE["ink"], 13, width=548, multiline=True, max_lines=16, anchor_y="top", font_name=FONT_BODY,
+            "",
+            58,
+            screen_h - 174,
+            PALETTE["ink"],
+            13,
+            width=548,
+            multiline=True,
+            max_lines=16,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
         self.right_body = CrispText(
-            "", 648, screen_h - 174, PALETTE["ink"], 13, width=565, multiline=True, max_lines=16, anchor_y="top", font_name=FONT_BODY,
+            "",
+            648,
+            screen_h - 174,
+            PALETTE["ink"],
+            13,
+            width=565,
+            multiline=True,
+            max_lines=16,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
 
     def rebuild(self, state: GameState, leads_page: int) -> int:
-        all_leads = sorted(state.leads.values(), key=lambda l: (0 if l.discovered else 1, l.lead_id))
+        all_leads = sorted(
+            state.leads.values(), key=lambda l: (0 if l.discovered else 1, l.lead_id)
+        )
         disc_leads = [ld for ld in all_leads if ld.discovered]
         found_clues = [cl for cl in state.clues.values() if cl.discovered_by_player]
         total_lp = max(1, max((len(disc_leads) + 2) // 3, (len(found_clues) + 2) // 3))
@@ -52,7 +100,11 @@ class LeadsTabView:
             for cl in c_chunk:
                 t_ch = state.characters.get(cl.target_id)
                 t_name = t_ch.name if t_ch else cl.target_id
-                ver = "ПОДЛИННИК" if cl.verified_by_archivist is True else ("ФАЛЬШИВКА" if cl.verified_by_archivist is False else "не проверена")
+                ver = (
+                    "ПОДЛИННИК"
+                    if cl.verified_by_archivist is True
+                    else ("ФАЛЬШИВКА" if cl.verified_by_archivist is False else "не проверена")
+                )
                 clue_lines.append(f"• {cl.title} ({t_name} · {ver})\n  {cl.description}")
             self.right_body.text = "\n\n".join(clue_lines)
         else:

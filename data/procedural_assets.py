@@ -1,7 +1,5 @@
 import io
-import math
 from pathlib import Path
-from typing import Optional, Tuple
 
 try:
     from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -66,7 +64,11 @@ SVG_DIVIDER = """
 def build_soviet_paper_bytes(width: int = 920, height: int = 580, tone: str = "paper") -> bytes:
     import numpy as np
 
-    base = np.array([234, 224, 184], dtype=np.float32) if tone == "paper" else np.array([204, 182, 136], dtype=np.float32)
+    base = (
+        np.array([234, 224, 184], dtype=np.float32)
+        if tone == "paper"
+        else np.array([204, 182, 136], dtype=np.float32)
+    )
     rng = np.random.default_rng(1986 if tone == "paper" else 1934)
     grain = rng.integers(-6, 7, size=(height, width, 1), dtype=np.int16).astype(np.float32)
 
@@ -162,10 +164,16 @@ def build_window_fallback_bytes(width: int = 1280, height: int = 720) -> bytes:
     draw.rectangle((wx1, wy0, width, wy1), fill=wall)
     draw.rectangle((wx0 - 16, wy0 - 16, wx1 + 16, wy1 + 16), outline=frame, width=16)
     draw.rectangle((wx0, wy0, wx1, wy1), outline=trim, width=3)
-    draw.rectangle((wx0 - 34, wy1 - 6, wx1 + 34, wy1 + 22), fill=(72, 48, 30, 255), outline=trim, width=2)
+    draw.rectangle(
+        (wx0 - 34, wy1 - 6, wx1 + 34, wy1 + 22), fill=(72, 48, 30, 255), outline=trim, width=2
+    )
     for gx in range(wx0 + 72, wx1, 72):
         draw.line((gx, wy0 + 18, gx, wy1 - 12), fill=(32, 30, 28, 210), width=4)
-    draw.line((wx0 + 16, (wy0 + wy1) // 2 + 60, wx1 - 16, (wy0 + wy1) // 2 + 60), fill=(32, 30, 28, 210), width=4)
+    draw.line(
+        (wx0 + 16, (wy0 + wy1) // 2 + 60, wx1 - 16, (wy0 + wy1) // 2 + 60),
+        fill=(32, 30, 28, 210),
+        width=4,
+    )
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
@@ -173,7 +181,7 @@ def build_window_fallback_bytes(width: int = 1280, height: int = 720) -> bytes:
 
 def build_bullets_prop_bytes(
     count: int,
-    font_dir: Optional[Path] = None,
+    font_dir: Path | None = None,
     width: int = 168,
     height: int = 112,
 ) -> bytes:
@@ -184,8 +192,15 @@ def build_bullets_prop_bytes(
     # Небольшая картонная коробка боеприпасов слева
     bx0, by0, bx1, by1 = 10, 16, 98, 92
     draw.rounded_rectangle((bx0 + 3, by0 + 4, bx1 + 3, by1 + 4), radius=4, fill=(14, 12, 10, 145))
-    draw.rounded_rectangle((bx0, by0, bx1, by1), radius=4, fill=(96, 98, 66, 255), outline=(42, 40, 28, 255), width=2)
-    draw.rectangle((bx0 + 6, by0 + 10, bx1 - 6, by1 - 10), fill=(224, 212, 168, 255), outline=(128, 30, 25, 255), width=1)
+    draw.rounded_rectangle(
+        (bx0, by0, bx1, by1), radius=4, fill=(96, 98, 66, 255), outline=(42, 40, 28, 255), width=2
+    )
+    draw.rectangle(
+        (bx0 + 6, by0 + 10, bx1 - 6, by1 - 10),
+        fill=(224, 212, 168, 255),
+        outline=(128, 30, 25, 255),
+        width=1,
+    )
     draw.rectangle((bx0 + 6, by0 + 10, bx1 - 6, by0 + 24), fill=(128, 30, 25, 255))
 
     font_sm = None
@@ -204,8 +219,20 @@ def build_bullets_prop_bytes(
         font_sm = ImageFont.load_default()
         font_lg = font_sm
 
-    draw.text(((bx0 + bx1) // 2, by0 + 17), "7.62 НАГАН", fill=(234, 224, 184, 255), font=font_sm, anchor="mm")
-    draw.text(((bx0 + bx1) // 2, by0 + 44), f"{max(0, int(count))} ШТ.", fill=(28, 22, 17, 255), font=font_lg, anchor="mm")
+    draw.text(
+        ((bx0 + bx1) // 2, by0 + 17),
+        "7.62 НАГАН",
+        fill=(234, 224, 184, 255),
+        font=font_sm,
+        anchor="mm",
+    )
+    draw.text(
+        ((bx0 + bx1) // 2, by0 + 44),
+        f"{max(0, int(count))} ШТ.",
+        fill=(28, 22, 17, 255),
+        font=font_lg,
+        anchor="mm",
+    )
 
     # Латунные патроны, разложенные веером справа от пачки
     visible_shells = max(0, min(7, int(count)))
@@ -215,12 +242,22 @@ def build_bullets_prop_bytes(
         # Тень гильзы
         draw.rounded_rectangle((sx + 2, sy + 2, sx + 11, sy + 34), radius=2, fill=(14, 12, 10, 120))
         # Гильза (латунь)
-        draw.rectangle((sx, sy + 7, sx + 9, sy + 32), fill=(198, 158, 66, 255), outline=(88, 66, 26, 255), width=1)
+        draw.rectangle(
+            (sx, sy + 7, sx + 9, sy + 32),
+            fill=(198, 158, 66, 255),
+            outline=(88, 66, 26, 255),
+            width=1,
+        )
         draw.line((sx + 3, sy + 9, sx + 3, sy + 30), fill=(242, 214, 126, 220), width=1)
         # Пуля (медь/свинец)
         draw.polygon([(sx + 1, sy + 7), (sx + 4.5, sy), (sx + 8, sy + 7)], fill=(156, 86, 48, 255))
         # Закраина
-        draw.rectangle((sx - 1, sy + 30, sx + 10, sy + 33), fill=(172, 134, 52, 255), outline=(64, 48, 20, 255), width=1)
+        draw.rectangle(
+            (sx - 1, sy + 30, sx + 10, sy + 33),
+            fill=(172, 134, 52, 255),
+            outline=(64, 48, 20, 255),
+            width=1,
+        )
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -269,7 +306,7 @@ def build_gunsmoke_puff_bytes(size: int = 128) -> bytes:
 
 def build_contour_outline_image(
     pil_img: "Image.Image",
-    color: Tuple[int, int, int, int] = (232, 178, 84, 240),
+    color: tuple[int, int, int, int] = (232, 178, 84, 240),
     width: int = 4,
 ) -> "Image.Image":
     """Строит контурную обводку строго по альфа-силуэту предмета (без квадратной рамки)."""
@@ -299,7 +336,9 @@ def build_contour_outline_image(
     ring_img = Image.fromarray(ring, mode="L").filter(ImageFilter.GaussianBlur(radius=0.8))
 
     # Окрашиваем контур и применяем итоговую альфу
-    ring_alpha = (np.asarray(ring_img, dtype=np.float32) * (color[3] / 255.0)).clip(0, 255).astype(np.uint8)
+    ring_alpha = (
+        (np.asarray(ring_img, dtype=np.float32) * (color[3] / 255.0)).clip(0, 255).astype(np.uint8)
+    )
     out_rgba = Image.new("RGBA", (canvas_w, canvas_h), (color[0], color[1], color[2], 0))
     out_rgba.putalpha(Image.fromarray(ring_alpha, mode="L"))
     return out_rgba
@@ -309,16 +348,27 @@ def build_fallback_card_bytes(
     font_dir: Path,
     width: int,
     height: int,
-    fill_rgba: Tuple[int, int, int, int],
-    border_rgba: Tuple[int, int, int, int] = (28, 22, 17, 255),
+    fill_rgba: tuple[int, int, int, int],
+    border_rgba: tuple[int, int, int, int] = (28, 22, 17, 255),
     label: str = "",
 ) -> bytes:
     # Небольшой прозрачный отступ по краям, чтобы альфа-контур обрисовывал силуэт карточки, а не край холста
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     pad = 4
-    draw.rounded_rectangle((pad, pad, width - 1 - pad, height - 1 - pad), radius=6, fill=fill_rgba, outline=border_rgba, width=3)
-    draw.rounded_rectangle((pad + 5, pad + 5, width - 6 - pad, height - 6 - pad), radius=4, outline=(192, 152, 68, 180), width=1)
+    draw.rounded_rectangle(
+        (pad, pad, width - 1 - pad, height - 1 - pad),
+        radius=6,
+        fill=fill_rgba,
+        outline=border_rgba,
+        width=3,
+    )
+    draw.rounded_rectangle(
+        (pad + 5, pad + 5, width - 6 - pad, height - 6 - pad),
+        radius=4,
+        outline=(192, 152, 68, 180),
+        width=1,
+    )
     if label:
         font = None
         for fname in ("PTSerif-Bold.ttf", "PTSans-Bold.ttf", "PTSansNarrow-Bold.ttf"):
@@ -333,15 +383,18 @@ def build_fallback_card_bytes(
             font = ImageFont.load_default()
         luma = 0.299 * fill_rgba[0] + 0.587 * fill_rgba[1] + 0.114 * fill_rgba[2]
         text_col = (28, 22, 17, 255) if luma > 140 else (234, 224, 184, 255)
-        draw.multiline_text((width // 2, height // 2), label, fill=text_col, font=font, anchor="mm", align="center")
+        draw.multiline_text(
+            (width // 2, height // 2), label, fill=text_col, font=font, anchor="mm", align="center"
+        )
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
 
 
-def render_svg_to_png_bytes(svg_xml: str, out_w: int, out_h: int) -> Optional[bytes]:
+def render_svg_to_png_bytes(svg_xml: str, out_w: int, out_h: int) -> bytes | None:
     try:
         import cairosvg
+
         png_bytes = cairosvg.svg2png(
             bytestring=svg_xml.encode("utf-8"),
             output_width=out_w * 2,

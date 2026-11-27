@@ -1,9 +1,10 @@
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
-from .relations import get_living_residents
-from ..models.entities import GameState
+
 from data.config_defaults import DEFAULT_ENDINGS_CONFIG
 from data.config_loader import get_endings_config
+
+from ..models.entities import GameState
+from .relations import get_living_residents
 
 
 @dataclass(frozen=True)
@@ -15,14 +16,14 @@ class EndingDefinition:
     default_summary: str
     is_victory: bool
     accent_key: str  # "baize" | "red_dim"
-    image_files: Tuple[str, ...] = ()
-    fallback_images: Tuple[str, ...] = ()
+    image_files: tuple[str, ...] = ()
+    fallback_images: tuple[str, ...] = ()
     image_caption: str = "ФОТОДОКУМЕНТ К ДЕЛУ № 14/86"
 
 
-def _build_ending_catalog(cfg: Dict) -> Dict[str, EndingDefinition]:
+def _build_ending_catalog(cfg: dict) -> dict[str, EndingDefinition]:
     raw_endings = (cfg or {}).get("endings", {})
-    catalog: Dict[str, EndingDefinition] = {}
+    catalog: dict[str, EndingDefinition] = {}
     for code, entry in raw_endings.items():
         if not isinstance(entry, dict):
             continue
@@ -31,7 +32,9 @@ def _build_ending_catalog(cfg: Dict) -> Dict[str, EndingDefinition]:
             title=entry.get("title", code),
             default_summary=entry.get("default_summary", ""),
             is_victory=bool(entry.get("is_victory", code.startswith("victory"))),
-            accent_key=entry.get("accent_key", "baize" if code.startswith("victory") else "red_dim"),
+            accent_key=entry.get(
+                "accent_key", "baize" if code.startswith("victory") else "red_dim"
+            ),
             image_files=tuple(entry.get("image_files", ())),
             fallback_images=tuple(entry.get("fallback_images", ())),
             image_caption=entry.get("image_caption", "ФОТОДОКУМЕНТ К ДЕЛУ № 14/86"),
@@ -39,10 +42,10 @@ def _build_ending_catalog(cfg: Dict) -> Dict[str, EndingDefinition]:
     return catalog
 
 
-ENDING_CATALOG: Dict[str, EndingDefinition] = _build_ending_catalog(DEFAULT_ENDINGS_CONFIG)
+ENDING_CATALOG: dict[str, EndingDefinition] = _build_ending_catalog(DEFAULT_ENDINGS_CONFIG)
 
 
-def get_ending_catalog() -> Dict[str, EndingDefinition]:
+def get_ending_catalog() -> dict[str, EndingDefinition]:
     """Возвращает актуальный реестр концовок с учётом настроек в assets/endings_config.json."""
     try:
         cfg = get_endings_config()
@@ -54,13 +57,13 @@ def get_ending_catalog() -> Dict[str, EndingDefinition]:
     return ENDING_CATALOG
 
 
-def get_ending_definition(ending_code: Optional[str]) -> Optional[EndingDefinition]:
+def get_ending_definition(ending_code: str | None) -> EndingDefinition | None:
     if not ending_code:
         return None
     return get_ending_catalog().get(ending_code)
 
 
-def get_ending_image_candidates(ending_code: Optional[str]) -> List[str]:
+def get_ending_image_candidates(ending_code: str | None) -> list[str]:
     """Возвращает упорядоченный список относительных путей картинок для указанного финала."""
     defn = get_ending_definition(ending_code)
     if not defn:
@@ -74,7 +77,7 @@ def get_ending_image_candidates(ending_code: Optional[str]) -> List[str]:
     return seen
 
 
-def evaluate_end_condition(state: GameState) -> Optional[Tuple[str, str]]:
+def evaluate_end_condition(state: GameState) -> tuple[str, str] | None:
     """Проверяет условия завершения игры (кроме импичмента Совета и ночного рейда)."""
     living = get_living_residents(state)
     cult_alive = [c for c in living if c.layer2_faction == "cult"]
@@ -122,18 +125,23 @@ def evaluate_raid_outcome(
     used_bullets: int,
     allies_count: int,
     site_name: str,
-) -> Tuple[bool, str, str]:
+) -> tuple[bool, str, str]:
     """Рассчитывает исход финального ночного рейда на капище и возвращает (успех, код, сводка)."""
     tunnel_bonus = 2 if getattr(state, "raid_gromov_rescued", False) else 0
     oven_douse_bonus = 2 if any("ЗАЛИВ ПЕЧИ" in ln for ln in getattr(state, "raid_log", [])) else 0
-    power = used_bullets * 2 + allies_count * 2 + (2 if stealth_approach else 1) + tunnel_bonus + oven_douse_bonus
+    power = (
+        used_bullets * 2
+        + allies_count * 2
+        + (2 if stealth_approach else 1)
+        + tunnel_bonus
+        + oven_douse_bonus
+    )
     resistance = cult_alive_count * 2 + (1 if state.ritual_progress >= 80 else 0)
 
     if power >= resistance or cult_alive_count == 0:
         gromov_saved = (
-            (state.ritual_progress < 85 or getattr(state, "raid_gromov_rescued", False))
-            and len(state.unjustified_victims) == 0
-        )
+            state.ritual_progress < 85 or getattr(state, "raid_gromov_rescued", False)
+        ) and len(state.unjustified_victims) == 0
         if len(state.unjustified_victims) >= 2:
             return (
                 True,
@@ -165,11 +173,11 @@ def evaluate_raid_outcome(
     )
 
 
-def compute_character_epilogues(state: GameState) -> List[str]:
+def compute_character_epilogues(state: GameState) -> list[str]:
     """Собирает персональные эпилоги для всех 11 жителей по итогам их личных арок и финала."""
     from data.dialogues import PERSONAL_ARCS
 
-    lines: List[str] = []
+    lines: list[str] = []
     for cid, ch in state.characters.items():
         if not ch.alive:
             lines.append(f"• {ch.name}: погиб(ла) в ходе октябрьских событий 1986 года.")
@@ -178,13 +186,16 @@ def compute_character_epilogues(state: GameState) -> List[str]:
             lines.append(f"• {ch.name}: выдворен(а) из «Зари-12» по постановлению Совета.")
             continue
         if ch.layer2_faction == "cult":
-            lines.append(f"• {ch.name} ({ch.layer2_role}): арестован(а) и этапирован(а) в областной следственный изолятор.")
+            lines.append(
+                f"• {ch.name} ({ch.layer2_role}): арестован(а) и этапирован(а) в областной следственный изолятор."
+            )
             continue
 
         arc = PERSONAL_ARCS.get(cid, {})
         eps = arc.get("epilogues", {})
         outcome = getattr(ch, "arc_outcome", "") or "default"
-        text = eps.get(outcome) or eps.get("default") or f"{ch.name}: остался(ась) зимовать в посёлке."
+        text = (
+            eps.get(outcome) or eps.get("default") or f"{ch.name}: остался(ась) зимовать в посёлке."
+        )
         lines.append(f"• {text}")
     return lines
-

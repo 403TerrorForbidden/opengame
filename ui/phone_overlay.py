@@ -1,4 +1,5 @@
 import math
+
 import arcade
 
 from controllers.interrogation_ctrl import InterrogationController
@@ -24,7 +25,9 @@ from ui.widgets import (
 class DayPhoneOverlay:
     """Телефон-коммутатор дежурного «Пост-1»: штекерный планшет абонентов, дисковый ТА-68 и талон вызова."""
 
-    def __init__(self, state: GameState, inter_ctrl: InterrogationController, screen_w: int, screen_h: int):
+    def __init__(
+        self, state: GameState, inter_ctrl: InterrogationController, screen_w: int, screen_h: int
+    ):
         self.state = state
         self.inter_ctrl = inter_ctrl
         self.screen_w = screen_w
@@ -37,7 +40,8 @@ class DayPhoneOverlay:
 
         remaining = self._remaining_budget()
         self.draft_queue: list[str] = [
-            cid for cid in state.call_queue
+            cid
+            for cid in state.call_queue
             if cid in state.characters
             and state.characters[cid].alive
             and not state.characters[cid].exiled
@@ -49,27 +53,66 @@ class DayPhoneOverlay:
         c_off = self.lay.get("close_btn_offset", [250, 256, 146, 36])
         ok_off = self.lay.get("confirm_btn_offset", [56, -270, 340, 44])
         self.close_btn = UIButton(
-            cx + int(c_off[0]), cy + int(c_off[1]), int(c_off[2]), int(c_off[3]), "Отбой (ESC)", "close",
-            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"],
-            font_size=12, font_name=FONT_HEADER,
+            cx + int(c_off[0]),
+            cy + int(c_off[1]),
+            int(c_off[2]),
+            int(c_off[3]),
+            "Отбой (ESC)",
+            "close",
+            bg_color=PALETTE["red_dim"],
+            hover_color=PALETTE["stamp_red"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_HEADER,
         )
         self.confirm_btn = UIButton(
-            cx + int(ok_off[0]), cy + int(ok_off[1]), int(ok_off[2]), int(ok_off[3]),
-            "Утвердить и вызвать 1-го >>", "confirm",
-            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"],
-            border_color=PALETTE["gold"], text_color=PALETTE["paper"],
-            font_size=13, font_name=FONT_HEADER,
+            cx + int(ok_off[0]),
+            cy + int(ok_off[1]),
+            int(ok_off[2]),
+            int(ok_off[3]),
+            "Утвердить и вызвать 1-го >>",
+            "confirm",
+            bg_color=PALETTE["baize"],
+            hover_color=PALETTE["baize_hover"],
+            border_color=PALETTE["gold"],
+            text_color=PALETTE["paper"],
+            font_size=13,
+            font_name=FONT_HEADER,
         )
         self.title_text = CrispText(
             "КОММУТАТОР «ПОСТ-1» // ВЫЗОВ СВИДЕТЕЛЕЙ НА СМЕНУ",
-            cx - 396, cy + 274, PALETTE["amber_dial"], 14, width=630, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            cx - 396,
+            cy + 274,
+            PALETTE["amber_dial"],
+            14,
+            width=630,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.budget_text = CrispText(
-            "", cx + 68, cy + 228, PALETTE["vfd_green"], 13, width=316, anchor_y="center", bold=True, font_name=FONT_MONO,
+            "",
+            cx + 68,
+            cy + 228,
+            PALETTE["vfd_green"],
+            13,
+            width=316,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.queue_text = CrispText(
-            "", cx + 72, cy + 88, PALETTE["ink"], 13, width=308, multiline=True, max_lines=11,
-            anchor_y="top", bold=True, font_name=FONT_BODY,
+            "",
+            cx + 72,
+            cy + 88,
+            PALETTE["ink"],
+            13,
+            width=308,
+            multiline=True,
+            max_lines=11,
+            anchor_y="top",
+            bold=True,
+            font_name=FONT_BODY,
         )
         self.char_btns: list[TypewriterActionItem] = []
         self._jack_coords: list[tuple[int, int, bool]] = []
@@ -88,13 +131,16 @@ class DayPhoneOverlay:
 
         inc_visitors = {inc.visitor_id for inc in self.state.daily_incidents if not inc.resolved}
         night_day = max(0, self.state.day - 1)
-        questioned_ids = {
-            f.speaker_id for f in self.state.facts if f.day == night_day
-        } | {
-            c.char_id for c in self.state.characters.values()
-            if c.last_quip_day == self.state.day or c.last_soul_talk_day == self.state.day or c.intimidated_day == self.state.day
+        questioned_ids = {f.speaker_id for f in self.state.facts if f.day == night_day} | {
+            c.char_id
+            for c in self.state.characters.values()
+            if c.last_quip_day == self.state.day
+            or c.last_soul_talk_day == self.state.day
+            or c.intimidated_day == self.state.day
         }
-        avail = [c for c in self.state.characters.values() if c.alive and not c.exiled and not c.in_kpz]
+        avail = [
+            c for c in self.state.characters.values() if c.alive and not c.exiled and not c.in_kpz
+        ]
         cx, cy = self.screen_w // 2, self.screen_h // 2
 
         list_off = self.lay.get("list_offset", [-358, 196, 388, 32])
@@ -125,9 +171,18 @@ class DayPhoneOverlay:
             tip = f"{c.name} — {c.profession}" + (f" {tag_s}" if tag_s else "")
             self.char_btns.append(
                 TypewriterActionItem(
-                    lx, y, lw, lh,
-                    f"{num_str}{c.name}", f"toggle:{c.char_id}",
-                    font_size=12, font_name=FONT_BOOK, bold=in_q, badge=tag_s, selected=in_q, enabled=can_add,
+                    lx,
+                    y,
+                    lw,
+                    lh,
+                    f"{num_str}{c.name}",
+                    f"toggle:{c.char_id}",
+                    font_size=12,
+                    font_name=FONT_BOOK,
+                    bold=in_q,
+                    badge=tag_s,
+                    selected=in_q,
+                    enabled=can_add,
                     tooltip_text=tip,
                 )
             )
@@ -152,7 +207,9 @@ class DayPhoneOverlay:
             note = f"\n\n{self.warning_note}" if self.warning_note else ""
             self.queue_text.text = f"ОЧЕРЕДЬ (до {remaining} вызов.):\n\n" + "\n".join(lines) + note
             self.confirm_btn.set_label(
-                "Утвердить и вызвать 1-го >>" if not self.inter_ctrl.current_visitor else "Утвердить очередь вызовов"
+                "Утвердить и вызвать 1-го >>"
+                if not self.inter_ctrl.current_visitor
+                else "Утвердить очередь вызовов"
             )
             self.confirm_btn.set_enabled(True)
         else:
@@ -170,7 +227,9 @@ class DayPhoneOverlay:
             (self.budget_text, (cx + 56, cy + 210, cx + 396, cy + 246)),
             (self.queue_text, (cx + 56, cy - 216, cx + 396, cy + 100)),
         ]
-        self.tooltip.update_from_items([self.close_btn, self.confirm_btn, *self.char_btns], x, y, extra_texts=extras)
+        self.tooltip.update_from_items(
+            [self.close_btn, self.confirm_btn, *self.char_btns], x, y, extra_texts=extras
+        )
 
     def on_mouse_press(self, x: float, y: float) -> str:
         if self.close_btn.contains(x, y):
@@ -216,7 +275,9 @@ class DayPhoneOverlay:
         draw_bakelite_casing(cx - 426, cy - 308, 852, 616, screen_h=44)
 
         arcade.draw_lrbt_rectangle_filled(cx - 404, cx + 42, cy - 270, cy + 240, (30, 26, 22))
-        arcade.draw_lrbt_rectangle_outline(cx - 404, cx + 42, cy - 270, cy + 240, PALETTE["gold"], 1)
+        arcade.draw_lrbt_rectangle_outline(
+            cx - 404, cx + 42, cy - 270, cy + 240, PALETTE["gold"], 1
+        )
         draw_dossier_panel(cx - 364, cy - 262, 398, 494, title_bar=False, ruled=True)
         for jx, jy, plugged in self._jack_coords:
             arcade.draw_circle_filled(jx, jy, 8, (22, 18, 14))
@@ -225,7 +286,9 @@ class DayPhoneOverlay:
                 arcade.draw_circle_filled(jx, jy, 4, PALETTE["amber_dial"])
 
         arcade.draw_lrbt_rectangle_filled(cx + 56, cx + 396, cy + 210, cy + 246, PALETTE["vfd_bg"])
-        arcade.draw_lrbt_rectangle_outline(cx + 56, cx + 396, cy + 210, cy + 246, PALETTE["amber_dial"], 1)
+        arcade.draw_lrbt_rectangle_outline(
+            cx + 56, cx + 396, cy + 210, cy + 246, PALETTE["amber_dial"], 1
+        )
         self._draw_rotary_dial(cx + 226, cy + 154)
         draw_paper_slip(cx + 56, cy - 216, 340, 316, title_bar=False)
 

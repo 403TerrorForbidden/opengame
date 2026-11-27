@@ -4,8 +4,6 @@
 списки живых жителей и членов фракций, враждебность, ссоры и сдвиг отношений.
 """
 
-from typing import Dict, List, Optional
-
 from ..models.entities import Character, GameState
 
 
@@ -13,15 +11,15 @@ def clamp(val: int, low: int = -100, high: int = 100) -> int:
     return max(low, min(high, val))
 
 
-def get_living_residents(state: GameState) -> List[Character]:
+def get_living_residents(state: GameState) -> list[Character]:
     return [c for c in state.characters.values() if c.alive and not c.exiled]
 
 
-def get_faction_members(state: GameState, faction: str) -> List[Character]:
+def get_faction_members(state: GameState, faction: str) -> list[Character]:
     return [c for c in get_living_residents(state) if c.layer1_faction == faction]
 
 
-def get_dominant_faction(state: GameState) -> Optional[str]:
+def get_dominant_faction(state: GameState) -> str | None:
     """Возвращает фракцию, захватившую доминирование в Совете (влияние >= 30 и отрыв от конкурента)."""
     inf = getattr(state, "faction_influence", {"moonshiners": 0, "intelligentsia": 0})
     m_inf = inf.get("moonshiners", 0)
@@ -135,7 +133,9 @@ def can_overcome_intimidation(state: GameState, char: Character) -> tuple[bool, 
         c.in_kpz or ((not c.alive or c.exiled) and c.layer2_faction == "cult")
         for c in state.characters.values()
     )
-    has_gun_force = bool(getattr(state, "revolver_drawn", False) and getattr(state, "bullets", 0) > 0)
+    has_gun_force = bool(
+        getattr(state, "revolver_drawn", False) and getattr(state, "bullets", 0) > 0
+    )
     flags = getattr(char, "memory_flags", None) or []
     pledge_given = f"reassure_pledge:{char.char_id}" in flags
 
@@ -162,5 +162,3 @@ def can_overcome_intimidation(state: GameState, char: Character) -> tuple[bool, 
         False,
         "Мне ещё нужно убедиться, что вы не отступите... Приходите ещё раз, когда страсти чуть улягутся.",
     )
-
-

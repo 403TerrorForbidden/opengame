@@ -1,7 +1,5 @@
-from typing import Dict
-
 # Каталог предметных зацепок по делу № 14/86
-STORY_LEADS: Dict[str, dict] = {
+STORY_LEADS: dict[str, dict] = {
     "lead_grain_ledger": {
         "title": "Двойная ведомость склада (председатель)",
         "kind": "document",
@@ -104,7 +102,7 @@ STORY_LEADS: Dict[str, dict] = {
 }
 
 # 4-этапные личные арки для всех 11 жителей
-PERSONAL_ARCS: Dict[str, dict] = {
+PERSONAL_ARCS: dict[str, dict] = {
     "chairman": {
         "title": "Арка Председателя: «Хозяин мёртвого места»",
         "min_act": 1,

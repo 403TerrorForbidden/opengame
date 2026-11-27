@@ -1,7 +1,6 @@
 """Вспомогательные функции памяти визита, нервного тона и извлечения свидетельств."""
 
 import random
-from typing import List, Optional
 
 from core.models.entities import Character, GameState, StatementFact
 from core.rules import update_nerve_state, will_cover_for
@@ -18,7 +17,7 @@ def nerve_flavor(char: Character) -> str:
     return f"({random.choice(pool)})"
 
 
-def extract_sighting_fact(state: GameState, speaker: Character, tag: str) -> Optional[str]:
+def extract_sighting_fact(state: GameState, speaker: Character, tag: str) -> str | None:
     for s in reversed(speaker.known_sightings):
         target = state.characters.get(s.target_id)
         if not target or target.char_id == speaker.char_id:
@@ -44,13 +43,13 @@ def extract_sighting_fact(state: GameState, speaker: Character, tag: str) -> Opt
     return None
 
 
-def ensure_memory_flags(visitor: Character) -> List[str]:
+def ensure_memory_flags(visitor: Character) -> list[str]:
     if not hasattr(visitor, "memory_flags") or visitor.memory_flags is None:
         visitor.memory_flags = []
     return visitor.memory_flags
 
 
-def find_close_in_trouble(state: GameState, visitor: Character) -> Optional[Character]:
+def find_close_in_trouble(state: GameState, visitor: Character) -> Character | None:
     close_ids = list(visitor.friend_ids) + ([visitor.love_id] if visitor.love_id else [])
     for cid in close_ids:
         peer = state.characters.get(cid)

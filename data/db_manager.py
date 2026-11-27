@@ -3,7 +3,7 @@ import sqlite3
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+
 from core.entities import (
     AnonymousNote,
     Character,
@@ -91,10 +91,12 @@ class DatabaseManager:
         finally:
             conn.close()
 
-    def load_game(self, slot_id: int = 1) -> Optional[GameState]:
+    def load_game(self, slot_id: int = 1) -> GameState | None:
         conn = self._connect()
         try:
-            row = conn.execute("SELECT state_json FROM saves WHERE slot_id = ?", (slot_id,)).fetchone()
+            row = conn.execute(
+                "SELECT state_json FROM saves WHERE slot_id = ?", (slot_id,)
+            ).fetchone()
         finally:
             conn.close()
 
@@ -103,7 +105,9 @@ class DatabaseManager:
 
         data = json.loads(row["state_json"])
         raw_sec = data.get("sector_sightings", {})
-        sector_sightings = {int(k): int(v) for k, v in raw_sec.items()} if isinstance(raw_sec, dict) else {}
+        sector_sightings = (
+            {int(k): int(v) for k, v in raw_sec.items()} if isinstance(raw_sec, dict) else {}
+        )
 
         state = GameState(
             day=data["day"],
@@ -145,8 +149,12 @@ class DatabaseManager:
             raid_shots=data.get("raid_shots", 0),
             raid_gromov_rescued=data.get("raid_gromov_rescued", False),
             council_feedback=data.get("council_feedback", ""),
-            faction_influence=data.get("faction_influence", {"moonshiners": 0, "intelligentsia": 0}),
-            faction_betrayed=data.get("faction_betrayed", {"moonshiners": False, "intelligentsia": False}),
+            faction_influence=data.get(
+                "faction_influence", {"moonshiners": 0, "intelligentsia": 0}
+            ),
+            faction_betrayed=data.get(
+                "faction_betrayed", {"moonshiners": False, "intelligentsia": False}
+            ),
             coerced_ids=set(data.get("coerced_ids", [])),
             council_leverage_notes=data.get("council_leverage_notes", []),
             ending_code=data.get("ending_code"),
@@ -199,7 +207,9 @@ class DatabaseManager:
             ch_dict.setdefault("unlocked_topics", [])
             ch_dict.setdefault("asked_topics", [])
             ch_dict.setdefault("memory_flags", [])
-            if "last_night_schedule" in ch_dict and isinstance(ch_dict["last_night_schedule"], dict):
+            if "last_night_schedule" in ch_dict and isinstance(
+                ch_dict["last_night_schedule"], dict
+            ):
                 ch_dict["last_night_schedule"] = {
                     int(k): tuple(v) for k, v in ch_dict["last_night_schedule"].items()
                 }
@@ -219,7 +229,7 @@ class DatabaseManager:
         finally:
             conn.close()
 
-    def get_achievements(self) -> List[Dict[str, str]]:
+    def get_achievements(self) -> list[dict[str, str]]:
         conn = self._connect()
         try:
             rows = conn.execute("SELECT * FROM achievements ORDER BY unlocked_at DESC").fetchall()
@@ -230,7 +240,8 @@ class DatabaseManager:
     def record_match(self, state: GameState) -> None:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         eliminated = sum(
-            1 for c in state.characters.values()
+            1
+            for c in state.characters.values()
             if c.layer2_faction == "cult" and (not c.alive or c.exiled)
         )
         conn = self._connect()

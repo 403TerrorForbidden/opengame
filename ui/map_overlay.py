@@ -29,7 +29,14 @@ except ImportError:  # pragma: no cover
 class MapOverlay:
     """Топографическая карта совхоза «Заря-12» со всеми объектами и точными маршрутами."""
 
-    def __init__(self, map_texture: arcade.Texture | None, map_data: dict, state: GameState, screen_w: int, screen_h: int):
+    def __init__(
+        self,
+        map_texture: arcade.Texture | None,
+        map_data: dict,
+        state: GameState,
+        screen_w: int,
+        screen_h: int,
+    ):
         self.texture = map_texture
         self.map_data = map_data if isinstance(map_data, dict) else {}
         objs = self.map_data.get("objects")
@@ -49,29 +56,80 @@ class MapOverlay:
         lg_pos = lay.get("legend_pos", [screen_w // 2, 54])
 
         self.close_btn = UIButton(
-            int(cb[0]), int(cb[1]), int(cb[2]), int(cb[3]), "Закрыть (ESC)", "close",
-            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
-            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_BOOK,
+            int(cb[0]),
+            int(cb[1]),
+            int(cb[2]),
+            int(cb[3]),
+            "Закрыть (ESC)",
+            "close",
+            bg_color=PALETTE["red_dim"],
+            hover_color=PALETTE["stamp_red"],
+            border_color=PALETTE["gold"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_BOOK,
         )
         self.tracks_btn = UIButton(
-            int(tb[0]), int(tb[1]), int(tb[2]), int(tb[3]), "Следы по блокноту: ВКЛ", "toggle_tracks",
-            bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"],
-            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_BOOK,
+            int(tb[0]),
+            int(tb[1]),
+            int(tb[2]),
+            int(tb[3]),
+            "Следы по блокноту: ВКЛ",
+            "toggle_tracks",
+            bg_color=PALETTE["baize"],
+            hover_color=PALETTE["baize_hover"],
+            border_color=PALETTE["gold"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_BOOK,
         )
         self.sector_lbl = CrispText(
-            "", int(sl_pos[0]), int(sl_pos[1]), PALETTE["amber_dial"], 13,
-            width=755, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "",
+            int(sl_pos[0]),
+            int(sl_pos[1]),
+            PALETTE["amber_dial"],
+            13,
+            width=755,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.map_title_lbl = CrispText(
             "ТОПОГРАФИЧЕСКАЯ СХЕМА // СОВХОЗ «ЗАРЯ-12» · М 1:10 000",
-            int(mt_pos[0]), int(mt_pos[1]), PALETTE["red_dim"], 13, width=680, bold=True, font_name=FONT_MONO,
+            int(mt_pos[0]),
+            int(mt_pos[1]),
+            PALETTE["red_dim"],
+            13,
+            width=680,
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.legend_lbl = CrispText(
             "■ Изба жителя   ◆ Объект интеллигенции   ● Точка артели   ▲ Сектор культа   ★ Пост МВД",
-            int(lg_pos[0]), int(lg_pos[1]), PALETTE["ink_soft"], 12, width=screen_w - 140, anchor_x="center", bold=True, font_name=FONT_MONO,
+            int(lg_pos[0]),
+            int(lg_pos[1]),
+            PALETTE["ink_soft"],
+            12,
+            width=screen_w - 140,
+            anchor_x="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
-        self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, width=552, bold=True, font_name=FONT_HEADER)
-        self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, multiline=True, max_lines=6, width=552, anchor_y="top", font_name=FONT_BODY)
+        self.tip_title = CrispText(
+            "", 0, 0, PALETTE["red_dim"], 14, width=552, bold=True, font_name=FONT_HEADER
+        )
+        self.tip_desc = CrispText(
+            "",
+            0,
+            0,
+            PALETTE["ink"],
+            13,
+            multiline=True,
+            max_lines=6,
+            width=552,
+            anchor_y="top",
+            font_name=FONT_BODY,
+        )
 
         self.house_resident_map = {}
         house_objs = [o for o in self.objects if o.get("type") == "house"]
@@ -79,7 +137,9 @@ class MapOverlay:
         unassigned = list(chars)
         for h_obj in house_objs:
             h_ray = h_obj.get("ray")
-            match = next((c for c in unassigned if c.house_ray == h_ray), None) or (unassigned[0] if unassigned else None)
+            match = next((c for c in unassigned if c.house_ray == h_ray), None) or (
+                unassigned[0] if unassigned else None
+            )
             if match is not None:
                 unassigned.remove(match)
                 self.house_resident_map[id(h_obj)] = match
@@ -107,12 +167,49 @@ class MapOverlay:
             else:
                 short_txt = o.get("label", "").split("(")[0].strip()
             self._obj_labels.append(
-                CrispText(short_txt, ox, oy - 19, PALETTE["ink"], 12, width=142, anchor_x="center", bold=True, font_name=FONT_BOOK)
+                CrispText(
+                    short_txt,
+                    ox,
+                    oy - 19,
+                    PALETTE["ink"],
+                    12,
+                    width=142,
+                    anchor_x="center",
+                    bold=True,
+                    font_name=FONT_BOOK,
+                )
             )
         self._sector_labels = [
-            CrispText("СЕКТОР I · ЗАПАД", 210, screen_h - 122, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
-            CrispText("СЕКТОР II · СЕВЕР", screen_w // 2, screen_h - 122, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
-            CrispText("СЕКТОР III · ВОСТОК", screen_w - 210, screen_h - 122, PALETTE["ink_soft"], 12, anchor_x="center", bold=True, font_name=FONT_MONO),
+            CrispText(
+                "СЕКТОР I · ЗАПАД",
+                210,
+                screen_h - 122,
+                PALETTE["ink_soft"],
+                12,
+                anchor_x="center",
+                bold=True,
+                font_name=FONT_MONO,
+            ),
+            CrispText(
+                "СЕКТОР II · СЕВЕР",
+                screen_w // 2,
+                screen_h - 122,
+                PALETTE["ink_soft"],
+                12,
+                anchor_x="center",
+                bold=True,
+                font_name=FONT_MONO,
+            ),
+            CrispText(
+                "СЕКТОР III · ВОСТОК",
+                screen_w - 210,
+                screen_h - 122,
+                PALETTE["ink_soft"],
+                12,
+                anchor_x="center",
+                bold=True,
+                font_name=FONT_MONO,
+            ),
         ]
 
         # Кэш статического фона: сетка, река, эллипсы, линии к штабу и объекты.
@@ -143,7 +240,9 @@ class MapOverlay:
         if loc_type in self._loc_points:
             return self._loc_points[loc_type]
         if loc_type == "sighting":
-            return self._type_ray_points.get(("cult", ray)) or self._type_ray_points.get(("intel", ray))
+            return self._type_ray_points.get(("cult", ray)) or self._type_ray_points.get(
+                ("intel", ray)
+            )
         if (loc_type, ray) in self._type_ray_points:
             return self._type_ray_points[(loc_type, ray)]
         return self._type_ray_points.get(("cult", ray))
@@ -154,7 +253,16 @@ class MapOverlay:
         seen_pairs = set()
         for f in self.state.facts[-18:]:
             if f.location_type not in (
-                "sighting", "shrine", "bakery", "glade", "barn", "cellar", "shed", "archive", "lab", "clinic",
+                "sighting",
+                "shrine",
+                "bakery",
+                "glade",
+                "barn",
+                "cellar",
+                "shed",
+                "archive",
+                "lab",
+                "clinic",
             ):
                 continue
             ch = self.state.characters.get(f.subject_id)
@@ -173,8 +281,12 @@ class MapOverlay:
         if self.state.known_cult_site_ray in (1, 2, 3):
             cult_pt = self._type_ray_points.get(("cult", self.state.known_cult_site_ray))
             if cult_pt:
-                arcade.draw_circle_outline(round(cult_pt[0]), round(cult_pt[1]), 22, PALETTE["stamp_red"], 3)
-                arcade.draw_circle_outline(round(cult_pt[0]), round(cult_pt[1]), 26, PALETTE["gold"], 2)
+                arcade.draw_circle_outline(
+                    round(cult_pt[0]), round(cult_pt[1]), 22, PALETTE["stamp_red"], 3
+                )
+                arcade.draw_circle_outline(
+                    round(cult_pt[0]), round(cult_pt[1]), 26, PALETTE["gold"], 2
+                )
 
     def _build_static_bg(self) -> arcade.Texture | None:
         """Однократно рендерит статический фон карты в текстуру (PIL), чтобы не рисовать сотни линий каждый кадр."""
@@ -191,18 +303,28 @@ class MapOverlay:
             for gy in range(0, h, 90):
                 draw.line([(0, gy), (w, gy)], fill=grid_color, width=1)
 
-            river_pts = [(78, 520), (220, 470), (390, 405), (570, 345), (750, 270), (920, 195), (1100, 105)]
+            river_pts = [
+                (78, 520),
+                (220, 470),
+                (390, 405),
+                (570, 345),
+                (750, 270),
+                (920, 195),
+                (1100, 105),
+            ]
             for i in range(len(river_pts) - 1):
                 draw.line([river_pts[i], river_pts[i + 1]], fill=(116, 148, 156, 175), width=5)
 
             for cx_r, cy_r, rad in ((135, 435, 52), (600, 545, 58), (1035, 255, 54)):
                 draw.ellipse(
                     [cx_r - rad * 2, cy_r - rad * 1.4, cx_r + rad * 2, cy_r + rad * 1.4],
-                    outline=(90, 84, 70, 95), width=1,
+                    outline=(90, 84, 70, 95),
+                    width=1,
                 )
                 draw.ellipse(
                     [cx_r - rad * 2.8, cy_r - rad * 1.9, cx_r + rad * 2.8, cy_r + rad * 1.9],
-                    outline=(90, 84, 70, 65), width=1,
+                    outline=(90, 84, 70, 65),
+                    width=1,
                 )
 
             hq_raw = self.map_data.get("hq_pos", [640, 320])
@@ -216,7 +338,9 @@ class MapOverlay:
                 r = 13 if i % 2 == 0 else 6
                 star_pts.append((hq_x + r * math.cos(angle), hq_y + r * math.sin(angle)))
             draw.polygon(star_pts, fill=(180, 40, 40, 255))
-            draw.ellipse([hq_x - 16, hq_y - 16, hq_x + 16, hq_y + 16], outline=(20, 20, 20, 255), width=1)
+            draw.ellipse(
+                [hq_x - 16, hq_y - 16, hq_x + 16, hq_y + 16], outline=(20, 20, 20, 255), width=1
+            )
 
             for o in self.objects:
                 ox, oy = round(float(o.get("x", 0))) - 40, round(float(o.get("y", 0))) - 40
@@ -229,12 +353,21 @@ class MapOverlay:
                             col = PALETTE["stamp_red"]
                         elif res.cleared_by_alibi or res.player_tag == "cleared":
                             col = PALETTE["baize"]
-                    draw.rectangle([ox - 8, oy - 8, ox + 8, oy + 8], fill=col, outline=(220, 210, 180, 255), width=1)
+                    draw.rectangle(
+                        [ox - 8, oy - 8, ox + 8, oy + 8],
+                        fill=col,
+                        outline=(220, 210, 180, 255),
+                        width=1,
+                    )
                 elif otype == "intel":
                     pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
                     draw.polygon(pts, fill=(46, 98, 122), outline=(20, 20, 20, 255))
                 elif otype == "moonshine":
-                    draw.ellipse([ox - 8, oy - 8, ox + 8, oy + 8], fill=PALETTE["gold"], outline=(20, 20, 20, 255))
+                    draw.ellipse(
+                        [ox - 8, oy - 8, ox + 8, oy + 8],
+                        fill=PALETTE["gold"],
+                        outline=(20, 20, 20, 255),
+                    )
                 elif otype == "cult":
                     pts = [(ox, oy + 11), (ox + 10, oy - 8), (ox - 10, oy - 8)]
                     draw.polygon(pts, fill=PALETTE["red_dim"], outline=PALETTE["gold"])
@@ -267,12 +400,31 @@ class MapOverlay:
                 arcade.draw_line(gx, 70, gx, self.screen_h - 90, (*PALETTE["paper_rule"], 80), 1)
             for gy in range(100, self.screen_h - 90, 90):
                 arcade.draw_line(60, gy, self.screen_w - 60, gy, (*PALETTE["paper_rule"], 80), 1)
-            river_pts = [(118, 560), (260, 510), (430, 445), (610, 385), (790, 310), (960, 235), (1140, 145)]
+            river_pts = [
+                (118, 560),
+                (260, 510),
+                (430, 445),
+                (610, 385),
+                (790, 310),
+                (960, 235),
+                (1140, 145),
+            ]
             for i in range(len(river_pts) - 1):
-                arcade.draw_line(river_pts[i][0], river_pts[i][1], river_pts[i + 1][0], river_pts[i + 1][1], (116, 148, 156, 175), 5)
+                arcade.draw_line(
+                    river_pts[i][0],
+                    river_pts[i][1],
+                    river_pts[i + 1][0],
+                    river_pts[i + 1][1],
+                    (116, 148, 156, 175),
+                    5,
+                )
             for cx_r, cy_r, rad in ((175, 475, 52), (640, 585, 58), (1075, 295, 54)):
-                arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2, rad * 1.4, (*PALETTE["ink_soft"], 95), 1)
-                arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2.8, rad * 1.9, (*PALETTE["ink_soft"], 65), 1)
+                arcade.draw_ellipse_outline(
+                    cx_r, cy_r, rad * 2, rad * 1.4, (*PALETTE["ink_soft"], 95), 1
+                )
+                arcade.draw_ellipse_outline(
+                    cx_r, cy_r, rad * 2.8, rad * 1.9, (*PALETTE["ink_soft"], 65), 1
+                )
             hq_raw = self.map_data.get("hq_pos", [640, 320])
             hq_x, hq_y = round(float(hq_raw[0])), round(float(hq_raw[1]))
             for tx, ty in ((175, 475), (640, 605), (1075, 295)):
@@ -291,7 +443,9 @@ class MapOverlay:
                         elif res.cleared_by_alibi or res.player_tag == "cleared":
                             col = PALETTE["baize"]
                     arcade.draw_lrbt_rectangle_filled(ox - 8, ox + 8, oy - 8, oy + 8, col)
-                    arcade.draw_lrbt_rectangle_outline(ox - 8, ox + 8, oy - 8, oy + 8, PALETTE["paper"], 1)
+                    arcade.draw_lrbt_rectangle_outline(
+                        ox - 8, ox + 8, oy - 8, oy + 8, PALETTE["paper"], 1
+                    )
                 elif otype == "intel":
                     pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
                     arcade.draw_polygon_filled(pts, (46, 98, 122))
@@ -312,19 +466,29 @@ class MapOverlay:
         self.legend_lbl.draw()
 
     def draw(self) -> None:
-        arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (*PALETTE["panel_dark"], 234))
+        arcade.draw_lrbt_rectangle_filled(
+            0, self.screen_w, 0, self.screen_h, (*PALETTE["panel_dark"], 234)
+        )
         if self.texture:
             arcade.draw_texture_rect(
                 self.texture,
-                arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w - 40, self.screen_h - 40),
+                arcade.XYWH(
+                    self.screen_w // 2, self.screen_h // 2, self.screen_w - 40, self.screen_h - 40
+                ),
             )
         else:
             self._draw_topographic_canvas()
 
         self._draw_recorded_tracks()
-        ray_names = {1: "ЗАПАД (Капище в чаще)", 2: "СЕВЕР (Потайная печь)", 3: "ВОСТОК (Сгоревшая мельница)"}
+        ray_names = {
+            1: "ЗАПАД (Капище в чаще)",
+            2: "СЕВЕР (Потайная печь)",
+            3: "ВОСТОК (Сгоревшая мельница)",
+        }
         if self.state.known_cult_site_ray in ray_names:
-            self.sector_lbl.text = f"ОЧАГ ОБРЯДА ВЫЧИСЛЕН: {ray_names[self.state.known_cult_site_ray]}"
+            self.sector_lbl.text = (
+                f"ОЧАГ ОБРЯДА ВЫЧИСЛЕН: {ray_names[self.state.known_cult_site_ray]}"
+            )
         else:
             self.sector_lbl.text = "ОЧАГ ОБРЯДА НЕ ПОДТВЕРЖДЁН — СОПОСТАВЛЯЙТЕ ЛУЧИ"
         self.sector_lbl.draw()
@@ -335,8 +499,10 @@ class MapOverlay:
 
             res_char = self.house_resident_map.get(id(self.hovered_obj))
             if res_char:
-                status = "В КПЗ" if res_char.in_kpz else (
-                    "Выбыл" if not res_char.alive or res_char.exiled else res_char.profession
+                status = (
+                    "В КПЗ"
+                    if res_char.in_kpz
+                    else ("Выбыл" if not res_char.alive or res_char.exiled else res_char.profession)
                 )
                 title_str = f"{self.hovered_obj.get('label', 'Изба')} — {res_char.name} ({status})"
                 desc_str = res_char.bio
@@ -348,7 +514,10 @@ class MapOverlay:
                 }
                 otype_lbl = type_names.get(self.hovered_obj.get("type", ""), "Объект")
                 title_str = f"{self.hovered_obj.get('label', 'Объект')} ({otype_lbl})"
-                desc_str = self.hovered_obj.get("desc", f"Сектор {self.hovered_obj.get('ray', '?')}. Назначьте сюда сыщиков по рации для перехвата улик и следов.")
+                desc_str = self.hovered_obj.get(
+                    "desc",
+                    f"Сектор {self.hovered_obj.get('ray', '?')}. Назначьте сюда сыщиков по рации для перехвата улик и следов.",
+                )
 
             bw = 580
             self.tip_title.width = bw - 28

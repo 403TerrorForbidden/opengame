@@ -1,7 +1,5 @@
 """Работа с уликами: передача фракциям и законность применения силы."""
 
-from typing import Tuple
-
 from ..models.entities import Character, GameState
 from .relations import clamp, mark_faction_quarrel, shift_faction_relation
 
@@ -57,7 +55,7 @@ def hand_over_clue(state: GameState, recipient: Character, clue_id: str) -> str:
     return "given_to_civilian"
 
 
-def can_justify_execution(state: GameState, target: Character) -> Tuple[bool, str]:
+def can_justify_execution(state: GameState, target: Character) -> tuple[bool, str]:
     """Закрывает эксплойт «отстрела наугад»: выстрел законен только при наличии веских доказательств."""
     if target.char_id in state.proven_cult_ids:
         return True, "proven_cult"

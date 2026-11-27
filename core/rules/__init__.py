@@ -8,10 +8,19 @@
 """
 
 from core.rules.contradictions import check_facts_contradiction, find_contradiction_pairs_for_char
-from core.rules.council_rules import check_council_standing, compute_village_epilogue, get_council_balance
+from core.rules.council_rules import (
+    check_council_standing,
+    compute_village_epilogue,
+    get_council_balance,
+)
 from core.rules.endings import compute_character_epilogues
 from core.rules.evidence import can_justify_execution, hand_over_clue
-from core.rules.raid_rules import get_raid_allies, has_secret_passage_lead, is_raid_ready, step_raid_stage
+from core.rules.raid_rules import (
+    get_raid_allies,
+    has_secret_passage_lead,
+    is_raid_ready,
+    step_raid_stage,
+)
 from core.rules.relations import (
     can_overcome_intimidation,
     clamp,
@@ -59,4 +68,3 @@ __all__ = [
     "update_nerve_state",
     "will_cover_for",
 ]
-

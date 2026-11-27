@@ -1,7 +1,5 @@
 """Правила Совета деревни: баланс сил, вотум доверия и судьба посёлка."""
 
-from typing import Dict, Optional, Tuple
-
 from ..models.entities import GameState
 from .relations import (
     get_dominant_faction,
@@ -11,7 +9,7 @@ from .relations import (
 )
 
 
-def get_council_balance(state: GameState) -> Dict[str, object]:
+def get_council_balance(state: GameState) -> dict[str, object]:
     """Считает расклад сил в Совете с учётом влияния фракций и прижатых уликами голосов."""
     living = get_living_residents(state)
     total = len(living)
@@ -44,25 +42,29 @@ def get_council_balance(state: GameState) -> Dict[str, object]:
     }
 
 
-def check_council_standing(state: GameState) -> Dict[str, object]:
+def check_council_standing(state: GameState) -> dict[str, object]:
     living = get_living_residents(state)
     total = len(living)
     if total == 0:
         return {
-            "total": 0, "support": 0, "against": 0, "needed": 1,
-            "can_exile": False, "game_over_shame": False,
-            "dominant_faction": None, "ousted_by_faction": None,
+            "total": 0,
+            "support": 0,
+            "against": 0,
+            "needed": 1,
+            "can_exile": False,
+            "game_over_shame": False,
+            "dominant_faction": None,
+            "ousted_by_faction": None,
         }
 
     needed = (2 * total + 2) // 3
     support_ids = {
-        c.char_id for c in living
-        if c.player_relation >= (55 if c.intimidated_by_cult else 35)
+        c.char_id for c in living if c.player_relation >= (55 if c.intimidated_by_cult else 35)
     }
     against_ids = {c.char_id for c in living if c.player_relation <= -35}
 
     dominant = get_dominant_faction(state)
-    ousted_by: Optional[str] = None
+    ousted_by: str | None = None
     coerced = getattr(state, "coerced_ids", set())
 
     if dominant:
@@ -70,7 +72,8 @@ def check_council_standing(state: GameState) -> Dict[str, object]:
         dom_inf = state.faction_influence.get(dominant, 0)
         swayed_pool = sorted(
             [
-                c for c in living
+                c
+                for c in living
                 if c.layer1_faction == dominant
                 or c.char_id in coerced
                 or (c.layer1_faction == "civilian" and c.player_relation < 45)
@@ -95,7 +98,10 @@ def check_council_standing(state: GameState) -> Dict[str, object]:
                 ousted_by = dominant
         else:
             dom_members = [c for c in living if c.layer1_faction == dominant]
-            if dom_members and (sum(c.player_relation for c in dom_members) / len(dom_members)) >= 12:
+            if (
+                dom_members
+                and (sum(c.player_relation for c in dom_members) / len(dom_members)) >= 12
+            ):
                 for c in living:
                     if c.layer1_faction == dominant or c.char_id in coerced:
                         support_ids.add(c.char_id)
@@ -113,7 +119,7 @@ def check_council_standing(state: GameState) -> Dict[str, object]:
     }
 
 
-def compute_village_epilogue(state: GameState) -> Tuple[str, str]:
+def compute_village_epilogue(state: GameState) -> tuple[str, str]:
     """Определяет судьбу посёлка «Заря-12» после победы над культом в зависимости от расклада в Совете."""
     dom = get_dominant_faction(state)
     inf = getattr(state, "faction_influence", {"moonshiners": 0, "intelligentsia": 0})

@@ -1,4 +1,3 @@
-from typing import Optional
 from core.entities import GameState
 from core.event_bus import EventBus
 from core.generator import create_new_game
@@ -22,7 +21,7 @@ class GameFlowController:
         self.bus = bus
         self.repo = repo
         self.db = db
-        self.state: Optional[GameState] = None
+        self.state: GameState | None = None
         self.bus.subscribe("CULTIST_ELIMINATED", self._on_cultist_eliminated)
 
     def _on_cultist_eliminated(self, ev) -> None:
@@ -50,7 +49,7 @@ class GameFlowController:
         self.state.phase = "morning_council"
         self.bus.publish("PHASE_CHANGED", phase=self.state.phase, day=self.state.day)
 
-    def load_saved_game(self, slot_id: int = 1) -> Optional[GameState]:
+    def load_saved_game(self, slot_id: int = 1) -> GameState | None:
         loaded = self.db.load_game(slot_id=slot_id)
         if loaded:
             self.state = loaded
@@ -97,7 +96,9 @@ class GameFlowController:
             mark_faction_quarrel(self.state, target, severity=2)
             self.state.council_feedback = f"Решением Совета изгнан(а) {target.name}. В деревне шепчутся, что ошибка дорого обойдётся."
         else:
-            self.state.council_feedback = f"Решением Совета сектант {target.name} выдворен(а) за околицу под конвоем."
+            self.state.council_feedback = (
+                f"Решением Совета сектант {target.name} выдворен(а) за околицу под конвоем."
+            )
 
         if not self._check_win_loss_conditions():
             self.bus.publish("RESIDENT_EXILED", target_id=target_id)
@@ -303,8 +304,8 @@ class GameFlowController:
         if not self.state:
             return False, "Нет активного дела."
 
-        from core.rules import get_raid_allies
         from core.night_sim import CULT_LOCATIONS
+        from core.rules import get_raid_allies
         from core.rules.endings import evaluate_raid_outcome
 
         cult_alive = [c for c in get_living_residents(self.state) if c.layer2_faction == "cult"]
@@ -323,5 +324,3 @@ class GameFlowController:
                 c.alive = False
         self._finish_game(code, summary)
         return ok, summary
-
-

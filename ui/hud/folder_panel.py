@@ -31,15 +31,32 @@ class DutyFolderPanel:
         self._choice_full_labels: dict[str, str] = {}
 
         self.choice_header_lbl = CrispText(
-            "ОТВЕТ СЛЕДОВАТЕЛЯ (ВЫБЕРИТЕ РЕПЛИКУ):", fx + 20, f_top - 14, PALETTE["red_dim"], 12,
-            width=fw - 40, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "ОТВЕТ СЛЕДОВАТЕЛЯ (ВЫБЕРИТЕ РЕПЛИКУ):",
+            fx + 20,
+            f_top - 14,
+            PALETTE["red_dim"],
+            12,
+            width=fw - 40,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.choice_back_btn = TypewriterActionItem(
-            fx + 20, fy + 10, 230, 22, "<< Вернуться к вопросам", "clear_choices",
-            font_size=12, font_name=FONT_MONO,
+            fx + 20,
+            fy + 10,
+            230,
+            22,
+            "<< Вернуться к вопросам",
+            "clear_choices",
+            font_size=12,
+            font_name=FONT_MONO,
         )
 
-        labels = tab_labels if (tab_labels and len(tab_labels) >= 3) else ["1. Опрос", "2. Улики", "3. Меры"]
+        labels = (
+            tab_labels
+            if (tab_labels and len(tab_labels) >= 3)
+            else ["1. Опрос", "2. Улики", "3. Меры"]
+        )
         self._tab_h = int(tab_h)
         tab_w = (fw - 42) // 3
         self._tab_specs: list[tuple[str, int, int, str]] = [
@@ -54,8 +71,16 @@ class DutyFolderPanel:
             (
                 aid,
                 CrispText(
-                    lbl, tx + tw // 2, f_top + self._tab_h // 2 - 1, PALETTE["ink"], 12,
-                    width=tw - 14, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+                    lbl,
+                    tx + tw // 2,
+                    f_top + self._tab_h // 2 - 1,
+                    PALETTE["ink"],
+                    12,
+                    width=tw - 14,
+                    anchor_x="center",
+                    anchor_y="center",
+                    bold=True,
+                    font_name=FONT_HEADER,
                 ),
             )
             for aid, tx, tw, lbl in self._tab_specs
@@ -85,8 +110,18 @@ class DutyFolderPanel:
         text_color: tuple | None = None,
     ) -> TypewriterActionItem:
         item = TypewriterActionItem(
-            x, y, w, h, label, act,
-            danger=danger, font_size=12, font_name=font_name, align=align, bold=bold, text_color=text_color,
+            x,
+            y,
+            w,
+            h,
+            label,
+            act,
+            danger=danger,
+            font_size=12,
+            font_name=font_name,
+            align=align,
+            bold=bold,
+            text_color=text_color,
         )
         self.tactic_buttons.append(item)
         self._btn_by_action[act] = item
@@ -112,37 +147,163 @@ class DutyFolderPanel:
         r1 = r0 - row_step
         r2 = r1 - row_step
 
-        for i, (act, lbl) in enumerate((
-            ("topic_slot:0", "1. Контекстный вопрос по делу"),
-            ("topic_slot:1", "2. Примета / деталь показаний"),
-            ("topic_slot:2", "3. Личный разговор"),
-        )):
+        for i, (act, lbl) in enumerate(
+            (
+                ("topic_slot:0", "1. Контекстный вопрос по делу"),
+                ("topic_slot:1", "2. Примета / деталь показаний"),
+                ("topic_slot:2", "3. Личный разговор"),
+            )
+        ):
             item = self._add_tactic_item(
-                "ask", pad_x, r0 - i * row_step, inner_w, row_h, lbl, act, font_name=FONT_BOOK,
+                "ask",
+                pad_x,
+                r0 - i * row_step,
+                inner_w,
+                row_h,
+                lbl,
+                act,
+                font_name=FONT_BOOK,
             )
             self._topic_btns.append(item)
 
         col3_w = (inner_w - 12) // 3
-        self._add_tactic_item("ask", pad_x, mid_row_y, col3_w, mid_row_h, "I пол. ночи", "ask_h1", font_name=FONT_MONO)
-        self._add_tactic_item("ask", pad_x + col3_w + 6, mid_row_y, col3_w, mid_row_h, "II пол. ночи", "ask_h2", font_name=FONT_MONO)
-        self._add_tactic_item("ask", pad_x + (col3_w + 6) * 2, mid_row_y, inner_w - (col3_w + 6) * 2, mid_row_h, "Кто видел", "ask_sightings", font_name=FONT_MONO)
-
-        self._add_tactic_item("evidence", pad_x, r0, inner_w, row_h, "1. Очная ставка по протоколу", "confront", font_name=FONT_MONO)
-        self._add_tactic_item("evidence", pad_x, r1, inner_w, row_h, "2. Вещдок: показать на экспертизу / отдать", "show_clue", font_name=FONT_MONO)
-        self._add_tactic_item("evidence", pad_x, r2, inner_w, row_h, "3. Предъявить сюжетную зацепку по делу", "show_lead", font_name=FONT_MONO)
-        self._add_tactic_item("evidence", pad_x, mid_row_y, inner_w, mid_row_h + 1, "ПРИЖАТЬ УЛИКОЙ (ШАНТАЖ)", "blackmail", danger=True, font_name=FONT_MONO)
-
-        col2_w = (inner_w - 12) // 2
-        self._add_tactic_item("pressure", pad_x, r0, col2_w, row_h, "Предложить водку", "bribe_vodka", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x + col2_w + 12, r0, col2_w, row_h, "Вручить подарок", "gift", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x, r1, col2_w, row_h, "Проявить симпатию", "flirt", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x + col2_w + 12, r1, col2_w, row_h, "Блефовать", "bluff", font_name=FONT_MONO)
-        self._add_tactic_item("pressure", pad_x, mid_row_y, col2_w, mid_row_h + 1, "НАЖИМ СИЛОЙ", "force", danger=True, font_name=FONT_MONO, align="center")
-        self._add_tactic_item("pressure", pad_x + col2_w + 12, mid_row_y, col2_w, mid_row_h + 1, "ОТПРАВИТЬ В КПЗ", "kpz", danger=True, font_name=FONT_MONO, align="center")
+        self._add_tactic_item(
+            "ask", pad_x, mid_row_y, col3_w, mid_row_h, "I пол. ночи", "ask_h1", font_name=FONT_MONO
+        )
+        self._add_tactic_item(
+            "ask",
+            pad_x + col3_w + 6,
+            mid_row_y,
+            col3_w,
+            mid_row_h,
+            "II пол. ночи",
+            "ask_h2",
+            font_name=FONT_MONO,
+        )
+        self._add_tactic_item(
+            "ask",
+            pad_x + (col3_w + 6) * 2,
+            mid_row_y,
+            inner_w - (col3_w + 6) * 2,
+            mid_row_h,
+            "Кто видел",
+            "ask_sightings",
+            font_name=FONT_MONO,
+        )
 
         self._add_tactic_item(
-            "always", pad_x, bottom_btn_y, inner_w, bottom_btn_h, "Следующий свидетель в окошко >>", "next_visitor",
-            font_name=FONT_HEADER, align="center", bold=True, text_color=PALETTE["red_dim"],
+            "evidence",
+            pad_x,
+            r0,
+            inner_w,
+            row_h,
+            "1. Очная ставка по протоколу",
+            "confront",
+            font_name=FONT_MONO,
+        )
+        self._add_tactic_item(
+            "evidence",
+            pad_x,
+            r1,
+            inner_w,
+            row_h,
+            "2. Вещдок: показать на экспертизу / отдать",
+            "show_clue",
+            font_name=FONT_MONO,
+        )
+        self._add_tactic_item(
+            "evidence",
+            pad_x,
+            r2,
+            inner_w,
+            row_h,
+            "3. Предъявить сюжетную зацепку по делу",
+            "show_lead",
+            font_name=FONT_MONO,
+        )
+        self._add_tactic_item(
+            "evidence",
+            pad_x,
+            mid_row_y,
+            inner_w,
+            mid_row_h + 1,
+            "ПРИЖАТЬ УЛИКОЙ (ШАНТАЖ)",
+            "blackmail",
+            danger=True,
+            font_name=FONT_MONO,
+        )
+
+        col2_w = (inner_w - 12) // 2
+        self._add_tactic_item(
+            "pressure",
+            pad_x,
+            r0,
+            col2_w,
+            row_h,
+            "Предложить водку",
+            "bribe_vodka",
+            font_name=FONT_MONO,
+        )
+        self._add_tactic_item(
+            "pressure",
+            pad_x + col2_w + 12,
+            r0,
+            col2_w,
+            row_h,
+            "Вручить подарок",
+            "gift",
+            font_name=FONT_MONO,
+        )
+        self._add_tactic_item(
+            "pressure", pad_x, r1, col2_w, row_h, "Проявить симпатию", "flirt", font_name=FONT_MONO
+        )
+        self._add_tactic_item(
+            "pressure",
+            pad_x + col2_w + 12,
+            r1,
+            col2_w,
+            row_h,
+            "Блефовать",
+            "bluff",
+            font_name=FONT_MONO,
+        )
+        self._add_tactic_item(
+            "pressure",
+            pad_x,
+            mid_row_y,
+            col2_w,
+            mid_row_h + 1,
+            "НАЖИМ СИЛОЙ",
+            "force",
+            danger=True,
+            font_name=FONT_MONO,
+            align="center",
+        )
+        self._add_tactic_item(
+            "pressure",
+            pad_x + col2_w + 12,
+            mid_row_y,
+            col2_w,
+            mid_row_h + 1,
+            "ОТПРАВИТЬ В КПЗ",
+            "kpz",
+            danger=True,
+            font_name=FONT_MONO,
+            align="center",
+        )
+
+        self._add_tactic_item(
+            "always",
+            pad_x,
+            bottom_btn_y,
+            inner_w,
+            bottom_btn_h,
+            "Следующий свидетель в окошко >>",
+            "next_visitor",
+            font_name=FONT_HEADER,
+            align="center",
+            bold=True,
+            text_color=PALETTE["red_dim"],
         )
 
     def set_active_tab(self, tab: str) -> None:
@@ -161,7 +322,7 @@ class DutyFolderPanel:
                 b.visible = False
                 continue
             tab = self._btn_tab.get(b.action_id, "ask")
-            b.visible = (tab in ("always", self.active_tab))
+            b.visible = tab in ("always", self.active_tab)
 
     def sync_topics(self, topics: list[DialogueTopic]) -> None:
         self.topic_slots = list(topics[:3])
@@ -171,7 +332,9 @@ class DutyFolderPanel:
                 btn.action_id = f"topic:{t.topic_id}"
                 self._btn_tab[btn.action_id] = "ask"
                 btn.set_badge("НОВ" if t.is_new else "", PALETTE["stamp_red"])
-                btn.set_label(t.button_label, tooltip_text=t.button_label if len(t.button_label) > 36 else "")
+                btn.set_label(
+                    t.button_label, tooltip_text=t.button_label if len(t.button_label) > 36 else ""
+                )
             else:
                 btn.action_id = f"topic_slot:{idx}"
                 self._btn_tab[btn.action_id] = "ask"
@@ -196,14 +359,21 @@ class DutyFolderPanel:
 
         for i, ch in enumerate(choices[:3]):
             by = start_y - i * step
-            is_press = (ch.tone == "press")
+            is_press = ch.tone == "press"
             act_id = f"choice:{ch.choice_id}"
             self._choice_full_labels[act_id] = ch.label
             self.choice_buttons.append(
                 TypewriterActionItem(
-                    pad_x, by, inner_w, btn_h,
-                    f"{i + 1}. {ch.label}", act_id,
-                    danger=is_press, font_size=12, font_name=FONT_BOOK, align="left",
+                    pad_x,
+                    by,
+                    inner_w,
+                    btn_h,
+                    f"{i + 1}. {ch.label}",
+                    act_id,
+                    danger=is_press,
+                    font_size=12,
+                    font_name=FONT_BOOK,
+                    align="left",
                     tooltip_text=ch.label,
                 )
             )
@@ -222,7 +392,9 @@ class DutyFolderPanel:
         for act in ("ask_h1", "ask_h2", "ask_sightings"):
             self._btn_by_action[act].set_enabled(has_v and actions_left > 0)
 
-        self._btn_by_action["confront"].set_enabled(has_v and actions_left > 0 and bool(state.facts))
+        self._btn_by_action["confront"].set_enabled(
+            has_v and actions_left > 0 and bool(state.facts)
+        )
         self._btn_by_action["show_clue"].set_enabled(has_v and actions_left > 0 and has_clues)
         self._btn_by_action["show_lead"].set_enabled(has_v and actions_left > 0 and has_leads)
 
@@ -234,7 +406,9 @@ class DutyFolderPanel:
         gift_btn.set_label(f"Подарок ({len(state.gifts)})")
         gift_btn.set_enabled(has_v and actions_left > 0 and len(state.gifts) > 0)
 
-        self._btn_by_action["flirt"].set_enabled(has_v and actions_left > 0 and visitor.gender == "F")
+        self._btn_by_action["flirt"].set_enabled(
+            has_v and actions_left > 0 and visitor.gender == "F"
+        )
         self._btn_by_action["force"].set_enabled(has_v and actions_left > 0)
         self._btn_by_action["blackmail"].set_enabled(has_v and actions_left > 0 and has_clues)
         self._btn_by_action["bluff"].set_enabled(has_v and actions_left > 0)
@@ -262,7 +436,7 @@ class DutyFolderPanel:
         ]
         draw_folder_with_tabs(fx, fy, fw, fh, tabs_draw, tab_h=self._tab_h, ruled=True)
         for aid, lbl_txt in self._tab_labels:
-            is_act = (aid.split(":", 1)[1] == self.active_tab)
+            is_act = aid.split(":", 1)[1] == self.active_tab
             lbl_txt.color = PALETTE["red_dim"] if is_act else PALETTE["ink_soft"]
             lbl_txt.draw()
 
@@ -273,7 +447,11 @@ class DutyFolderPanel:
             self.choice_back_btn.draw()
         else:
             if self.active_tab == "ask":
-                arcade_mod.draw_line(fx + 20, fy + 68, fx + fw - 20, fy + 68, (*PALETTE["folder_dark"], 130), 1)
-            arcade_mod.draw_line(fx + 20, fy + 36, fx + fw - 20, fy + 36, (*PALETTE["folder_dark"], 110), 1)
+                arcade_mod.draw_line(
+                    fx + 20, fy + 68, fx + fw - 20, fy + 68, (*PALETTE["folder_dark"], 130), 1
+                )
+            arcade_mod.draw_line(
+                fx + 20, fy + 36, fx + fw - 20, fy + 36, (*PALETTE["folder_dark"], 110), 1
+            )
             for b in self.tactic_buttons:
                 b.draw()

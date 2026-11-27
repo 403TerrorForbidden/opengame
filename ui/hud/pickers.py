@@ -27,10 +27,27 @@ class DutyPickerModal:
         self.page = 0
         self.btns: list[TypewriterActionItem | UIButton] = []
         self.title_txt = CrispText(
-            "", 204, 602, PALETTE["red_dim"], 14, width=870, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "",
+            204,
+            602,
+            PALETTE["red_dim"],
+            14,
+            width=870,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.preview_txt = CrispText(
-            "", 220, 248, PALETTE["ink"], 13, width=832, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY,
+            "",
+            220,
+            248,
+            PALETTE["ink"],
+            13,
+            width=832,
+            multiline=True,
+            max_lines=5,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
         self.previews: dict[str, str] = {}
         self.hovered_preview: str = ""
@@ -70,8 +87,16 @@ class DutyPickerModal:
                 self.previews[aid] = preview
                 self.btns.append(
                     TypewriterActionItem(
-                        208, y, 864, 38, f"Прижать ({t_name}): {cl.title}{ver}", aid,
-                        danger=True, font_size=13, font_name=FONT_MONO, tooltip_text=preview,
+                        208,
+                        y,
+                        864,
+                        38,
+                        f"Прижать ({t_name}): {cl.title}{ver}",
+                        aid,
+                        danger=True,
+                        font_size=13,
+                        font_name=FONT_MONO,
+                        tooltip_text=preview,
                     )
                 )
             else:
@@ -81,14 +106,29 @@ class DutyPickerModal:
                 self.previews[aid_g] = f"ОТДАТЬ БЕЗВОЗВРАТНО: {preview}"
                 self.btns.append(
                     TypewriterActionItem(
-                        208, y, 424, 38, f"Показать ({t_name}): {cl.title}", aid_s,
-                        font_size=12, font_name=FONT_BOOK, tooltip_text=preview,
+                        208,
+                        y,
+                        424,
+                        38,
+                        f"Показать ({t_name}): {cl.title}",
+                        aid_s,
+                        font_size=12,
+                        font_name=FONT_BOOK,
+                        tooltip_text=preview,
                     )
                 )
                 self.btns.append(
                     TypewriterActionItem(
-                        648, y, 424, 38, f"Отдать ({t_name}): {cl.title}", aid_g,
-                        danger=True, font_size=12, font_name=FONT_BOOK, tooltip_text=f"ОТДАТЬ БЕЗВОЗВРАТНО: {preview}",
+                        648,
+                        y,
+                        424,
+                        38,
+                        f"Отдать ({t_name}): {cl.title}",
+                        aid_g,
+                        danger=True,
+                        font_size=12,
+                        font_name=FONT_BOOK,
+                        tooltip_text=f"ОТДАТЬ БЕЗВОЗВРАТНО: {preview}",
                     )
                 )
 
@@ -122,8 +162,16 @@ class DutyPickerModal:
             self.previews[aid] = full_desc
             self.btns.append(
                 TypewriterActionItem(
-                    208, y, 864, 38, f"• {ld.title}{tag}", aid,
-                    font_size=13, font_name=FONT_BOOK, selected=not ld.verified, tooltip_text=full_desc,
+                    208,
+                    y,
+                    864,
+                    38,
+                    f"• {ld.title}{tag}",
+                    aid,
+                    font_size=13,
+                    font_name=FONT_BOOK,
+                    selected=not ld.verified,
+                    tooltip_text=full_desc,
                 )
             )
         self._append_footer(total_pages)
@@ -166,8 +214,16 @@ class DutyPickerModal:
             self.previews[aid] = f.summary
             self.btns.append(
                 TypewriterActionItem(
-                    208, y, 864, 38, f"{prefix}{f.summary}", aid,
-                    danger=is_c, font_size=12, font_name=FONT_MONO, tooltip_text=f.summary,
+                    208,
+                    y,
+                    864,
+                    38,
+                    f"{prefix}{f.summary}",
+                    aid,
+                    danger=is_c,
+                    font_size=12,
+                    font_name=FONT_MONO,
+                    tooltip_text=f.summary,
                 )
             )
 
@@ -179,17 +235,43 @@ class DutyPickerModal:
         if total_pages > 1:
             if self.page > 0:
                 self.btns.append(
-                    UIButton(208, foot_y, 150, 36, "< Пред.", "page_prev", font_size=12, font_name=FONT_HEADER)
+                    UIButton(
+                        208,
+                        foot_y,
+                        150,
+                        36,
+                        "< Пред.",
+                        "page_prev",
+                        font_size=12,
+                        font_name=FONT_HEADER,
+                    )
                 )
             if self.page + 1 < total_pages:
                 self.btns.append(
-                    UIButton(922, foot_y, 150, 36, "След. >", "page_next", font_size=12, font_name=FONT_HEADER)
+                    UIButton(
+                        922,
+                        foot_y,
+                        150,
+                        36,
+                        "След. >",
+                        "page_next",
+                        font_size=12,
+                        font_name=FONT_HEADER,
+                    )
                 )
 
         self.btns.append(
             UIButton(
-                self.screen_w // 2 - 95, foot_y, 190, 36, "Закрыть (ESC)", "cancel",
-                bg_color=PALETTE["red_dim"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER,
+                self.screen_w // 2 - 95,
+                foot_y,
+                190,
+                36,
+                "Закрыть (ESC)",
+                "cancel",
+                bg_color=PALETTE["red_dim"],
+                text_color=PALETTE["paper"],
+                font_size=12,
+                font_name=FONT_HEADER,
             )
         )
 
@@ -206,7 +288,9 @@ class DutyPickerModal:
 
     def draw(self, arcade_mod) -> None:
         arcade_mod.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (10, 9, 8, 182))
-        draw_dossier_panel(180, 110, self.screen_w - 360, 510, title_bar=True, ruled=True, margin_line=True)
+        draw_dossier_panel(
+            180, 110, self.screen_w - 360, 510, title_bar=True, ruled=True, margin_line=True
+        )
         self.title_txt.draw()
         for b in self.btns:
             b.draw()
@@ -216,7 +300,9 @@ class DutyPickerModal:
             self.preview_txt.text = self.hovered_preview
         else:
             self.preview_txt.color = PALETTE["ink_soft"]
-            self.preview_txt.text = "Наведите курсор на строчку выше, чтобы прочитать полное описание."
+            self.preview_txt.text = (
+                "Наведите курсор на строчку выше, чтобы прочитать полное описание."
+            )
         self.preview_txt.x = 220
         self.preview_txt.y = 248
         self.preview_txt.draw()

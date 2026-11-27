@@ -4,8 +4,6 @@
 работа с уликами и силовые меры живут в отдельных сервисах.
 """
 
-from typing import List, Optional
-
 from controllers.clue_interrogation_service import ClueInterrogationService
 from controllers.tactic_service import TacticService
 from controllers.visitor_queue_service import VisitorQueueService
@@ -20,7 +18,7 @@ class InterrogationController:
     def __init__(self, bus: EventBus, state: GameState):
         self.bus = bus
         self.state = state
-        self.current_visitor: Optional[Character] = None
+        self.current_visitor: Character | None = None
 
         self.clue_service = ClueInterrogationService(bus, state)
         self.tactic_service = TacticService(bus, state, self.clue_service)
@@ -114,7 +112,7 @@ class InterrogationController:
         )
         return True
 
-    def get_current_incident(self) -> Optional[WindowIncident]:
+    def get_current_incident(self) -> WindowIncident | None:
         v = self.current_visitor
         if not v:
             return None
@@ -137,10 +135,10 @@ class InterrogationController:
 
     # --- Контекстные ветвящиеся разговоры и арки ----------------------------
 
-    def get_contextual_topics(self) -> List[DialogueTopic]:
+    def get_contextual_topics(self) -> list[DialogueTopic]:
         return self.dialogue_engine.get_contextual_topics(self.current_visitor)
 
-    def start_topic(self, topic_id: str) -> Optional[DialogueTurn]:
+    def start_topic(self, topic_id: str) -> DialogueTurn | None:
         v = self.current_visitor
         if not v:
             return None
@@ -170,7 +168,7 @@ class InterrogationController:
         )
         return turn
 
-    def choose_dialogue_branch(self, choice_id: str) -> Optional[DialogueTurn]:
+    def choose_dialogue_branch(self, choice_id: str) -> DialogueTurn | None:
         v = self.current_visitor
         if not v:
             return None
@@ -184,7 +182,7 @@ class InterrogationController:
         )
         return turn
 
-    def present_lead(self, lead_id: str) -> Optional[DialogueTurn]:
+    def present_lead(self, lead_id: str) -> DialogueTurn | None:
         v = self.current_visitor
         if not v or not self._consume_action():
             return None
@@ -236,7 +234,7 @@ class InterrogationController:
 
     # --- Тактики и улики ---------------------------------------------------
 
-    def apply_tactic(self, tactic: str, extra: Optional[str] = None) -> bool:
+    def apply_tactic(self, tactic: str, extra: str | None = None) -> bool:
         v = self.current_visitor
         if not v or not self._consume_action():
             return False
@@ -272,4 +270,3 @@ class InterrogationController:
             return False
         self.current_visitor = None
         return self.tactic_service.shoot_visitor(v)
-

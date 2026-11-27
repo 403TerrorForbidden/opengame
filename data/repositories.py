@@ -1,6 +1,7 @@
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
+
 from core.entities import Clue
 from data.config_defaults import (
     DEFAULT_COURT_RESIDENTS,
@@ -43,43 +44,43 @@ class SceneRepository:
     def get_font_dir(self) -> Path:
         return self.asset_dir / "fonts"
 
-    def get_game_config(self) -> Dict[str, Any]:
+    def get_game_config(self) -> dict[str, Any]:
         return self._read_json("game_config.json", DEFAULT_GAME_CONFIG)
 
-    def save_game_config(self, data: Dict[str, Any]) -> Path:
+    def save_game_config(self, data: dict[str, Any]) -> Path:
         return self.write_json("game_config.json", data)
 
-    def get_ui_layout(self) -> Dict[str, Any]:
+    def get_ui_layout(self) -> dict[str, Any]:
         return self._read_json("ui_layout.json", DEFAULT_UI_LAYOUT)
 
-    def get_ui_section(self, section: str) -> Dict[str, Any]:
+    def get_ui_section(self, section: str) -> dict[str, Any]:
         sec = self.get_ui_layout().get(section)
         if isinstance(sec, dict):
             return sec
         return deepcopy(DEFAULT_UI_LAYOUT.get(section, {}))
 
-    def save_ui_layout(self, data: Dict[str, Any]) -> Path:
+    def save_ui_layout(self, data: dict[str, Any]) -> Path:
         return self.write_json("ui_layout.json", data)
 
-    def get_desk_layout(self) -> Dict[str, Any]:
+    def get_desk_layout(self) -> dict[str, Any]:
         return self._read_json("desk_layout.json", DEFAULT_DESK_LAYOUT)
 
-    def save_desk_layout(self, data: Dict[str, Any]) -> Path:
+    def save_desk_layout(self, data: dict[str, Any]) -> Path:
         return self.write_json("desk_layout.json", data)
 
-    def get_window_layout(self) -> Dict[str, Any]:
+    def get_window_layout(self) -> dict[str, Any]:
         return self._read_json("window_layout.json", DEFAULT_WINDOW_LAYOUT)
 
-    def save_window_layout(self, data: Dict[str, Any]) -> Path:
+    def save_window_layout(self, data: dict[str, Any]) -> Path:
         return self.write_json("window_layout.json", data)
 
-    def get_court_layout(self) -> Dict[str, Any]:
+    def get_court_layout(self) -> dict[str, Any]:
         return self._read_json("court_layout.json", DEFAULT_COURT_RESIDENTS)
 
-    def save_court_layout(self, data: Dict[str, Any]) -> Path:
+    def save_court_layout(self, data: dict[str, Any]) -> Path:
         return self.write_json("court_layout.json", data)
 
-    def get_village_map(self) -> Dict[str, Any]:
+    def get_village_map(self) -> dict[str, Any]:
         data = self._read_json("village_map.json", DEFAULT_VILLAGE_MAP)
         if not data or not data.get("objects"):
             merged = deepcopy(DEFAULT_VILLAGE_MAP)
@@ -88,22 +89,22 @@ class SceneRepository:
             return merged
         return data
 
-    def save_village_map(self, data: Dict[str, Any]) -> Path:
+    def save_village_map(self, data: dict[str, Any]) -> Path:
         return self.write_json("village_map.json", data)
 
-    def get_map_objects(self) -> List[dict]:
+    def get_map_objects(self) -> list[dict]:
         return self.get_village_map().get("objects", deepcopy(DEFAULT_VILLAGE_OBJECTS))
 
-    def get_drawer_layout(self) -> Dict[str, Any]:
+    def get_drawer_layout(self) -> dict[str, Any]:
         return self._read_json("drawer_layout.json", DEFAULT_DRAWER_LAYOUT)
 
-    def save_drawer_layout(self, data: Dict[str, Any]) -> Path:
+    def save_drawer_layout(self, data: dict[str, Any]) -> Path:
         return self.write_json("drawer_layout.json", data)
 
-    def get_endings_config(self) -> Dict[str, Any]:
+    def get_endings_config(self) -> dict[str, Any]:
         return self._read_json("endings_config.json", DEFAULT_ENDINGS_CONFIG)
 
-    def save_endings_config(self, data: Dict[str, Any]) -> Path:
+    def save_endings_config(self, data: dict[str, Any]) -> Path:
         return self.write_json("endings_config.json", data)
 
     def get_clue_texture_rel_path(self, clue: Clue) -> str:

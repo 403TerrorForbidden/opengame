@@ -1,7 +1,5 @@
 """Координатор допросов, входящих инцидентов и социальных тактик у окошка."""
 
-from typing import Optional, Tuple
-
 from controllers.clue_interrogation_service import ClueInterrogationService
 from controllers.incident_service import IncidentService
 from controllers.social_tactic_service import SocialTacticService
@@ -20,12 +18,12 @@ class TacticService:
         self.social = SocialTacticService(bus, state, clue_service)
         self._recent_greetings = self.incidents._recent_greetings
 
-    def pick_greeting_no_repeat(self, ch: Character) -> Tuple[str, str]:
+    def pick_greeting_no_repeat(self, ch: Character) -> tuple[str, str]:
         return self.incidents.pick_greeting_no_repeat(ch)
 
     def build_opening_greeting(
-        self, ch: Character, incident: Optional[WindowIncident]
-    ) -> Tuple[str, str]:
+        self, ch: Character, incident: WindowIncident | None
+    ) -> tuple[str, str]:
         return self.incidents.build_opening_greeting(ch, incident)
 
     def resolve_incident(self, v: Character, inc: WindowIncident, accept: bool) -> bool:
@@ -39,10 +37,10 @@ class TacticService:
 
     def extract_insight_to_notebook(
         self, speaker: Character, tag: str = "Инсайд"
-    ) -> Optional[Tuple[str, int, str]]:
+    ) -> tuple[str, int, str] | None:
         return self.social.extract_insight_to_notebook(speaker, tag=tag)
 
-    def try_emit_cover_or_slander(self, speaker: Character) -> Optional[str]:
+    def try_emit_cover_or_slander(self, speaker: Character) -> str | None:
         return self.social.try_emit_cover_or_slander(speaker)
 
     def ask_night_whereabouts(self, v: Character, half: int = 1) -> None:
@@ -51,7 +49,7 @@ class TacticService:
     def ask_about_sightings(self, v: Character) -> None:
         self.social.ask_about_sightings(v)
 
-    def apply_tactic(self, v: Character, tactic: str, extra: Optional[str] = None) -> bool:
+    def apply_tactic(self, v: Character, tactic: str, extra: str | None = None) -> bool:
         return self.social.apply_tactic(v, tactic, extra=extra)
 
     def chat_or_specialist(self, v: Character) -> bool:

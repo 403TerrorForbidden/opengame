@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import arcade
 
 from ..logging.config import get_logger
@@ -21,6 +22,7 @@ class AudioManager:
         if self._synth is None:
             try:
                 from .synth import SoundSynthesizer
+
                 self._synth = SoundSynthesizer()
             except Exception as exc:
                 logger.warning("Синтезатор недоступен: %s", exc)

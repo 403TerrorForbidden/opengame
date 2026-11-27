@@ -1,21 +1,19 @@
 """Ночной прогресс лесного обряда и этапы тревоги (баланс на 10+ смен)."""
 
-from typing import Dict, List, Tuple
-
 from ..models.entities import Character, GameState
 from ..rules import get_ritual_stage_info
 
 
 def simulate_ritual_progress(
     state: GameState,
-    schedules: Dict[str, Dict[int, Tuple[int, str, str]]],
-    living: List[Character],
-) -> Tuple[List[str], bool]:
+    schedules: dict[str, dict[int, tuple[int, str, str]]],
+    living: list[Character],
+) -> tuple[list[str], bool]:
     """Считает вклад ночной сходки (веса 10/6/4 = 20%, снижается по мере устранения культистов)."""
-    logs: List[str] = []
+    logs: list[str] = []
     prev_stage, _ = get_ritual_stage_info(state.ritual_progress)
 
-    role_weights: Dict[str, int] = {
+    role_weights: dict[str, int] = {
         "Глава Культа": 10,
         "Брат Колобок": 6,
         "Младший брат": 4,

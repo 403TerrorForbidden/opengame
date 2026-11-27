@@ -1,9 +1,9 @@
 """Движок ветвящихся диалогов, контекстных вопросов, шкалы нервов и личных арок."""
 
-from typing import Dict, List, Optional
-
 from core.dialogue.arc_handler import (
     can_advance_arc as _can_advance_arc,
+)
+from core.dialogue.arc_handler import (
     handle_arc_dilemma_choice,
     handle_arc_topic,
 )
@@ -41,8 +41,8 @@ class DialogueEngine:
     def __init__(self, state: GameState):
         self.state = state
         seed_story_leads(state)
-        self._active_branches: Dict[str, dict] = {}
-        self._visit_state: Dict[str, dict] = {}
+        self._active_branches: dict[str, dict] = {}
+        self._visit_state: dict[str, dict] = {}
 
     def _get_visit(self, visitor: Character) -> dict:
         vstate = self._visit_state.get(visitor.char_id)
@@ -68,7 +68,7 @@ class DialogueEngine:
             "tone": "neutral",
         }
 
-    def _ensure_memory_flags(self, visitor: Character) -> List[str]:
+    def _ensure_memory_flags(self, visitor: Character) -> list[str]:
         return ensure_memory_flags(visitor)
 
     def _has_rewarded(self, visitor: Character, reward_key: str) -> bool:
@@ -88,13 +88,13 @@ class DialogueEngine:
                 flags.append(reward_key)
         return True
 
-    def _probe_branches_left(self, visitor: Character) -> List[dict]:
+    def _probe_branches_left(self, visitor: Character) -> list[dict]:
         return get_probe_branches_left(visitor, self._get_visit(visitor), ensure_memory_flags)
 
-    def _close_in_trouble(self, visitor: Character) -> Optional[Character]:
+    def _close_in_trouble(self, visitor: Character) -> Character | None:
         return find_close_in_trouble(self.state, visitor)
 
-    def get_contextual_topics(self, visitor: Optional[Character]) -> List[DialogueTopic]:
+    def get_contextual_topics(self, visitor: Character | None) -> list[DialogueTopic]:
         return build_contextual_topics(
             self.state,
             visitor,
@@ -124,11 +124,15 @@ class DialogueEngine:
                 visitor.unlocked_bg_stage = 1
                 if visitor.bio not in visitor.background_notes:
                     visitor.background_notes.append(visitor.bio)
-                if visitor.player_relation >= -15 and self._claim_reward(visitor, "dlg_reward:intro_bio"):
+                if visitor.player_relation >= -15 and self._claim_reward(
+                    visitor, "dlg_reward:intro_bio"
+                ):
                     visitor.player_relation = clamp(visitor.player_relation + 6)
                 intro_text = visitor.bio
             else:
-                intro_text = "Мы уже знакомы, товарищ уполномоченный — всю свою анкету я вам уже выложил(а)."
+                intro_text = (
+                    "Мы уже знакомы, товарищ уполномоченный — всю свою анкету я вам уже выложил(а)."
+                )
 
             if not self._has_rewarded(visitor, "dlg_reward:intro_tone"):
                 choices = [
@@ -149,8 +153,12 @@ class DialogueEngine:
             else:
                 choices = []
             return DialogueTurn(
-                speaker_name=visitor.name, text=intro_text, emotion="neutral", choices=choices,
-                speaker_id=visitor.char_id, topic_id=topic_id,
+                speaker_name=visitor.name,
+                text=intro_text,
+                emotion="neutral",
+                choices=choices,
+                speaker_id=visitor.char_id,
+                topic_id=topic_id,
             )
 
         if topic_id.startswith("probe:"):
@@ -172,7 +180,9 @@ class DialogueEngine:
                 DialogueChoice(
                     choice_id=b["id"],
                     label=b["label"],
-                    tone="empathy" if b["id"] == "empathy" else ("press" if b["id"] == "press" else "probe"),
+                    tone="empathy"
+                    if b["id"] == "empathy"
+                    else ("press" if b["id"] == "press" else "probe"),
                     cost=b.get("cost", 0),
                 )
                 for b in rem_branches
@@ -204,7 +214,10 @@ class DialogueEngine:
 
         if topic_id.startswith("reassure:"):
             return handle_reassure_topic(
-                self.state, visitor, topic_id, claim_reward_fn=self._claim_reward,
+                self.state,
+                visitor,
+                topic_id,
+                claim_reward_fn=self._claim_reward,
             )
 
         if topic_id.startswith("specialist:"):
@@ -252,10 +265,16 @@ class DialogueEngine:
             topic_id=topic_id,
         )
 
-    def _handle_followup_topic(self, v: Character, topic_id: str, first_this_visit: bool) -> DialogueTurn:
+    def _handle_followup_topic(
+        self, v: Character, topic_id: str, first_this_visit: bool
+    ) -> DialogueTurn:
         return handle_followup_topic(
-            self.state, v, topic_id, first_this_visit,
-            has_rewarded_fn=self._has_rewarded, active_branches=self._active_branches,
+            self.state,
+            v,
+            topic_id,
+            first_this_visit,
+            has_rewarded_fn=self._has_rewarded,
+            active_branches=self._active_branches,
         )
 
     def can_advance_arc(self, v: Character) -> tuple[bool, str]:
@@ -273,7 +292,11 @@ class DialogueEngine:
         """Выполняет выбранную ветку диалога и обновляет состояние персонажа (без повторного фарма)."""
         ctx = self._active_branches.pop(visitor.char_id, None)
         if not ctx:
-            return DialogueTurn(speaker_name=visitor.name, text="Разговор по этому вопросу уже закончен.", emotion="neutral")
+            return DialogueTurn(
+                speaker_name=visitor.name,
+                text="Разговор по этому вопросу уже закончен.",
+                emotion="neutral",
+            )
 
         vstate = self._get_visit(visitor)
         flags = ensure_memory_flags(visitor)
@@ -333,12 +356,18 @@ class DialogueEngine:
             insight = extract_sighting_fact(self.state, visitor, tag="Детальный опрос")
             if insight and (rel_d > 0 or nerve in ("shaken", "cracked")):
                 text = f"{text}\n\n[В блокнот] {insight}"
-            return DialogueTurn(speaker_name=visitor.name, text=text, emotion=branch.get("mood", "neutral"))
+            return DialogueTurn(
+                speaker_name=visitor.name, text=text, emotion=branch.get("mood", "neutral")
+            )
 
         if kind == "followup_peer":
             reward_key = ctx["reward_key"]
             if not self._claim_reward(visitor, reward_key, persist=True):
-                return DialogueTurn(speaker_name=visitor.name, text="Мы уже всё выяснили на сегодня.", emotion="neutral")
+                return DialogueTurn(
+                    speaker_name=visitor.name,
+                    text="Мы уже всё выяснили на сегодня.",
+                    emotion="neutral",
+                )
             peer: Character = ctx["peer"]
             if choice_id == "fu_peer_soft":
                 visitor.player_relation = clamp(visitor.player_relation + 5)
@@ -359,13 +388,21 @@ class DialogueEngine:
         if kind == "followup_nerve":
             reward_key = ctx["reward_key"]
             if not self._claim_reward(visitor, reward_key, persist=True):
-                return DialogueTurn(speaker_name=visitor.name, text="Хватит уже об этом.", emotion="neutral")
+                return DialogueTurn(
+                    speaker_name=visitor.name, text="Хватит уже об этом.", emotion="neutral"
+                )
             if choice_id == "fu_calm":
                 visitor.player_relation = clamp(visitor.player_relation + 7)
                 shift_composure(visitor, +14)
                 insight = extract_sighting_fact(self.state, visitor, tag="После паузы")
-                extra = f" Раз ты по-людски: {insight}" if insight else " Спасибо... отпустило чуть-чуть."
-                return DialogueTurn(speaker_name=visitor.name, text=f"Сделал(а) глоток...{extra}", emotion="happy")
+                extra = (
+                    f" Раз ты по-людски: {insight}"
+                    if insight
+                    else " Спасибо... отпустило чуть-чуть."
+                )
+                return DialogueTurn(
+                    speaker_name=visitor.name, text=f"Сделал(а) глоток...{extra}", emotion="happy"
+                )
             visitor.player_relation = clamp(visitor.player_relation - 7)
             nerve = shift_composure(visitor, -14)
             insight = extract_sighting_fact(self.state, visitor, tag="Срыв при разговоре")
@@ -377,14 +414,20 @@ class DialogueEngine:
                 )
             return DialogueTurn(
                 speaker_name=visitor.name,
-                text="Хватит давить! У всех тут нервы на пределе, а не только у меня!" if nerve == "cracked" else "Не на ту струну давишь, начальник...",
+                text="Хватит давить! У всех тут нервы на пределе, а не только у меня!"
+                if nerve == "cracked"
+                else "Не на ту струну давишь, начальник...",
                 emotion="angry",
             )
 
         if kind == "followup_act":
             reward_key = ctx["reward_key"]
             if not self._claim_reward(visitor, reward_key, persist=True):
-                return DialogueTurn(speaker_name=visitor.name, text="Всё, что знал(а) про текущие дела, уже сказал(а).", emotion="neutral")
+                return DialogueTurn(
+                    speaker_name=visitor.name,
+                    text="Всё, что знал(а) про текущие дела, уже сказал(а).",
+                    emotion="neutral",
+                )
             if choice_id == "fu_act_ally":
                 visitor.player_relation = clamp(visitor.player_relation + 4)
                 insight = extract_sighting_fact(self.state, visitor, tag="С места")
@@ -408,7 +451,11 @@ class DialogueEngine:
 
         if kind == "arc_dilemma":
             return handle_arc_dilemma_choice(
-                self.state, visitor, choice_id, ctx["arc"], claim_reward_fn=self._claim_reward,
+                self.state,
+                visitor,
+                choice_id,
+                ctx["arc"],
+                claim_reward_fn=self._claim_reward,
             )
 
         return DialogueTurn(speaker_name=visitor.name, text="...", emotion="neutral")

@@ -1,4 +1,5 @@
 import arcade
+
 from core.audio_manager import AudioManager
 from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config, get_ui_layout_section
@@ -64,21 +65,51 @@ class IntroCutsceneView(arcade.View):
         self.bg_sprite: arcade.Sprite | None = None
 
         self.title_txt = CrispText(
-            "", int(t_pos[0]), int(t_pos[1]), PALETTE["amber_dial"], 19,
-            width=max(400, self.text_panel_rect[2] - 40), anchor_x="center", bold=True, font_name=FONT_HEADER
+            "",
+            int(t_pos[0]),
+            int(t_pos[1]),
+            PALETTE["amber_dial"],
+            19,
+            width=max(400, self.text_panel_rect[2] - 40),
+            anchor_x="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.body_txt = CrispText(
-            "", int(b_pos[0]), int(b_pos[1]), PALETTE["paper"], 15,
-            width=max(400, self.text_panel_rect[2] - 60), multiline=True, max_lines=3,
-            anchor_x="center", anchor_y="top", align="center", font_name=FONT_BODY
+            "",
+            int(b_pos[0]),
+            int(b_pos[1]),
+            PALETTE["paper"],
+            15,
+            width=max(400, self.text_panel_rect[2] - 60),
+            multiline=True,
+            max_lines=3,
+            anchor_x="center",
+            anchor_y="top",
+            align="center",
+            font_name=FONT_BODY,
         )
         self.hint_txt = CrispText(
             "Кликните мышью или нажмите ПРОБЕЛ для следующего кадра...",
-            int(h_pos[0]), int(h_pos[1]), PALETTE["paper_dark"], 12, anchor_x="center", font_name=FONT_MONO
+            int(h_pos[0]),
+            int(h_pos[1]),
+            PALETTE["paper_dark"],
+            12,
+            anchor_x="center",
+            font_name=FONT_MONO,
         )
         self.skip_btn = UIButton(
-            int(sb[0]), int(sb[1]), int(sb[2]), int(sb[3]), "Пропустить >>", "skip",
-            bg_color=PALETTE["bakelite"], hover_color=PALETTE["panel_dark"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER
+            int(sb[0]),
+            int(sb[1]),
+            int(sb[2]),
+            int(sb[3]),
+            "Пропустить >>",
+            "skip",
+            bg_color=PALETTE["bakelite"],
+            hover_color=PALETTE["panel_dark"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_HEADER,
         )
         self._load_slide(0)
 

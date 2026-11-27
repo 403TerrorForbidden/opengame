@@ -1,13 +1,12 @@
 """Готовность к ночному рейду, состав союзников и 3-этапное разрешение штурма."""
 
-from typing import List, Tuple
-
 from data.config_loader import get_game_config
+
 from ..models.entities import GameState
 from .relations import get_living_residents
 
 
-def is_raid_ready(state: GameState) -> Tuple[bool, str]:
+def is_raid_ready(state: GameState) -> tuple[bool, str]:
     """Ночной рейд на капище доступен только в III акте / развязке (параметры из game_config.json)."""
     if state.raid_completed:
         return False, "Рейд уже проведён."
@@ -33,17 +32,26 @@ def is_raid_ready(state: GameState) -> Tuple[bool, str]:
         )
 
     if state.known_cult_site_ray > 0:
-        return True, f"Вычислен сектор капища (луч {state.known_cult_site_ray}). Отряд готов выходить на просеку!"
+        return (
+            True,
+            f"Вычислен сектор капища (луч {state.known_cult_site_ray}). Отряд готов выходить на просеку!",
+        )
     if len(state.proven_cult_ids) >= 2:
-        return True, f"Раскрыто достаточно сектантов и наступил {req_act}-й акт — пора брать капище штурмом!"
+        return (
+            True,
+            f"Раскрыто достаточно сектантов и наступил {req_act}-й акт — пора брать капище штурмом!",
+        )
     if state.gromov_chapter >= req_chapter or state.ritual_progress >= req_ritual:
         return True, "Критический этап расследования — пора идти на мельницу по следам Громова!"
-    return False, "Вычислите сектор капища (слежкой/очной ставкой) или доведите дело Громова до финальных глав."
+    return (
+        False,
+        "Вычислите сектор капища (слежкой/очной ставкой) или доведите дело Громова до финальных глав.",
+    )
 
 
-def get_raid_allies(state: GameState) -> List[str]:
+def get_raid_allies(state: GameState) -> list[str]:
     """Список союзников, готовых пойти на ночной рейд к просеке."""
-    allies: List[str] = []
+    allies: list[str] = []
     ranger = state.characters.get("ranger")
     if (
         ranger
@@ -139,7 +147,11 @@ def step_raid_stage(
         if action == "stealth":
             state.raid_stealth = True
             has_guide = any("Егерь Игнат" in a or "Конюх Антон" in a for a in allies)
-            bonus_txt = "Проводник вывел группу низиной без единого хруста ветки." if has_guide else "Вы прошли просеку в темноте, не зажигая фонарей."
+            bonus_txt = (
+                "Проводник вывел группу низиной без единого хруста ветки."
+                if has_guide
+                else "Вы прошли просеку в темноте, не зажигая фонарей."
+            )
             msg = f"[ЭТАП I · ПОДСТУПЫ] {bonus_txt} Часовые у {site_name.lower()} не заметили подхода."
             state.raid_log.append(msg)
             return {"done": False, "phase": 2, "log": msg}

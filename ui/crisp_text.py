@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections import OrderedDict
 import inspect
 import io
 import math
 import time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,7 @@ except ImportError:  # pragma: no cover
 def _get_font_dir() -> Path:
     try:
         from data.config_loader import get_asset_dir
+
         cand = get_asset_dir() / "fonts"
         if cand.exists():
             return cand
@@ -38,9 +39,17 @@ FONT_DIR = _get_font_dir()
 FONT_FILE_MAP: dict[str, tuple[str, str, str]] = {
     "PT Serif": ("PTSerif-Regular.ttf", "PTSerif-Bold.ttf", "PTSerif-Italic.ttf"),
     "PT Mono": ("PTMono-Regular.ttf", "PTMono-Regular.ttf", "PTMono-Regular.ttf"),
-    "Oranienbaum": ("Oranienbaum-Regular.ttf", "Oranienbaum-Regular.ttf", "Oranienbaum-Regular.ttf"),
+    "Oranienbaum": (
+        "Oranienbaum-Regular.ttf",
+        "Oranienbaum-Regular.ttf",
+        "Oranienbaum-Regular.ttf",
+    ),
     "Russo One": ("RussoOne-Regular.ttf", "RussoOne-Regular.ttf", "RussoOne-Regular.ttf"),
-    "Marck Script": ("MarckScript-Regular.ttf", "MarckScript-Regular.ttf", "MarckScript-Regular.ttf"),
+    "Marck Script": (
+        "MarckScript-Regular.ttf",
+        "MarckScript-Regular.ttf",
+        "MarckScript-Regular.ttf",
+    ),
     "PT Sans": ("PTSans-Regular.ttf", "PTSans-Bold.ttf", "PTSans-Regular.ttf"),
     "PT Sans Narrow": ("PTSansNarrow-Bold.ttf", "PTSansNarrow-Bold.ttf", "PTSansNarrow-Bold.ttf"),
 }
@@ -85,13 +94,11 @@ def _cache_put_texture(sig: tuple, entry: tuple[Any, int, int]) -> None:
     _TEXTURE_CACHE[sig] = entry
     _texture_cache_bytes += _texture_mem(entry[0])
     while _TEXTURE_CACHE and (
-        len(_TEXTURE_CACHE) > _MAX_CACHED_TEXTURES
-        or _texture_cache_bytes > _TEXTURE_CACHE_BUDGET
+        len(_TEXTURE_CACHE) > _MAX_CACHED_TEXTURES or _texture_cache_bytes > _TEXTURE_CACHE_BUDGET
     ):
         _old_sig, _old_entry = _TEXTURE_CACHE.popitem(last=False)
         _texture_cache_bytes -= _texture_mem(_old_entry[0])
-    if _texture_cache_bytes < 0:
-        _texture_cache_bytes = 0
+    _texture_cache_bytes = max(_texture_cache_bytes, 0)
 
 
 def _get_draw_rect_params() -> set[str]:
@@ -99,7 +106,9 @@ def _get_draw_rect_params() -> set[str]:
     if _DRAW_RECT_PARAMS is None:
         if arcade is not None and hasattr(arcade, "draw_texture_rect"):
             try:
-                _DRAW_RECT_PARAMS = set(inspect.signature(arcade.draw_texture_rect).parameters.keys())
+                _DRAW_RECT_PARAMS = set(
+                    inspect.signature(arcade.draw_texture_rect).parameters.keys()
+                )
             except Exception:
                 _DRAW_RECT_PARAMS = set()
         else:
@@ -161,7 +170,11 @@ def resolve_font_path(
                 break
 
     if result is None:
-        default_name = "PTSerif-Bold.ttf" if bold else ("PTSerif-Italic.ttf" if italic else "PTSerif-Regular.ttf")
+        default_name = (
+            "PTSerif-Bold.ttf"
+            if bold
+            else ("PTSerif-Italic.ttf" if italic else "PTSerif-Regular.ttf")
+        )
         default_path = font_dir / default_name
         if default_path.exists():
             result = default_path
@@ -202,7 +215,11 @@ def _pt_to_px(font_size: int) -> int:
 
 def measure_text_width(
     text: str,
-    font_name: str | tuple[str, ...] | list[str] | None = ("PT Serif", "Oranienbaum", "DejaVu Serif"),
+    font_name: str | tuple[str, ...] | list[str] | None = (
+        "PT Serif",
+        "Oranienbaum",
+        "DejaVu Serif",
+    ),
     font_size: int = 13,
     bold: bool = False,
     italic: bool = False,
@@ -212,7 +229,9 @@ def measure_text_width(
         return 0.0
     if "\n" in text:
         return max(
-            measure_text_width(line, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+            measure_text_width(
+                line, font_name=font_name, font_size=font_size, bold=bold, italic=italic
+            )
             for line in text.split("\n")
         )
     px_size = _pt_to_px(font_size)
@@ -246,7 +265,11 @@ def measure_text_width(
 def clip_text_to_width(
     text: str,
     max_width: float,
-    font_name: str | tuple[str, ...] | list[str] | None = ("PT Serif", "Oranienbaum", "DejaVu Serif"),
+    font_name: str | tuple[str, ...] | list[str] | None = (
+        "PT Serif",
+        "Oranienbaum",
+        "DejaVu Serif",
+    ),
     font_size: int = 13,
     bold: bool = False,
     italic: bool = False,
@@ -256,15 +279,25 @@ def clip_text_to_width(
     raw = "" if text is None else str(text)
     if not raw or not max_width or max_width <= 0:
         return raw, False
-    if measure_text_width(raw, font_name=font_name, font_size=font_size, bold=bold, italic=italic) <= max_width:
+    if (
+        measure_text_width(raw, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+        <= max_width
+    ):
         return raw, False
 
-    ell_w = measure_text_width(ellipsis, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+    ell_w = measure_text_width(
+        ellipsis, font_name=font_name, font_size=font_size, bold=bold, italic=italic
+    )
     if ell_w >= max_width:
         # Крайне узкое поле — оставляем хотя бы один символ или пустую строку
         for n in range(len(raw), 0, -1):
             sub = raw[:n]
-            if measure_text_width(sub, font_name=font_name, font_size=font_size, bold=bold, italic=italic) <= max_width:
+            if (
+                measure_text_width(
+                    sub, font_name=font_name, font_size=font_size, bold=bold, italic=italic
+                )
+                <= max_width
+            ):
                 return sub, True
         return "", True
 
@@ -273,7 +306,9 @@ def clip_text_to_width(
     while lo <= hi:
         mid = (lo + hi) // 2
         cand = raw[:mid].rstrip() + ellipsis
-        cw = measure_text_width(cand, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+        cw = measure_text_width(
+            cand, font_name=font_name, font_size=font_size, bold=bold, italic=italic
+        )
         if cw <= max_width:
             best = cand
             lo = mid + 1
@@ -303,7 +338,9 @@ def wrap_text_by_pixel_width(
         return text.split("\n")
 
     def _measure(sample: str) -> float:
-        return measure_text_width(sample, font_name=font_name, font_size=font_size, bold=bold, italic=italic)
+        return measure_text_width(
+            sample, font_name=font_name, font_size=font_size, bold=bold, italic=italic
+        )
 
     out_lines: list[str] = []
     for raw_para in text.split("\n"):
@@ -373,8 +410,12 @@ def _render_rgba_text_image(
 
     if multiline and wrap_width and wrap_width > 0:
         lines = wrap_text_by_pixel_width(
-            text, max_width=wrap_width, font_name=font_name,
-            font_size=font_size, bold=bold, italic=italic,
+            text,
+            max_width=wrap_width,
+            font_name=font_name,
+            font_size=font_size,
+            bold=bold,
+            italic=italic,
         )
     else:
         lines = text.split("\n")
@@ -530,7 +571,9 @@ class CrispText:
         return max(self.max_lines, by_h)
 
     def _layout_cache_key(self) -> tuple:
-        font_key = tuple(self.font_name) if isinstance(self.font_name, (list, tuple)) else self.font_name
+        font_key = (
+            tuple(self.font_name) if isinstance(self.font_name, (list, tuple)) else self.font_name
+        )
         return (
             self._raw_text,
             self._width,
@@ -636,10 +679,19 @@ class CrispText:
     def measure_rendered_height(self) -> int:
         if not self._display_text:
             return 0
-        font_key = tuple(self.font_name) if isinstance(self.font_name, (list, tuple)) else self.font_name
+        font_key = (
+            tuple(self.font_name) if isinstance(self.font_name, (list, tuple)) else self.font_name
+        )
         sig = (
-            self._display_text, self._width, self.multiline, self.font_size,
-            self.bold, self.italic, font_key, self.max_lines, self.max_height,
+            self._display_text,
+            self._width,
+            self.multiline,
+            self.font_size,
+            self.bold,
+            self.italic,
+            font_key,
+            self.max_lines,
+            self.max_height,
         )
         if sig == self._height_sig:
             return self._height_val
@@ -669,7 +721,16 @@ class CrispText:
         font_path = resolve_font_path(self.font_name, bold=self.bold, italic=self.italic)
         wrap_w = self._width if (self.multiline and self._width > 0) else 0
 
-        sig = (self._display_text, font_path, px_size, rgb, wrap_w, self.align, self.multiline, round(scale, 2))
+        sig = (
+            self._display_text,
+            font_path,
+            px_size,
+            rgb,
+            wrap_w,
+            self.align,
+            self.multiline,
+            round(scale, 2),
+        )
         if self._cached_sig == sig and self._cached_entry is not None:
             return self._cached_entry
 

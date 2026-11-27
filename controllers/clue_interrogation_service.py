@@ -1,5 +1,5 @@
 import random
-from typing import Optional, Tuple
+
 from core.entities import Character, Clue, GameState, StatementFact
 from core.event_bus import EventBus
 from core.rules import (
@@ -31,12 +31,15 @@ class ClueInterrogationService:
         """Кто может проверять подлинность улик по флагу способности персонажа."""
         return bool(v.can_verify_clues)
 
-    def crack_real_night_outing(self, speaker: Character, tag: str = "Шантаж") -> Optional[str]:
+    def crack_real_night_outing(self, speaker: Character, tag: str = "Шантаж") -> str | None:
         """Извлекает конкретную проверку чужого ночного алиби, записывая факт в блокнот."""
         night_day = max(0, self.state.day - 1)
         candidates = [
-            c for c in self.state.characters.values()
-            if c.alive and not c.exiled and c.char_id != speaker.char_id
+            c
+            for c in self.state.characters.values()
+            if c.alive
+            and not c.exiled
+            and c.char_id != speaker.char_id
             and not will_cover_for(speaker, c, self.state.proven_cult_ids)
         ]
         candidates.sort(key=lambda c: 0 if c.layer2_faction == "cult" else 1)
@@ -53,7 +56,9 @@ class ClueInterrogationService:
                 if loc_type in ("shrine", "bakery", "glade"):
                     detail = f"уходил(а) на {dir_word} просеку с тяжёлым мешком и воском"
                 elif loc_type in ("barn", "cellar", "shed"):
-                    detail = f"пробирался(лась) к {dir_word} заимке с бидонами — похоже, гнали спирт"
+                    detail = (
+                        f"пробирался(лась) к {dir_word} заимке с бидонами — похоже, гнали спирт"
+                    )
                 else:
                     detail = f"был(а) вне дома ({label.lower()})"
                 self.state.facts.append(
@@ -71,7 +76,7 @@ class ClueInterrogationService:
                 return f"Если проверишь {c.name} за {half}-ю половину ночи — дома его(её) не было: {detail}!"
         return None
 
-    def build_blackmail_payload(self, v: Character, clue_id: Optional[str]) -> Tuple[str, str]:
+    def build_blackmail_payload(self, v: Character, clue_id: str | None) -> tuple[str, str]:
         clue = self.state.clues.get(clue_id or "")
         if not clue:
             return TACTIC_RESPONSES["blackmail_success"]
@@ -111,8 +116,12 @@ class ClueInterrogationService:
                     break
 
             peers = [
-                c for c in self.state.characters.values()
-                if c.alive and not c.exiled and c.layer2_faction == "cult" and c.char_id != v.char_id
+                c
+                for c in self.state.characters.values()
+                if c.alive
+                and not c.exiled
+                and c.layer2_faction == "cult"
+                and c.char_id != v.char_id
             ]
             if peers:
                 leader = next((p for p in peers if p.is_faction_leader), peers[0])
@@ -167,7 +176,9 @@ class ClueInterrogationService:
         elif clue.category == "clan_secret":
             prefix = f"Чёрт с тобой, знаешь уже... Да, у нас свои дела: {v.secret}"
         else:
-            prefix = f"Ладно, только в район рапорт не отправляй! Вот вся правда про меня: {v.secret}"
+            prefix = (
+                f"Ладно, только в район рапорт не отправляй! Вот вся правда про меня: {v.secret}"
+            )
 
         outing_leak = self.crack_real_night_outing(v, tag="Выдано при шантаже")
         if outing_leak:
@@ -210,8 +221,8 @@ class ClueInterrogationService:
                     self.state.gromov_notes.append(note)
             msg = (
                 "Я проверил(а) бумагу и следы: материал подлинный, следы давние. Можете приобщать к делу."
-                if verdict else
-                "Товарищ начальник, это грубая фальшивка! Улику подбросили совсем недавно — почерк и свежие чернила выдают инсценировку."
+                if verdict
+                else "Товарищ начальник, это грубая фальшивка! Улику подбросили совсем недавно — почерк и свежие чернила выдают инсценировку."
             )
             self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="neutral" if verdict else "afraid")
             return
@@ -300,7 +311,12 @@ class ClueInterrogationService:
             self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
             return
 
-        if clue.is_planted and clue.verified_by_archivist is False and v.layer2_role == "Глава Культа" and not already_shown:
+        if (
+            clue.is_planted
+            and clue.verified_by_archivist is False
+            and v.layer2_role == "Глава Культа"
+            and not already_shown
+        ):
             shift_composure(v, -22)
             self.bus.publish(
                 "SHOW_DIALOGUE",
@@ -322,7 +338,9 @@ class ClueInterrogationService:
             return False
 
         pairs = find_contradiction_pairs_for_char(self.state.facts, v.char_id)
-        matched_pair = next((p for p in pairs if p[0].fact_id == fact_id or p[1].fact_id == fact_id), None)
+        matched_pair = next(
+            (p for p in pairs if p[0].fact_id == fact_id or p[1].fact_id == fact_id), None
+        )
         if not matched_pair and fact.subject_id == v.char_id:
             for other in self.state.facts:
                 if other.fact_id != fact.fact_id and check_facts_contradiction(fact, other):
@@ -366,7 +384,11 @@ class ClueInterrogationService:
                     if sc and sc[1] in ("shrine", "bakery", "glade"):
                         cult_ray = sc[0]
                         break
-                if v.char_id in self.state.proven_cult_ids or len(pairs) >= 2 or v.nerve_state == "cracked":
+                if (
+                    v.char_id in self.state.proven_cult_ids
+                    or len(pairs) >= 2
+                    or v.nerve_state == "cracked"
+                ):
                     if cult_ray > 0:
                         self.state.known_cult_site_ray = cult_ray
                     reply = random.choice(CONFRONTATION_REPLIES["cult_cracked"])
@@ -382,7 +404,9 @@ class ClueInterrogationService:
             sin_entry = f"Алиби подтверждено ({v.name}): {v.secret}"
             if sin_entry not in v.background_notes:
                 v.background_notes.append(sin_entry)
-            reply = format_line(random.choice(CONFRONTATION_REPLIES["peaceful_cleared"]), secret=v.secret)
+            reply = format_line(
+                random.choice(CONFRONTATION_REPLIES["peaceful_cleared"]), secret=v.secret
+            )
             outing = self.crack_real_night_outing(v, tag="Очная ставка")
             if outing:
                 reply = f"{reply}\n\nЗато видел кое-что поважнее: {outing}"

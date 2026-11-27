@@ -1,6 +1,7 @@
 """Интерфейс дежурной части: координатор левого протокола, правой папки, заявления и модальных окон."""
 
 import arcade
+
 from core.entities import Character, DialogueChoice, DialogueTopic, GameState, WindowIncident
 from core.rules import (
     get_nerve_tier_label,
@@ -56,7 +57,9 @@ class DutyHUD:
         self.current_mood: str = "neutral"
         self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
         # Кэшируем лимит звонков один раз, чтобы не читать конфиг каждый кадр
-        self._daily_call_limit = int(get_game_config().get("balance", {}).get("daily_call_limit", 6))
+        self._daily_call_limit = int(
+            get_game_config().get("balance", {}).get("daily_call_limit", 6)
+        )
 
         w_cfg = layout if isinstance(layout, dict) else get_window_layout()
         self.dialogue_rect = _rect_tuple(w_cfg.get("dialogue_box"), DutyHUD.dialogue_rect)
@@ -64,7 +67,10 @@ class DutyHUD:
         self.folder_rect = _rect_tuple(f_cfg, DutyHUD.folder_rect)
         tab_h = int(f_cfg.get("tab_h", 24)) if isinstance(f_cfg, dict) else 24
         tab_labels = f_cfg.get("tabs") if isinstance(f_cfg, dict) else None
-        inc_cfg = _rect_tuple(w_cfg.get("incident_box"), (self.dialogue_rect[0], self.dialogue_rect[1] + self.dialogue_rect[3] + 16, 320, 128))
+        inc_cfg = _rect_tuple(
+            w_cfg.get("incident_box"),
+            (self.dialogue_rect[0], self.dialogue_rect[1] + self.dialogue_rect[3] + 16, 320, 128),
+        )
         ctrl_cfg = w_cfg.get("hud_controls", {})
 
         dx, dy, dw, dh = self.dialogue_rect
@@ -72,76 +78,186 @@ class DutyHUD:
 
         top_pos = ctrl_cfg.get("hud_top_pos", [28, SCREEN_HEIGHT - 30])
         toast_pos = ctrl_cfg.get("sys_toast_pos", [SCREEN_WIDTH // 2, SCREEN_HEIGHT - 30])
-        cam_rect = _rect_tuple(ctrl_cfg.get("toggle_cam_btn"), (SCREEN_WIDTH - 346, SCREEN_HEIGHT - 46, 158, 34))
-        end_rect = _rect_tuple(ctrl_cfg.get("end_day_btn"), (SCREEN_WIDTH - 180, SCREEN_HEIGHT - 46, 164, 34))
-        shoot_rect = _rect_tuple(ctrl_cfg.get("shoot_btn"), (1048, self.folder_rect[1] + self.folder_rect[3] + 44, 208, 38))
+        cam_rect = _rect_tuple(
+            ctrl_cfg.get("toggle_cam_btn"), (SCREEN_WIDTH - 346, SCREEN_HEIGHT - 46, 158, 34)
+        )
+        end_rect = _rect_tuple(
+            ctrl_cfg.get("end_day_btn"), (SCREEN_WIDTH - 180, SCREEN_HEIGHT - 46, 164, 34)
+        )
+        shoot_rect = _rect_tuple(
+            ctrl_cfg.get("shoot_btn"),
+            (1048, self.folder_rect[1] + self.folder_rect[3] + 44, 208, 38),
+        )
 
         self.hud_top = CrispText(
-            "", int(top_pos[0]), int(top_pos[1]), PALETTE["ink"], 12,
-            width=410, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "",
+            int(top_pos[0]),
+            int(top_pos[1]),
+            PALETTE["ink"],
+            12,
+            width=410,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.sys_toast = CrispText(
-            "", int(toast_pos[0]), int(toast_pos[1]), PALETTE["red_dim"], 13,
-            width=442, anchor_x="center", anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "",
+            int(toast_pos[0]),
+            int(toast_pos[1]),
+            PALETTE["red_dim"],
+            13,
+            width=442,
+            anchor_x="center",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.toast_timer = 0.0
 
         self.visitor_name_lbl = CrispText(
-            "", dx + 20, d_top - 10, PALETTE["red_dim"], 13,
-            width=342, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "",
+            dx + 20,
+            d_top - 10,
+            PALETTE["red_dim"],
+            13,
+            width=342,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.trust_lbl = CrispText(
-            "", dx + 368, d_top - 8, PALETTE["ink_soft"], 12,
-            width=160, anchor_x="left", anchor_y="center", bold=True, font_name=FONT_BOOK,
+            "",
+            dx + 368,
+            d_top - 8,
+            PALETTE["ink_soft"],
+            12,
+            width=160,
+            anchor_x="left",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_BOOK,
         )
         self.nerve_lbl = CrispText(
-            "", dx + 534, d_top - 8, PALETTE["ink_soft"], 12,
-            width=154, anchor_x="left", anchor_y="center", bold=True, font_name=FONT_BOOK,
+            "",
+            dx + 534,
+            d_top - 8,
+            PALETTE["ink_soft"],
+            12,
+            width=154,
+            anchor_x="left",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_BOOK,
         )
         self.empty_window_lbl = CrispText(
-            "ОКОШКО ДЕЖУРНОЙ ЧАСТИ", dx + 20, d_top - 10, PALETTE["red_dim"], 13,
-            width=342, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "ОКОШКО ДЕЖУРНОЙ ЧАСТИ",
+            dx + 20,
+            d_top - 10,
+            PALETTE["red_dim"],
+            13,
+            width=342,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.empty_calls_lbl = CrispText(
-            "", dx + dw - 14, d_top - 10, PALETTE["ink_soft"], 12,
-            width=260, anchor_x="right", anchor_y="center", bold=True, font_name=FONT_MONO,
+            "",
+            dx + dw - 14,
+            d_top - 10,
+            PALETTE["ink_soft"],
+            12,
+            width=260,
+            anchor_x="right",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
 
         self.toggle_cam_btn = UIButton(
-            *cam_rect, "Стол [S]", "toggle_cam",
-            bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"],
-            border_color=PALETTE["folder_dark"], text_color=PALETTE["ink"], font_size=12, font_name=FONT_HEADER,
+            *cam_rect,
+            "Стол [S]",
+            "toggle_cam",
+            bg_color=PALETTE["paper_dark"],
+            hover_color=PALETTE["paper"],
+            border_color=PALETTE["folder_dark"],
+            text_color=PALETTE["ink"],
+            font_size=12,
+            font_name=FONT_HEADER,
             tooltip_text="Перейти к оперстолу [S] / окошку [W]. Быстро: [N] Журнал, [M] Карта, [T] Телефон.",
         )
         self.end_day_btn = UIButton(
-            *end_rect, "Конец смены >>", "end_day",
-            bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
-            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER,
+            *end_rect,
+            "Конец смены >>",
+            "end_day",
+            bg_color=PALETTE["red_dim"],
+            hover_color=PALETTE["stamp_red"],
+            border_color=PALETTE["gold"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_HEADER,
         )
         self.shoot_btn = UIButton(
-            *shoot_rect, "ВЫСТРЕЛ", "shoot",
-            bg_color=PALETTE["stamp_red"], hover_color=(190, 42, 34),
-            border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=14, font_name=FONT_POSTER,
+            *shoot_rect,
+            "ВЫСТРЕЛ",
+            "shoot",
+            bg_color=PALETTE["stamp_red"],
+            hover_color=(190, 42, 34),
+            border_color=PALETTE["gold"],
+            text_color=PALETTE["paper"],
+            font_size=14,
+            font_name=FONT_POSTER,
         )
         self.shoot_btn.visible = False
 
         inc_x, inc_y, inc_w, inc_h = inc_cfg
         self._incident_box = (inc_x, inc_y, inc_w, inc_h)
         self.incident_hdr = CrispText(
-            "ЗАЯВЛЕНИЕ ДЕЖУРНОМУ", inc_x + 14, inc_y + inc_h - 18, PALETTE["red_dim"], 12,
-            width=inc_w - 28, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            "ЗАЯВЛЕНИЕ ДЕЖУРНОМУ",
+            inc_x + 14,
+            inc_y + inc_h - 18,
+            PALETTE["red_dim"],
+            12,
+            width=inc_w - 28,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.incident_title = CrispText(
-            "", inc_x + 14, inc_y + inc_h - 40, PALETTE["ink"], 12, width=inc_w - 28, multiline=True, max_lines=4,
-            anchor_y="top", bold=True, font_name=FONT_BODY,
+            "",
+            inc_x + 14,
+            inc_y + inc_h - 40,
+            PALETTE["ink"],
+            12,
+            width=inc_w - 28,
+            multiline=True,
+            max_lines=4,
+            anchor_y="top",
+            bold=True,
+            font_name=FONT_BODY,
         )
         self.inc_accept_btn = TypewriterActionItem(
-            inc_x + 12, inc_y + 12, 140, 26, "Принять в дело", "inc_accept",
-            font_size=12, font_name=FONT_MONO, align="center", bold=True,
+            inc_x + 12,
+            inc_y + 12,
+            140,
+            26,
+            "Принять в дело",
+            "inc_accept",
+            font_size=12,
+            font_name=FONT_MONO,
+            align="center",
+            bold=True,
         )
         self.inc_reject_btn = TypewriterActionItem(
-            inc_x + 164, inc_y + 12, 140, 26, "Отклонить", "inc_reject",
-            danger=True, font_size=12, font_name=FONT_MONO, align="center",
+            inc_x + 164,
+            inc_y + 12,
+            140,
+            26,
+            "Отклонить",
+            "inc_reject",
+            danger=True,
+            font_size=12,
+            font_name=FONT_MONO,
+            align="center",
         )
         self.active_incident: WindowIncident | None = None
 
@@ -363,7 +479,10 @@ class DutyHUD:
             draw_trust_bar(dx + 368, d_top - 26, 146, 8, self.current_visitor.player_relation)
             self.nerve_lbl.draw()
             draw_composure_bar(
-                dx + 534, d_top - 26, 150, 8,
+                dx + 534,
+                d_top - 26,
+                150,
+                8,
                 getattr(self.current_visitor, "composure", 100),
                 getattr(self.current_visitor, "nerve_state", "calm"),
             )
@@ -386,7 +505,10 @@ class DutyHUD:
         self.hud_top.draw()
 
         self.toggle_cam_btn.draw()
-        if getattr(self.state, "unseen_gromov", False) or int(getattr(self.state, "unseen_clues_count", 0)) > 0:
+        if (
+            getattr(self.state, "unseen_gromov", False)
+            or int(getattr(self.state, "unseen_clues_count", 0)) > 0
+        ):
             dot_x = self.toggle_cam_btn.x + self.toggle_cam_btn.w - 8
             dot_y = self.toggle_cam_btn.y + self.toggle_cam_btn.h - 8
             arcade.draw_circle_filled(dot_x, dot_y, 5, PALETTE["stamp_red"])

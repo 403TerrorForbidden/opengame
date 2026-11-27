@@ -13,44 +13,44 @@ logger = get_logger(__name__)
 
 # Палитра позднего СССР (1986): пожелтевшая архивная бумага, тёмно-коричневый картон, сургуч, бакелит, сукно
 PALETTE = {
-    "paper":        (234, 224, 184),  # #EAE0B8 тёплая пожелтевшая бумага
-    "paper_dark":   (216, 199, 148),  # #D8C794 состаренный картон / неактивный ярлычок
-    "paper_aged":   (226, 213, 170),  # промежуточный архивный лист
-    "paper_rule":   (174, 158, 124),  # тонкая линовка бланка
-    "margin_red":   (166, 62, 50),    # красное поле скоросшивателя
-    "folder":       (188, 164, 118),  # тёплый переплётный картон
-    "folder_dark":  (102, 74, 48),    # тёмно-коричневая рамка папки
-    "ink":          (28, 22, 17),     # чернила (глубокий коричнево-чёрный)
-    "ink_soft":     (82, 68, 52),     # выцветшие чернила / карандаш
-    "stamp_red":    (158, 34, 28),    # канцелярская сургучная / мастичная печать
-    "red_dim":      (124, 30, 24),
-    "gold":         (192, 152, 68),
-    "shadow":       (14, 12, 10),
-    "banner_red":   (112, 24, 20),
-    "panel_dark":   (20, 20, 18),
-    "slate_dark":   (26, 28, 25),
-    "slate_btn":    (44, 48, 41),
-    "slate_hover":  (64, 70, 58),
+    "paper": (234, 224, 184),  # #EAE0B8 тёплая пожелтевшая бумага
+    "paper_dark": (216, 199, 148),  # #D8C794 состаренный картон / неактивный ярлычок
+    "paper_aged": (226, 213, 170),  # промежуточный архивный лист
+    "paper_rule": (174, 158, 124),  # тонкая линовка бланка
+    "margin_red": (166, 62, 50),  # красное поле скоросшивателя
+    "folder": (188, 164, 118),  # тёплый переплётный картон
+    "folder_dark": (102, 74, 48),  # тёмно-коричневая рамка папки
+    "ink": (28, 22, 17),  # чернила (глубокий коричнево-чёрный)
+    "ink_soft": (82, 68, 52),  # выцветшие чернила / карандаш
+    "stamp_red": (158, 34, 28),  # канцелярская сургучная / мастичная печать
+    "red_dim": (124, 30, 24),
+    "gold": (192, 152, 68),
+    "shadow": (14, 12, 10),
+    "banner_red": (112, 24, 20),
+    "panel_dark": (20, 20, 18),
+    "slate_dark": (26, 28, 25),
+    "slate_btn": (44, 48, 41),
+    "slate_hover": (64, 70, 58),
     "slate_border": (102, 96, 80),
-    "baize":        (36, 64, 47),
-    "baize_hover":  (50, 86, 64),
-    "bakelite":     (34, 29, 25),
-    "bakelite_hi":  (58, 50, 42),
-    "amber_dial":   (232, 178, 84),
-    "vfd_green":    (138, 214, 148),  # люминофор шкалы и индикатора советской рации
-    "vfd_bg":       (18, 28, 22),
+    "baize": (36, 64, 47),
+    "baize_hover": (50, 86, 64),
+    "bakelite": (34, 29, 25),
+    "bakelite_hi": (58, 50, 42),
+    "amber_dial": (232, 178, 84),
+    "vfd_green": (138, 214, 148),  # люминофор шкалы и индикатора советской рации
+    "vfd_bg": (18, 28, 22),
 }
 
 # Советские ретро-шрифты с засечками и машинописный моноширинный
-FONT_POSTER    = ("Russo One", "PT Serif", "DejaVu Serif")
-FONT_DISPLAY   = ("Oranienbaum", "PT Serif", "Georgia", "DejaVu Serif")
-FONT_BOOK      = ("PT Serif", "Oranienbaum", "Georgia", "DejaVu Serif")
-FONT_HAND      = ("Marck Script", "PT Serif", "Georgia", "DejaVu Serif")
+FONT_POSTER = ("Russo One", "PT Serif", "DejaVu Serif")
+FONT_DISPLAY = ("Oranienbaum", "PT Serif", "Georgia", "DejaVu Serif")
+FONT_BOOK = ("PT Serif", "Oranienbaum", "Georgia", "DejaVu Serif")
+FONT_HAND = ("Marck Script", "PT Serif", "Georgia", "DejaVu Serif")
 FONT_CONDENSED = ("PT Sans Narrow", "Russo One", "PT Serif", "DejaVu Serif")
-FONT_SANS      = ("PT Serif", "Oranienbaum", "Georgia", "DejaVu Serif")
-FONT_HEADER    = ("PT Serif", "Oranienbaum", "Russo One", "DejaVu Serif")
-FONT_BODY      = ("PT Serif", "Georgia", "Liberation Serif", "DejaVu Serif")
-FONT_MONO      = ("PT Mono", "Courier Prime", "Courier New", "Liberation Mono", "DejaVu Sans Mono")
+FONT_SANS = ("PT Serif", "Oranienbaum", "Georgia", "DejaVu Serif")
+FONT_HEADER = ("PT Serif", "Oranienbaum", "Russo One", "DejaVu Serif")
+FONT_BODY = ("PT Serif", "Georgia", "Liberation Serif", "DejaVu Serif")
+FONT_MONO = ("PT Mono", "Courier Prime", "Courier New", "Liberation Mono", "DejaVu Sans Mono")
 
 
 def clip_text(text: str, max_chars: int) -> str:
@@ -70,7 +70,9 @@ def color_luminance(rgb: tuple[int, ...]) -> float:
     return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
 
 
-def compute_disabled_button_colors(bg_color: tuple[int, ...]) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]:
+def compute_disabled_button_colors(
+    bg_color: tuple[int, ...],
+) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]:
     """Подбирает контрастные (bg, border, text) для неактивной кнопки в зависимости от её светлоты."""
     base_luma = color_luminance(bg_color)
     if base_luma >= 135:

@@ -1,7 +1,11 @@
-from typing import Optional
 from core.entities import Clue, GameState
 from core.event_bus import EventBus
-from core.rules import check_facts_contradiction, get_dominant_faction, is_faction_hostile, shift_faction_relation
+from core.rules import (
+    check_facts_contradiction,
+    get_dominant_faction,
+    is_faction_hostile,
+    shift_faction_relation,
+)
 from data.db_manager import DatabaseManager
 from data.dialogue_db import HAYLOFT_ATMOSPHERE, HAYLOFT_SCENES
 
@@ -81,7 +85,9 @@ class DeskAndEveningController:
             return False
         agent.orders.clear()
         agent.orders[half] = {"action": action, "target_id": target_id, "lethal": lethal}
-        self.bus.publish("DETECTIVE_ORDER_SET", agent_id=agent_id, half=half, action=action, target_id=target_id)
+        self.bus.publish(
+            "DETECTIVE_ORDER_SET", agent_id=agent_id, half=half, action=action, target_id=target_id
+        )
         return True
 
     def buy_in_shop(self, item_name: str) -> bool:
@@ -90,6 +96,7 @@ class DeskAndEveningController:
 
     def get_ammo_cost(self) -> int:
         from data.config_loader import get_game_config
+
         bal = get_game_config().get("balance", {})
         base_cost = int(bal.get("ammo_cost_base", 2))
         hostile_cost = int(bal.get("ammo_cost_hostile", 3))
@@ -104,6 +111,7 @@ class DeskAndEveningController:
                 return False, "За вечер по блату можно достать только 1 патрон!"
             cost = self.get_ammo_cost()
             from data.config_loader import get_game_config
+
             base_cost = int(get_game_config().get("balance", {}).get("ammo_cost_base", 2))
             if self.state.vodka < cost:
                 extra_msg = " (самогонщики взвинтили цену)" if cost > base_cost else ""
@@ -121,7 +129,7 @@ class DeskAndEveningController:
         self.bus.publish("SHOP_PURCHASED", item=item_name, vodka_left=self.state.vodka)
         return True, f"Приобретено в сельпо: {item_name}."
 
-    def go_to_hayloft(self, target_id: str) -> Optional[str]:
+    def go_to_hayloft(self, target_id: str) -> str | None:
         if self.state.hayloft_visited_tonight:
             return None
         target = self.state.characters.get(target_id)
@@ -148,8 +156,12 @@ class DeskAndEveningController:
 
             cultist = next(
                 (
-                    c for c in self.state.characters.values()
-                    if c.alive and not c.exiled and c.layer2_faction == "cult" and c.char_id != target.char_id
+                    c
+                    for c in self.state.characters.values()
+                    if c.alive
+                    and not c.exiled
+                    and c.layer2_faction == "cult"
+                    and c.char_id != target.char_id
                 ),
                 None,
             )
@@ -181,7 +193,11 @@ class DeskAndEveningController:
         if not target or not target.alive or target.exiled:
             return False, "Цель недоступна."
         killer = next(
-            (c for c in self.state.characters.values() if c.can_be_hired_as_killer() and c.char_id != target_id),
+            (
+                c
+                for c in self.state.characters.values()
+                if c.can_be_hired_as_killer() and c.char_id != target_id
+            ),
             None,
         )
         if not killer:
@@ -191,10 +207,15 @@ class DeskAndEveningController:
             killer.memory_flags = []
         used_kills = [f for f in killer.memory_flags if f.startswith("psycho_kill:")]
         if len(used_kills) >= 2:
-            return False, "Контакт отказывается брать новый заказ — в посёлке уже слишком неспокойно после прежних расправ."
+            return (
+                False,
+                "Контакт отказывается брать новый заказ — в посёлке уже слишком неспокойно после прежних расправ.",
+            )
 
         killer.memory_flags.append(f"psycho_kill:{target_id}")
-        self.state.psycho_blackmail_stage = int(getattr(self.state, "psycho_blackmail_stage", 0)) + 1
+        self.state.psycho_blackmail_stage = (
+            int(getattr(self.state, "psycho_blackmail_stage", 0)) + 1
+        )
         self.state.vodka -= 1
         target.alive = False
         if target.layer2_faction != "cult":
@@ -217,10 +238,12 @@ class DeskAndEveningController:
             )
 
         self.bus.publish("PSYCHO_ASSASSINATION", killer_name=killer.name, target_name=target.name)
-        self.bus.publish("CULTIST_ELIMINATED", char_id=target.char_id, was_cult=(target.layer2_faction == "cult"))
+        self.bus.publish(
+            "CULTIST_ELIMINATED", char_id=target.char_id, was_cult=(target.layer2_faction == "cult")
+        )
         return True, f"Тайный союзник устранил {target.name} в сумерках."
 
-    def check_anonymous_note_completion(self) -> Optional[str]:
+    def check_anonymous_note_completion(self) -> str | None:
         note = self.state.active_note
         if not note or note.completed:
             return None
@@ -230,9 +253,12 @@ class DeskAndEveningController:
             return None
 
         done = False
-        if note.action_type == "arrest_kpz" and target.in_kpz:
-            done = True
-        elif note.action_type == "search_home" and any(c.discovered_by_player for c in target.home_clues):
+        if (
+            note.action_type == "arrest_kpz"
+            and target.in_kpz
+            or note.action_type == "search_home"
+            and any(c.discovered_by_player for c in target.home_clues)
+        ):
             done = True
 
         if done:

@@ -8,8 +8,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
+from dataclasses import dataclass
 
 
 @dataclass
@@ -88,7 +88,10 @@ class LayoutItem:
         return left <= px <= right and top <= py <= bottom
 
     def center(self) -> tuple[float, float]:
-        return self.x - self.w * self.anchor_x + self.w * 0.5, self.y - self.h * self.anchor_y + self.h * 0.5
+        return (
+            self.x - self.w * self.anchor_x + self.w * 0.5,
+            self.y - self.h * self.anchor_y + self.h * 0.5,
+        )
 
 
 class Container:

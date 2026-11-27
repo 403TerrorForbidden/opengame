@@ -1,7 +1,5 @@
-from typing import Dict, List
-
 # Реакции на падение самообладания / рост нервозности (без грубых клише)
-NERVE_MODIFIER_LINES: Dict[str, List[str]] = {
+NERVE_MODIFIER_LINES: dict[str, list[str]] = {
     "calm": [
         "Держится ровно, отвечает обдуманно и подбирает слова.",
         "Спокоен, взгляд цепкий, голос не дрожит.",
@@ -22,7 +20,7 @@ NERVE_MODIFIER_LINES: Dict[str, List[str]] = {
 
 # Контекстные ветвящиеся вопросы для 3 верхних кнопок допроса (вместо шаблонных «О себе / Беседа / По душам»).
 # Каждый топик содержит заглавный вопрос, ответ жителя и варианты продолжения диалога (branch choices).
-BASE_TOPICS_BY_CHAR: Dict[str, dict] = {
+BASE_TOPICS_BY_CHAR: dict[str, dict] = {
     "chairman": {
         "slot1_label": "Проверить складские накладные",
         "slot1_title": "Проверить складские накладные на муку и свечи",
@@ -410,7 +408,7 @@ BASE_TOPICS_BY_CHAR: Dict[str, dict] = {
         ],
     },
 }
-ARC_STAGE_PROMPTS: Dict[int, dict] = {
+ARC_STAGE_PROMPTS: dict[int, dict] = {
     0: {
         "label_prefix": "Завести личный разговор",
         "title_prefix": "Расспросить о жизни в «Заре-12» и Громове",

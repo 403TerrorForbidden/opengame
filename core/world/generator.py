@@ -1,16 +1,16 @@
 import random
-from typing import Dict, List
-from ..models.entities import Character, DetectiveAgent, GameState, Sighting, StatementFact
-from ..night_sim import generate_daily_incidents
+
 from data.dialogues import CULT_TRAIT_CATALOG, GROMOV_CHAPTERS
 from data.roster_db import ROSTER_BLUEPRINTS
 
+from ..models.entities import Character, DetectiveAgent, GameState, Sighting, StatementFact
+from ..night_sim import generate_daily_incidents
 
 _MOON_ROLES = ["Перевозчик", "Травник-варщик", "Сбытчик", "Связной", "Сторож"]
 _INTEL_ROLES = ["Связной кружка", "Хранитель книг", "Лекарь кружка", "Архивист", "Читатель"]
 
 
-def _assign_house_locations(chars: Dict[str, Character], map_objects: List[dict]) -> None:
+def _assign_house_locations(chars: dict[str, Character], map_objects: list[dict]) -> None:
     houses = [o for o in map_objects if o.get("type") == "house"]
     for idx, ch in enumerate(chars.values()):
         ch.house_index = idx + 1
@@ -27,7 +27,7 @@ def _assign_house_locations(chars: Dict[str, Character], map_objects: List[dict]
             ch.house_y = 200.0 + (idx // 4) * 160.0
 
 
-def _roll_psychotypes(chars: Dict[str, Character]) -> None:
+def _roll_psychotypes(chars: dict[str, Character]) -> None:
     for ch in chars.values():
         ch.bravery = random.randint(*ch.bravery_range)
         ch.resilience = random.randint(*ch.resilience_range)
@@ -67,7 +67,9 @@ def _cult_leader_fit(c: Character) -> float:
 
 
 def _cult_member_fit(c: Character) -> float:
-    base = (10 - c.bravery) * 0.35 + c.resilience * 0.95 + c.greed * 0.75 + c.intelligence * 0.65 + 2.5
+    base = (
+        (10 - c.bravery) * 0.35 + c.resilience * 0.95 + c.greed * 0.75 + c.intelligence * 0.65 + 2.5
+    )
     if c.char_id == "chairman":
         base *= 0.72
     return max(1.0, base)
@@ -80,7 +82,7 @@ def _psycho_fit(c: Character) -> float:
     return max(1.0, base)
 
 
-def _weighted_pick(pool: List[Character], weight_fn, exclude: set) -> Character | None:
+def _weighted_pick(pool: list[Character], weight_fn, exclude: set) -> Character | None:
     avail = [c for c in pool if c.char_id not in exclude]
     if not avail:
         return None
@@ -95,7 +97,7 @@ def _weighted_pick(pool: List[Character], weight_fn, exclude: set) -> Character 
     return avail[-1]
 
 
-def _assign_layer1_factions(chars: Dict[str, Character]) -> None:
+def _assign_layer1_factions(chars: dict[str, Character]) -> None:
     """Стат-взвешенная вероятностная рандомизация layer1 для всех 11 жителей (включая председателя)."""
     candidates = list(chars.values())
     used: set[str] = set()
@@ -133,7 +135,7 @@ def _assign_layer1_factions(chars: Dict[str, Character]) -> None:
             c.layer1_role = random.choice(_INTEL_ROLES)
 
 
-def _assign_layer2_roles(chars: Dict[str, Character]) -> None:
+def _assign_layer2_roles(chars: dict[str, Character]) -> None:
     """Стат-взвешенное назначение 3 культистов и Психа (50%) среди всех жителей без клонирования статов."""
     candidates = list(chars.values())
     used: set[str] = set()
@@ -178,7 +180,7 @@ def _assign_layer2_roles(chars: Dict[str, Character]) -> None:
         ch.layer2_role = "Мирный житель"
 
 
-def _assign_observable_traits(chars: Dict[str, Character]) -> None:
+def _assign_observable_traits(chars: dict[str, Character]) -> None:
     """Назначает 3 отличительные приметы культистам и 2 ложных бытовых приметы мирным жителям."""
     all_traits = list(CULT_TRAIT_CATALOG.keys())
     random.shuffle(all_traits)
@@ -197,7 +199,7 @@ def _assign_observable_traits(chars: Dict[str, Character]) -> None:
         decoy.false_lead_trait = t_code
 
 
-def _assign_social_ties(chars: Dict[str, Character]) -> None:
+def _assign_social_ties(chars: dict[str, Character]) -> None:
     """Формирует плотную сеть родственных/дружеских и враждебных связей, усложняющую слепое прикрытие."""
     females = [c for c in chars.values() if c.gender == "F"]
     males = [c for c in chars.values() if c.gender == "M"]
@@ -267,7 +269,8 @@ def _assign_social_ties(chars: Dict[str, Character]) -> None:
 def _seed_zero_night(state: GameState) -> None:
     dir_map = {1: "на запад", 2: "на север", 3: "на восток"}
     cult_walkers = [
-        c for c in state.characters.values()
+        c
+        for c in state.characters.values()
         if c.layer2_faction == "cult" and c.layer2_role != "Глава Культа"
     ]
     observers = [c for c in state.characters.values() if c.layer2_faction == "peaceful"]
@@ -310,7 +313,7 @@ def _seed_zero_night(state: GameState) -> None:
     generate_daily_incidents(state)
 
 
-def create_new_game(map_objects: List[dict] | None = None) -> GameState:
+def create_new_game(map_objects: list[dict] | None = None) -> GameState:
     state = GameState()
     state.cult_site_index = random.randint(0, 2)
     for bp in ROSTER_BLUEPRINTS:
@@ -348,12 +351,17 @@ def create_new_game(map_objects: List[dict] | None = None) -> GameState:
         state.clues[home_clue.clue_id] = home_clue
 
     state.detectives["veteran"] = DetectiveAgent(
-        agent_id="veteran", name="Оперуполномоченный Илья (Ветеран)", experience=8, stealth=4, combat=9
+        agent_id="veteran",
+        name="Оперуполномоченный Илья (Ветеран)",
+        experience=8,
+        stealth=4,
+        combat=9,
     )
     state.detectives["rookie"] = DetectiveAgent(
         agent_id="rookie", name="Стажёр Костя (Новичок)", experience=3, stealth=8, combat=3
     )
     from ..night.story_director import seed_story_leads
+
     seed_story_leads(state)
     _seed_zero_night(state)
     return state

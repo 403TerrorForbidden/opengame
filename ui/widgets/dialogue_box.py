@@ -33,22 +33,48 @@ class TypewriterDialogueBox:
 
         self.stamp_text = CrispText(
             "ПРОТОКОЛ // ЗАРЯ-12",
-            self.x + self.w - 16, self.y + 11, hint_col, 12,
-            anchor_x="right", anchor_y="bottom", bold=True, font_name=FONT_MONO,
+            self.x + self.w - 16,
+            self.y + 11,
+            hint_col,
+            12,
+            anchor_x="right",
+            anchor_y="bottom",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.speaker_text = CrispText(
-            "", self.x + 28, hdr_y, hdr_col, 13,
+            "",
+            self.x + 28,
+            hdr_y,
+            hdr_col,
+            13,
             width=max(140, int(self.w - 60)),
-            anchor_y="center", bold=True, font_name=FONT_HEADER,
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.body_text = CrispText(
-            "", self.x + 28, self.y + self.h - 42, body_col, 14,
-            width=max(160, int(self.w - 56)), multiline=True, anchor_y="top", font_name=FONT_BODY,
+            "",
+            self.x + 28,
+            self.y + self.h - 42,
+            body_col,
+            14,
+            width=max(160, int(self.w - 56)),
+            multiline=True,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
         self.page_hint_text = CrispText(
-            "", self.x + 28, self.y + 11, PALETTE["red_dim"] if not self.dark_mode else PALETTE["amber_dial"], 12,
+            "",
+            self.x + 28,
+            self.y + 11,
+            PALETTE["red_dim"] if not self.dark_mode else PALETTE["amber_dial"],
+            12,
             width=max(140, int(self.w - 230)),
-            anchor_x="left", anchor_y="bottom", bold=True, font_name=FONT_MONO,
+            anchor_x="left",
+            anchor_y="bottom",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.max_lines = self._compute_max_lines()
 
@@ -84,7 +110,9 @@ class TypewriterDialogueBox:
     def _sync_page_hint(self) -> None:
         if len(self.pages) > 1:
             if self.page_idx + 1 < len(self.pages):
-                self.page_hint_text.text = f"ЛИСТ {self.page_idx + 1}/{len(self.pages)} · [ПРОБЕЛ >>]"
+                self.page_hint_text.text = (
+                    f"ЛИСТ {self.page_idx + 1}/{len(self.pages)} · [ПРОБЕЛ >>]"
+                )
             else:
                 self.page_hint_text.text = f"ЛИСТ {self.page_idx + 1}/{len(self.pages)}"
         else:
@@ -134,7 +162,9 @@ class TypewriterDialogueBox:
             arcade.draw_lrbt_rectangle_outline(ix, ix + iw, iy, iy + ih, PALETTE["slate_border"], 1)
             arcade.draw_line(ix + 12, iy + ih - 34, ix + iw - 12, iy + ih - 34, (58, 56, 48), 1)
         else:
-            draw_dossier_panel(self.x, self.y, self.w, self.h, title_bar=True, ruled=True, margin_line=True)
+            draw_dossier_panel(
+                self.x, self.y, self.w, self.h, title_bar=True, ruled=True, margin_line=True
+            )
 
         if self.speaker_text.text:
             self.speaker_text.draw()
@@ -153,12 +183,26 @@ class AchievementBanner:
         self.screen_h = screen_h
         self.timer = 0.0
         self.title_txt = CrispText(
-            "", round(screen_w - 395), round(screen_h - 82), PALETTE["red_dim"], 13,
-            width=365, bold=True, font_name=FONT_HEADER,
+            "",
+            round(screen_w - 395),
+            round(screen_h - 82),
+            PALETTE["red_dim"],
+            13,
+            width=365,
+            bold=True,
+            font_name=FONT_HEADER,
         )
         self.desc_txt = CrispText(
-            "", round(screen_w - 395), round(screen_h - 106), PALETTE["ink"], 12,
-            width=365, multiline=True, max_lines=3, anchor_y="top", font_name=FONT_BODY,
+            "",
+            round(screen_w - 395),
+            round(screen_h - 106),
+            PALETTE["ink"],
+            12,
+            width=365,
+            multiline=True,
+            max_lines=3,
+            anchor_y="top",
+            font_name=FONT_BODY,
         )
 
     def show(self, title: str, desc: str) -> None:
@@ -189,8 +233,15 @@ class InkStampEffect:
         self.label = ""
         self.color = PALETTE["stamp_red"]
         self._text = CrispText(
-            "", self.cx, self.cy, self.color, 18,
-            anchor_x="center", anchor_y="center", bold=True, font_name=FONT_POSTER,
+            "",
+            self.cx,
+            self.cy,
+            self.color,
+            18,
+            anchor_x="center",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_POSTER,
         )
 
     def trigger(self, label: str, is_positive: bool = True) -> None:

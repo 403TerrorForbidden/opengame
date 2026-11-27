@@ -1,5 +1,7 @@
 from pathlib import Path
+
 import arcade
+
 from controllers.desk_and_evening_ctrl import DeskAndEveningController
 from controllers.game_flow_ctrl import GameFlowController
 from controllers.interrogation_ctrl import InterrogationController
@@ -54,7 +56,9 @@ class DetectiveGameWindow(arcade.Window):
 
     def open_main_menu(self) -> None:
         self.audio.stop_current()
-        self.show_view(StartMenuView(self.flow_ctrl, self.db, self._on_session_ready, loader=self.loader))
+        self.show_view(
+            StartMenuView(self.flow_ctrl, self.db, self._on_session_ready, loader=self.loader)
+        )
 
     def _on_session_ready(self, state: GameState) -> None:
         self.inter_ctrl = InterrogationController(self.bus, state)
@@ -76,7 +80,9 @@ class DetectiveGameWindow(arcade.Window):
     def _on_game_ended(self, _ev) -> None:
         self.audio.stop_current()
         if self.flow_ctrl.state:
-            self.show_view(EndingView(self.flow_ctrl.state, self.open_main_menu, loader=self.loader))
+            self.show_view(
+                EndingView(self.flow_ctrl.state, self.open_main_menu, loader=self.loader)
+            )
 
     def _switch_to_phase(self, phase: str) -> None:
         state = self.flow_ctrl.state
@@ -90,18 +96,34 @@ class DetectiveGameWindow(arcade.Window):
         if phase == "intro":
             self.show_view(IntroCutsceneView(self.loader, self.audio, self.flow_ctrl.finish_intro))
         elif phase == "morning_report":
-            self.show_view(MorningReportView(state, self.audio, self.flow_ctrl.finish_morning_report, loader=self.loader))
+            self.show_view(
+                MorningReportView(
+                    state, self.audio, self.flow_ctrl.finish_morning_report, loader=self.loader
+                )
+            )
         elif phase == "morning_council":
-            self.show_view(CourtView(state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio))
+            self.show_view(
+                CourtView(
+                    state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio
+                )
+            )
         elif phase == "day_duty":
             self.show_view(
                 DutyView(
-                    self.bus, state, self.repo, self.loader, self.audio,
-                    self.flow_ctrl, self.inter_ctrl, self.desk_ctrl
+                    self.bus,
+                    state,
+                    self.repo,
+                    self.loader,
+                    self.audio,
+                    self.flow_ctrl,
+                    self.inter_ctrl,
+                    self.desk_ctrl,
                 )
             )
         elif phase == "evening":
-            self.show_view(EveningView(state, self.loader, self.audio, self.flow_ctrl, self.desk_ctrl))
+            self.show_view(
+                EveningView(state, self.loader, self.audio, self.flow_ctrl, self.desk_ctrl)
+            )
         elif phase == "ending":
             self.audio.stop_current()
             self.show_view(EndingView(state, self.open_main_menu, loader=self.loader))

@@ -1,24 +1,31 @@
 """Генерация входящих жалоб и заявлений на дневную смену."""
 
 import random
-from typing import List
 
 from ..models.entities import GameState, WindowIncident
 from ..rules import get_living_residents
 
-def generate_daily_incidents(state: GameState) -> List[WindowIncident]:
+
+def generate_daily_incidents(state: GameState) -> list[WindowIncident]:
     """Генерирует 1-2 входящие жалобы/заявления у окошка на текущую смену."""
     state.daily_incidents.clear()
     living = [c for c in get_living_residents(state) if not c.in_kpz]
     if len(living) < 3:
         return []
 
-    incidents: List[WindowIncident] = []
+    incidents: list[WindowIncident] = []
     used_visitors: set[str] = set()
 
     # 1. Если у кого-то из живых есть враг — возможен навет или конфликт на почве личной неприязни
     enemy_pair = next(
-        ((c, state.characters[c.enemy_ids[0]]) for c in living if c.enemy_ids and c.enemy_ids[0] in state.characters and state.characters[c.enemy_ids[0]].alive and not state.characters[c.enemy_ids[0]].exiled),
+        (
+            (c, state.characters[c.enemy_ids[0]])
+            for c in living
+            if c.enemy_ids
+            and c.enemy_ids[0] in state.characters
+            and state.characters[c.enemy_ids[0]].alive
+            and not state.characters[c.enemy_ids[0]].exiled
+        ),
         None,
     )
     if enemy_pair:
@@ -57,7 +64,11 @@ def generate_daily_incidents(state: GameState) -> List[WindowIncident]:
             title = "Заявление о мелкой краже"
         elif kind == "noise_complaint":
             target_ray = random.choice((1, 2, 3))
-            sector_txt = {1: "на западной тропе за сараями", 2: "на северной просеке за фермой", 3: "на восточной дороге к мельнице"}[target_ray]
+            sector_txt = {
+                1: "на западной тропе за сараями",
+                2: "на северной просеке за фермой",
+                3: "на восточной дороге к мельнице",
+            }[target_ray]
             txt = (
                 f"Всю ночь {sector_txt} скрипела телега и мелькал фонарь. Люди шепчутся про просеку. "
                 f"Если пошлёте наряд в этот сектор, я дам вам запасной ключ от своей кладовой для осмотра."

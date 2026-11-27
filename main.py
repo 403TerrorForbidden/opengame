@@ -8,6 +8,7 @@ from core.entities import GameState
 from core.event_bus import EventBus
 from core.logging_config import get_logger
 from data.asset_loader import AsyncAssetLoader
+from data.config_loader import get_game_config
 from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
 from ui.views.court_view import CourtView
@@ -18,9 +19,10 @@ from ui.views.menu_and_ending_view import EndingView, StartMenuView
 from ui.views.morning_report_view import MorningReportView
 from ui.widgets import register_soviet_fonts
 
-SCREEN_WIDTH = 1280
-SCREEN_HEIGHT = 720
-SCREEN_TITLE = "Свидетели Колобка — Совхоз «Заря-12» (1986)"
+_SCREEN_CFG = get_game_config().get("screen", {})
+SCREEN_WIDTH = int(_SCREEN_CFG.get("width", 1280))
+SCREEN_HEIGHT = int(_SCREEN_CFG.get("height", 720))
+SCREEN_TITLE = str(_SCREEN_CFG.get("title", "Свидетели Колобка — Совхоз «Заря-12» (1986)"))
 
 logger = get_logger(__name__)
 

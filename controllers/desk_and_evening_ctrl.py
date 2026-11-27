@@ -89,18 +89,24 @@ class DeskAndEveningController:
         return ok
 
     def get_ammo_cost(self) -> int:
+        from data.config_loader import get_game_config
+        bal = get_game_config().get("balance", {})
+        base_cost = int(bal.get("ammo_cost_base", 2))
+        hostile_cost = int(bal.get("ammo_cost_hostile", 3))
         dom = get_dominant_faction(self.state)
         if dom == "moonshiners" and is_faction_hostile(self.state, "moonshiners"):
-            return 3
-        return 2
+            return hostile_cost
+        return base_cost
 
     def buy_in_shop_detailed(self, item_name: str) -> tuple[bool, str]:
         if item_name == "Патроны":
             if self.state.ammo_bought_tonight:
                 return False, "За вечер по блату можно достать только 1 патрон!"
             cost = self.get_ammo_cost()
+            from data.config_loader import get_game_config
+            base_cost = int(get_game_config().get("balance", {}).get("ammo_cost_base", 2))
             if self.state.vodka < cost:
-                extra_msg = " (самогонщики взвинтили цену)" if cost > 2 else ""
+                extra_msg = " (самогонщики взвинтили цену)" if cost > base_cost else ""
                 return False, f"Для обмена на 1 патрон требуется {cost} бутылки водки{extra_msg}!"
             self.state.vodka -= cost
             self.state.bullets += 1

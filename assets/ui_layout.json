@@ -1,0 +1,540 @@
+{
+  "screen": {
+    "width": 1280,
+    "height": 720
+  },
+  "start_menu": {
+    "margin": 26,
+    "banner_title_pos": [
+      640,
+      672
+    ],
+    "banner_sub_pos": [
+      640,
+      642
+    ],
+    "title_pos": [
+      640,
+      552
+    ],
+    "title_line_pos": [
+      640,
+      510
+    ],
+    "btn_rect": [
+      425,
+      396,
+      430,
+      44
+    ],
+    "btn_step": 54,
+    "brief_btn": [
+      470,
+      178,
+      340,
+      36
+    ],
+    "epigraph_pos": [
+      640,
+      134
+    ],
+    "footer_pos": [
+      640,
+      98
+    ],
+    "info_pos": [
+      640,
+      74
+    ],
+    "stamp_pos": [
+      1124,
+      566
+    ],
+    "emblem_pos": [
+      1124,
+      566
+    ]
+  },
+  "intro": {
+    "frame_rect": [
+      0,
+      0,
+      1280,
+      720
+    ],
+    "text_panel_rect": [
+      140,
+      68,
+      1000,
+      150
+    ],
+    "title_pos": [
+      640,
+      192
+    ],
+    "text_pos": [
+      640,
+      162
+    ],
+    "hint_pos": [
+      640,
+      32
+    ],
+    "next_btn": [
+      490,
+      20,
+      300,
+      44
+    ],
+    "skip_btn": [
+      1085,
+      664,
+      170,
+      36
+    ]
+  },
+  "morning_report": {
+    "paper_rect": [
+      155,
+      274,
+      970,
+      322
+    ],
+    "calendar_pos": [
+      34,
+      598
+    ],
+    "danger_title_pos": [
+      698,
+      652
+    ],
+    "sheet_header_pos": [
+      188,
+      579
+    ],
+    "report_pos": [
+      188,
+      544
+    ],
+    "page_info_pos": [
+      1102,
+      286
+    ],
+    "findings_box": [
+      155,
+      166,
+      970,
+      98
+    ],
+    "findings_header_pos": [
+      188,
+      244
+    ],
+    "findings_pos": [
+      188,
+      222
+    ],
+    "note_box": [
+      155,
+      76,
+      970,
+      80
+    ],
+    "note_pos": [
+      188,
+      144
+    ],
+    "page_btn": [
+      155,
+      20,
+      270,
+      42
+    ],
+    "next_btn": [
+      460,
+      20,
+      390,
+      42
+    ]
+  },
+  "court": {
+    "header_pos": [
+      24,
+      696
+    ],
+    "standing_pos": [
+      24,
+      669
+    ],
+    "feedback_pos": [
+      640,
+      612
+    ],
+    "calendar_pos": [
+      1172,
+      548
+    ],
+    "console_rect": [
+      0,
+      0,
+      1280,
+      196
+    ],
+    "dossier_panel": [
+      14,
+      14,
+      800,
+      172
+    ],
+    "sel_pos": [
+      32,
+      166
+    ],
+    "log_pos": [
+      32,
+      136
+    ],
+    "exile_btn": [
+      830,
+      134,
+      424,
+      40
+    ],
+    "present_clue_btn": [
+      830,
+      82,
+      424,
+      40
+    ],
+    "to_duty_btn": [
+      830,
+      24,
+      424,
+      44
+    ],
+    "picker_title_pos": [
+      640,
+      524
+    ]
+  },
+  "evening": {
+    "top_bar_pos": [
+      28,
+      698
+    ],
+    "note_panel": [
+      28,
+      584,
+      1224,
+      80
+    ],
+    "roster_panel": [
+      28,
+      92,
+      444,
+      478
+    ],
+    "roster_origin": [
+      52,
+      496
+    ],
+    "roster_row_step": 36,
+    "action_panel": [
+      490,
+      92,
+      436,
+      478
+    ],
+    "open_radio_btn": [
+      504,
+      292,
+      408,
+      36
+    ],
+    "hayloft_btn": [
+      504,
+      248,
+      408,
+      36
+    ],
+    "psycho_btn": [
+      504,
+      204,
+      408,
+      36
+    ],
+    "raid_btn": [
+      504,
+      102,
+      408,
+      38
+    ],
+    "shop_panel": [
+      940,
+      92,
+      312,
+      478
+    ],
+    "shop_origin": [
+      952,
+      392
+    ],
+    "shop_row_step": 36,
+    "calendar_pos": [
+      1148,
+      108
+    ],
+    "status_pos": [
+      956,
+      290
+    ],
+    "start_night_btn": [
+      906,
+      24,
+      346,
+      44
+    ]
+  },
+  "raid": {
+    "top_bar_pos": [
+      28,
+      698
+    ],
+    "paper_rect": [
+      210,
+      104,
+      860,
+      520
+    ],
+    "calendar_pos": [
+      44,
+      564
+    ],
+    "sheet_title_pos": [
+      640,
+      606
+    ],
+    "briefing_pos": [
+      240,
+      566
+    ],
+    "allies_pos": [
+      240,
+      488
+    ],
+    "stage_btn_rect": [
+      240,
+      224,
+      800,
+      40
+    ],
+    "stage_btn_gap": 48,
+    "back_btn": [
+      460,
+      44,
+      360,
+      40
+    ]
+  },
+  "hayloft": {
+    "title_pos": [
+      640,
+      674
+    ],
+    "text_panel": [
+      150,
+      82,
+      980,
+      168
+    ],
+    "body_pos": [
+      640,
+      236
+    ],
+    "page_pos": [
+      1110,
+      96
+    ],
+    "back_btn": [
+      460,
+      24,
+      360,
+      44
+    ]
+  },
+  "ending": {
+    "margin": 26,
+    "header_pos": [
+      640,
+      618
+    ],
+    "desc_pos": [
+      482,
+      590
+    ],
+    "grif_pos": [
+      48,
+      674
+    ],
+    "photo_frame": [
+      918,
+      408,
+      306,
+      194
+    ],
+    "seal_pos": [
+      1132,
+      96
+    ],
+    "sheet_btn": [
+      72,
+      42,
+      330,
+      44
+    ],
+    "arcs_page_btn": [
+      416,
+      42,
+      224,
+      44
+    ],
+    "menu_btn": [
+      654,
+      42,
+      276,
+      44
+    ]
+  },
+  "notebook_overlay": {
+    "margin": 18,
+    "close_btn": [
+      1084,
+      652,
+      148,
+      34
+    ],
+    "tabs_y": 608,
+    "tab_h": 28,
+    "tab_specs": [
+      [
+        "tab:dossier",
+        56,
+        224,
+        "1. Досье жителей"
+      ],
+      [
+        "tab:leads",
+        288,
+        224,
+        "2. Улики и зацепки"
+      ],
+      [
+        "tab:board",
+        520,
+        232,
+        "3. Совет посёлка"
+      ],
+      [
+        "tab:gromov",
+        760,
+        232,
+        "4. Записки Громова"
+      ],
+      [
+        "tab:facts",
+        1000,
+        230,
+        "5. Протокол и сверка"
+      ]
+    ],
+    "compare_btn": [
+      492,
+      48,
+      340,
+      38
+    ],
+    "auto_contradict_btn": [
+      474,
+      48,
+      412,
+      36
+    ],
+    "tooltip_bg": [
+      492,
+      98,
+      728,
+      102
+    ]
+  },
+  "phone_overlay": {
+    "box_w": 840,
+    "box_h": 604,
+    "close_btn_offset": [
+      250,
+      256,
+      146,
+      36
+    ],
+    "confirm_btn_offset": [
+      56,
+      -270,
+      340,
+      44
+    ],
+    "list_offset": [
+      -358,
+      196,
+      388,
+      32
+    ],
+    "list_step": 42
+  },
+  "radio_overlay": {
+    "box_w": 880,
+    "box_h": 592,
+    "vfd_padding": [
+      32,
+      436,
+      290,
+      48
+    ],
+    "switch_start_offset_y": 230,
+    "switch_step": 56,
+    "close_btn_offset": [
+      32,
+      14,
+      404,
+      38
+    ],
+    "target_x_offset": 464,
+    "target_w": 376,
+    "target_start_y_offset": 394,
+    "target_step": 33
+  },
+  "map_overlay": {
+    "close_btn": [
+      1105,
+      666,
+      150,
+      38
+    ],
+    "tracks_btn": [
+      26,
+      666,
+      290,
+      38
+    ],
+    "sector_lbl_pos": [
+      332,
+      685
+    ],
+    "map_title_pos": [
+      66,
+      628
+    ],
+    "legend_pos": [
+      640,
+      54
+    ]
+  }
+}

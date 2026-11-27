@@ -1,0 +1,210 @@
+"""Сервис приветствий посетителей у окошка и обработки входящих заявлений/жалоб."""
+
+from collections import defaultdict
+import random
+from typing import Optional, Tuple
+
+from controllers.clue_interrogation_service import ClueInterrogationService
+from core.entities import Character, GameState, StatementFact, WindowIncident
+from core.event_bus import EventBus
+from core.rules import clamp
+from data.dialogue_db import (
+    ARCHIVIST_VERIFY_HINT,
+    INTIMIDATED_WITNESS_LINES,
+    get_unjustified_reaction,
+    pick_greeting,
+)
+
+
+class IncidentService:
+    """Формирует приветствия у окошка с учётом контекста и разрешает входящие инциденты."""
+
+    def __init__(self, bus: EventBus, state: GameState, clue_service: ClueInterrogationService):
+        self.bus = bus
+        self.state = state
+        self.clue_service = clue_service
+        self._recent_greetings: dict[str, list[str]] = defaultdict(list)
+
+    def pick_greeting_no_repeat(self, ch: Character) -> Tuple[str, str]:
+        recent = self._recent_greetings[ch.char_id]
+        last = ("", "neutral")
+        for _ in range(5):
+            greeting, emo = pick_greeting(ch.char_id, ch.player_relation)
+            last = (greeting, emo)
+            if greeting not in recent:
+                break
+        recent.append(last[0])
+        if len(recent) > 2:
+            recent.pop(0)
+        return last
+
+    def build_opening_greeting(
+        self, ch: Character, incident: Optional[WindowIncident]
+    ) -> Tuple[str, str]:
+        greeting, emo = self.pick_greeting_no_repeat(ch)
+
+        if self.state.unjustified_victims and not ch.is_faction_leader and ch.player_relation < 55:
+            victim_name = random.choice(self.state.unjustified_victims)
+            victim = next(
+                (c for c in self.state.characters.values() if c.name == victim_name),
+                None,
+            )
+            is_love = bool(victim and victim.char_id == ch.love_id)
+            is_friend = bool(victim and victim.char_id in ch.friend_ids)
+            is_enemy = bool(victim and victim.char_id in ch.enemy_ids)
+
+            reaction = get_unjustified_reaction(
+                ch.bravery, ch.intelligence, ch.greed,
+                is_love, is_friend, is_enemy,
+                victim_name,
+            )
+            return f"{reaction} {greeting}", "angry"
+
+        if ch.intimidated_by_cult:
+            return random.choice(INTIMIDATED_WITNESS_LINES), "afraid"
+
+        if incident is not None:
+            return f"{incident.text}", ("angry" if incident.kind == "enemy_accusation" else "neutral")
+
+        gift_flag = f"moon_gift_d{self.state.day}"
+        if not hasattr(ch, "memory_flags") or ch.memory_flags is None:
+            ch.memory_flags = []
+        if (
+            ch.layer1_faction == "moonshiners"
+            and ch.layer2_faction != "cult"
+            and ch.player_relation >= 45
+            and gift_flag not in ch.memory_flags
+            and random.random() < 0.50
+        ):
+            ch.memory_flags.append(gift_flag)
+            if random.random() < 0.55:
+                self.state.vodka += 1
+                gift_note = "Держи бутылку первача — от меня лично, по дружбе."
+            else:
+                item = random.choice(["Тушёнка", "Книга"])
+                self.state.gifts.append(item)
+                gift_note = f"Вот тебе {item.lower()} — пригодится."
+            return f"{greeting} {gift_note}", "happy"
+
+        if self.clue_service.can_verify(ch) and ch.player_relation >= 15 and random.random() < 0.45:
+            return f"{greeting} {ARCHIVIST_VERIFY_HINT}", emo
+
+        if ch.layer2_faction == "psycho" and ch.psycho_revealed and int(getattr(self.state, "psycho_blackmail_stage", 0)) >= 1:
+            return (
+                f"{greeting} Помнишь наше ночное дело, начальник? Кровь не смывается... теперь мы в одной упряжке.",
+                "afraid" if ch.player_relation < 80 else "neutral",
+            )
+
+        ritual = int(getattr(self.state, "ritual_progress", 0))
+        if ritual >= 75 and ch.layer2_faction == "cult":
+            return f"{greeting} Слышишь, как печь на просеке гудит? Закваска вот-вот поднимется...", "happy"
+        if ritual >= 55 and ch.layer2_faction != "cult" and random.random() < 0.35:
+            return f"{greeting} У коровы утром молоко с кислинкой пошло, и из леса сладким дымом тянет...", "afraid"
+
+        return greeting, emo
+
+    def resolve_incident(self, v: Character, inc: WindowIncident, accept: bool) -> bool:
+        inc.resolved = True
+        subj = self.state.characters.get(inc.subject_id)
+        night_day = max(0, self.state.day - 1)
+
+        if inc.kind == "enemy_accusation":
+            if accept and subj:
+                v.player_relation = clamp(v.player_relation + 6)
+                subj.player_relation = clamp(subj.player_relation - 8)
+                fact = StatementFact(
+                    fact_id=f"inc_acc_{inc.incident_id}",
+                    speaker_id=v.char_id,
+                    subject_id=subj.char_id,
+                    day=night_day,
+                    half=2,
+                    ray=1,
+                    location_type="sighting",
+                    summary=f"[Заявление: {v.name}] Утверждает, что {subj.name} ходил с мешком на запад к просеке",
+                    is_lie=(subj.layer2_faction != "cult"),
+                )
+                if not any(f.fact_id == fact.fact_id for f in self.state.facts):
+                    self.state.facts.append(fact)
+                reply = "Хорошо, что записали в журнал! Проверьте его, товарищ начальник, не спускайте на тормозах."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 6)
+                if subj:
+                    subj.player_relation = clamp(subj.player_relation + 4)
+                reply = "Не верите мне — дело ваше. Только когда беда грянет, вспомните мои слова."
+                emo = "angry"
+
+        elif inc.kind == "noise_complaint":
+            if accept:
+                v.player_relation = clamp(v.player_relation + 8)
+                v.has_key = True
+                self.state.patrol_boost_ray = inc.target_ray or (v.house_ray or 2)
+                self.state.village_anger = max(0, self.state.village_anger - 3)
+                reply = (
+                    f"Спасибо, товарищ начальник! Дозор в секторе {self.state.patrol_boost_ray} лишним не будет. "
+                    "Вот запасной ключ от моих сеней — осмотрите, если понадобится."
+                )
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 5)
+                reply = "Понятно. Значит, самим придётся засов покрепче закрывать."
+                emo = "neutral"
+
+        elif inc.kind == "theft_report":
+            if accept and subj:
+                v.player_relation = clamp(v.player_relation + 7)
+                subj.player_relation = clamp(subj.player_relation - 6)
+                self.state.pending_theft_check = subj.char_id
+                self.state.village_anger = max(0, self.state.village_anger - 2)
+                fact = StatementFact(
+                    fact_id=f"inc_sig_{inc.incident_id}",
+                    speaker_id=v.char_id,
+                    subject_id=subj.char_id,
+                    day=night_day,
+                    half=1,
+                    ray=subj.house_ray,
+                    location_type="errand",
+                    summary=f"[Заявление: {v.name}] Подозревает {subj.name} в пропаже свечей; назначена проверка кладовой",
+                    is_lie=False,
+                )
+                if not any(f.fact_id == fact.fact_id for f in self.state.facts):
+                    self.state.facts.append(fact)
+                reply = "Ордер оформлен. Ночью загляните в его кладовую — посмотрите, что там припрятано."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 5)
+                if subj:
+                    subj.player_relation = clamp(subj.player_relation + 4)
+                reply = "Ну и ладно, будем сами за своим хозяйством глядеть."
+                emo = "neutral"
+
+        else:
+            if accept and subj:
+                v.player_relation = clamp(v.player_relation + 7)
+                subj.player_relation = clamp(subj.player_relation - 6)
+                self.state.village_anger = max(0, self.state.village_anger - 2)
+                fact = StatementFact(
+                    fact_id=f"inc_sig_{inc.incident_id}",
+                    speaker_id=v.char_id,
+                    subject_id=subj.char_id,
+                    day=night_day,
+                    half=1,
+                    ray=subj.house_ray,
+                    location_type="errand",
+                    summary=f"[Жалоба: {v.name}] Заметил(а) {subj.name} возле сараев в 1-ю пол. ночи",
+                    is_lie=False,
+                )
+                if not any(f.fact_id == fact.fact_id for f in self.state.facts):
+                    self.state.facts.append(fact)
+                reply = "Расписку поставил(а). Надеюсь, найдёте, куда добро из посёлка уплывает."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 5)
+                if subj:
+                    subj.player_relation = clamp(subj.player_relation + 4)
+                reply = "Ну и ладно, будем сами за своим хозяйством глядеть."
+                emo = "neutral"
+
+        self.bus.publish("INCIDENT_RESOLVED", incident_id=inc.incident_id, accepted=accept)
+        self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
+        return True

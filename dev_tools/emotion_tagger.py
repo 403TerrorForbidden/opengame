@@ -2,8 +2,12 @@ import tkinter as tk
 from pathlib import Path
 from PIL import Image, ImageTk
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-ASSET_DIR = ROOT_DIR / "assets" if (ROOT_DIR / "assets").exists() else ROOT_DIR / "asset"
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
+
+ASSET_DIR = find_asset_root()
 CHARS_DIR = ASSET_DIR / "game_ready"
 
 EMOTIONS = [

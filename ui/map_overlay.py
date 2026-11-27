@@ -3,7 +3,8 @@ import math
 import arcade
 
 from core.entities import GameState
-from data.repositories import DEFAULT_VILLAGE_OBJECTS
+from data.config_defaults import DEFAULT_VILLAGE_OBJECTS
+from data.config_loader import get_ui_layout_section
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -23,7 +24,8 @@ class MapOverlay:
 
     def __init__(self, map_texture: arcade.Texture | None, map_data: dict, state: GameState, screen_w: int, screen_h: int):
         self.texture = map_texture
-        objs = map_data.get("objects") if isinstance(map_data, dict) else None
+        self.map_data = map_data if isinstance(map_data, dict) else {}
+        objs = self.map_data.get("objects")
         self.objects: list[dict] = list(objs) if objs else list(DEFAULT_VILLAGE_OBJECTS)
         self.state = state
         self.screen_w = screen_w
@@ -32,27 +34,34 @@ class MapOverlay:
         self.show_tracks = True
         self.tooltip = HoverTooltip(screen_w, screen_h)
 
+        lay = get_ui_layout_section("map_overlay")
+        cb = lay.get("close_btn", [screen_w - 175, screen_h - 54, 150, 38])
+        tb = lay.get("tracks_btn", [26, screen_h - 54, 290, 38])
+        sl_pos = lay.get("sector_lbl_pos", [332, screen_h - 35])
+        mt_pos = lay.get("map_title_pos", [66, screen_h - 92])
+        lg_pos = lay.get("legend_pos", [screen_w // 2, 54])
+
         self.close_btn = UIButton(
-            screen_w - 175, screen_h - 54, 150, 38, "Закрыть (ESC)", "close",
+            int(cb[0]), int(cb[1]), int(cb[2]), int(cb[3]), "Закрыть (ESC)", "close",
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
             border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_BOOK,
         )
         self.tracks_btn = UIButton(
-            26, screen_h - 54, 290, 38, "Следы по блокноту: ВКЛ", "toggle_tracks",
+            int(tb[0]), int(tb[1]), int(tb[2]), int(tb[3]), "Следы по блокноту: ВКЛ", "toggle_tracks",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"],
             border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_BOOK,
         )
         self.sector_lbl = CrispText(
-            "", 332, screen_h - 35, PALETTE["amber_dial"], 13,
+            "", int(sl_pos[0]), int(sl_pos[1]), PALETTE["amber_dial"], 13,
             width=755, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.map_title_lbl = CrispText(
             "ТОПОГРАФИЧЕСКАЯ СХЕМА // СОВХОЗ «ЗАРЯ-12» · М 1:10 000",
-            66, screen_h - 92, PALETTE["red_dim"], 13, width=680, bold=True, font_name=FONT_MONO,
+            int(mt_pos[0]), int(mt_pos[1]), PALETTE["red_dim"], 13, width=680, bold=True, font_name=FONT_MONO,
         )
         self.legend_lbl = CrispText(
             "■ Изба жителя   ◆ Объект интеллигенции   ● Точка артели   ▲ Сектор культа   ★ Пост МВД",
-            screen_w // 2, 54, PALETTE["ink_soft"], 12, width=screen_w - 140, anchor_x="center", bold=True, font_name=FONT_MONO,
+            int(lg_pos[0]), int(lg_pos[1]), PALETTE["ink_soft"], 12, width=screen_w - 140, anchor_x="center", bold=True, font_name=FONT_MONO,
         )
         self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, width=552, bold=True, font_name=FONT_HEADER)
         self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, multiline=True, max_lines=6, width=552, anchor_y="top", font_name=FONT_BODY)
@@ -171,7 +180,8 @@ class MapOverlay:
             arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2, rad * 1.4, (*PALETTE["ink_soft"], 95), 1)
             arcade.draw_ellipse_outline(cx_r, cy_r, rad * 2.8, rad * 1.9, (*PALETTE["ink_soft"], 65), 1)
 
-        hq_x, hq_y = 640, 320
+        hq_raw = self.map_data.get("hq_pos", [640, 320])
+        hq_x, hq_y = round(float(hq_raw[0])), round(float(hq_raw[1]))
         for tx, ty in ((175, 475), (640, 605), (1075, 295)):
             arcade.draw_line(hq_x, hq_y, tx, ty, (*PALETTE["ink_soft"], 110), 1)
 

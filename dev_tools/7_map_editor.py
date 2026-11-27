@@ -1,16 +1,22 @@
 import io
-import json
 import math
 import arcade
 from pathlib import Path
 from PIL import Image, ImageDraw
-from prop_styler import stylize_prop_with_shadow
+
+try:
+    from dev_tools._common import find_asset_root, load_json_file, save_json_file_atomic
+except ImportError:
+    from _common import find_asset_root, load_json_file, save_json_file_atomic
+
+try:
+    from dev_tools.prop_styler import stylize_prop_with_shadow
+except ImportError:
+    from prop_styler import stylize_prop_with_shadow
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 SCREEN_TITLE = "Топографический редактор карты 'Заря-12' — Дорога в участок и справки"
-
-BASE_DIR = Path(__file__).resolve().parent
 
 SYMBOL_TYPES = (
     ("house", "Изба жителя", "civilian"),
@@ -39,16 +45,11 @@ RESIDENT_HOUSES = (
     ("Фельдшер Павел", "Служебное жильё местного медика. В окне часто горит свет допоздна."),
 )
 
-def find_asset_root():
-    for name in ["asset", "assets"]:
-        p = BASE_DIR / name
-        if p.exists():
-            return p
-    return BASE_DIR / "assets"
 
 def clean_title(title: str) -> str:
     head, _, _ = title.partition("(")
     return head.strip()
+
 
 def get_resident_pair(idx: int):
     target = idx % len(RESIDENT_HOUSES)
@@ -56,6 +57,7 @@ def get_resident_pair(idx: int):
         if i == target:
             return pair
     return ("Житель", "Жилой дом посёлка.")
+
 
 class TopoMapEditorView(arcade.View):
     def __init__(self):
@@ -68,6 +70,7 @@ class TopoMapEditorView(arcade.View):
 
         self.cx = 520.0
         self.cy = 370.0
+        self.hq_pos = [640.0, 320.0]
         self.ray_ang_1 = 142.0
         self.ray_ang_2 = 32.0
         self.ray_ang_3 = -65.0
@@ -180,10 +183,10 @@ class TopoMapEditorView(arcade.View):
 
     def load_or_init_map(self):
         if self.map_json_path.exists():
-            with open(self.map_json_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            data = load_json_file(self.map_json_path, {})
             self.cx = data.get("cx", self.cx)
             self.cy = data.get("cy", self.cy)
+            self.hq_pos = data.get("hq_pos", [640.0, 320.0])
             self.ray_ang_1 = data.get("ray_ang_1", self.ray_ang_1)
             self.ray_ang_2 = data.get("ray_ang_2", self.ray_ang_2)
             self.ray_ang_3 = data.get("ray_ang_3", self.ray_ang_3)
@@ -368,13 +371,17 @@ class TopoMapEditorView(arcade.View):
 
     def save_map(self):
         data = {
-            "cx": self.cx, "cy": self.cy,
-            "ray_ang_1": self.ray_ang_1, "ray_ang_2": self.ray_ang_2,
-            "ray_ang_3": self.ray_ang_3, "ray_ang_4": self.ray_ang_4,
-            "rays": self.rays, "objects": self.objects,
+            "cx": self.cx,
+            "cy": self.cy,
+            "hq_pos": self.hq_pos,
+            "ray_ang_1": self.ray_ang_1,
+            "ray_ang_2": self.ray_ang_2,
+            "ray_ang_3": self.ray_ang_3,
+            "ray_ang_4": self.ray_ang_4,
+            "rays": self.rays,
+            "objects": self.objects,
         }
-        with open(self.map_json_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+        save_json_file_atomic(self.map_json_path, data)
         self.render_pil_map(apply_style=True).save(self.map_png_path, format="PNG")
         print(f"💾 Интерактивная карта сохранена: {self.map_png_path}")
 

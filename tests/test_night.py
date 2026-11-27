@@ -66,7 +66,7 @@ def run_night_diagnostics():
         print(f"• От фракции [{state.active_note.sender_faction}]: {state.active_note.text}")
 
     assert state.day == 2, "День должен был переключиться на 2"
-    assert state.phase == "morning_council", "Фаза должна стать morning_council"
+    assert state.phase == "morning_report", "Фаза должна стать morning_report"
     print("\n✅ Все тесты Ночной Симуляции (Этап 2) прошли без ошибок!")
 
 

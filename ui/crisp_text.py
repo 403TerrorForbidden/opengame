@@ -20,7 +20,18 @@ except ImportError:  # pragma: no cover
     ImageFont = None  # type: ignore
 
 
-FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+def _get_font_dir() -> Path:
+    try:
+        from data.config_loader import get_asset_dir
+        cand = get_asset_dir() / "fonts"
+        if cand.exists():
+            return cand
+    except Exception:
+        pass
+    return Path(__file__).resolve().parent.parent / "assets" / "fonts"
+
+
+FONT_DIR = _get_font_dir()
 
 # Карта локальных TTF-файлов (обычный, жирный, курсив)
 FONT_FILE_MAP: dict[str, tuple[str, str, str]] = {
@@ -72,6 +83,7 @@ def resolve_font_path(
     italic: bool = False,
 ) -> Path | None:
     """Подбирает локальный TTF из assets/fonts/ с учётом семейства и начертания."""
+    font_dir = _get_font_dir()
     names: list[str] = []
     if isinstance(font_name, str):
         names = [font_name]
@@ -82,15 +94,15 @@ def resolve_font_path(
     for name in names:
         triple = FONT_FILE_MAP.get(name)
         if triple:
-            candidate = FONT_DIR / triple[idx]
+            candidate = font_dir / triple[idx]
             if candidate.exists():
                 return candidate
-            fallback = FONT_DIR / triple[0]
+            fallback = font_dir / triple[0]
             if fallback.exists():
                 return fallback
 
     default_name = "PTSerif-Bold.ttf" if bold else ("PTSerif-Italic.ttf" if italic else "PTSerif-Regular.ttf")
-    default_path = FONT_DIR / default_name
+    default_path = font_dir / default_name
     if default_path.exists():
         return default_path
     return None

@@ -3,7 +3,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageEnhance, ImageOps, ImageTk
 
-BASE_DIR = Path(__file__).resolve().parent
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
 
 PALETTES = {
     "Настольная лампа (Тёплый)": ((18, 12, 8), (235, 200, 145)),
@@ -12,12 +15,9 @@ PALETTES = {
     "Старое досье (Сепия)": ((28, 16, 8), (240, 210, 155)),
 }
 
+
 def find_asset_dir():
-    for name in ["asset", "assets"]:
-        p = BASE_DIR / name
-        if p.exists():
-            return p
-    return BASE_DIR / "assets"
+    return find_asset_root()
 
 class WindowCutoutEditor:
     def __init__(self, root):
@@ -29,15 +29,15 @@ class WindowCutoutEditor:
         asset_root = find_asset_dir()
         self.raw_dir = asset_root / "raw_props"
         self.out_dir = asset_root / "props_ready"
-        self.raw_dir.mkdir(parents=True, exist_ok=True)
-        self.out_dir.mkdir(parents=True, exist_ok=True)
 
         self.files = self.scan_files()
         self.idx = 0
         self.orig_rgba = None
         self.work_rgba = None
+        self.work_preview_rgba = None
         self.final_rgba = None
         self.tk_photo = None
+        self._update_job = None
 
         self.drag_start = None
         self.temp_rect_id = None
@@ -59,6 +59,8 @@ class WindowCutoutEditor:
             self.info_lbl.config(text=f"Кинь фото окошка в папку: {self.raw_dir}")
 
     def scan_files(self):
+        if not self.raw_dir.exists():
+            return []
         exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
         return sorted([p for p in self.raw_dir.rglob("*") if p.is_file() and p.suffix.lower() in exts])
 
@@ -111,10 +113,28 @@ class WindowCutoutEditor:
 
         self.root.bind("<s>", lambda e: self.save_image())
         self.root.bind("<S>", lambda e: self.save_image())
+
     def add_slider(self, parent, var, label, f_min, f_max, res):
         tk.Label(parent, text=label, fg="#ddd", bg="#1e1e1e", font=("Arial", 9)).pack(anchor="w", pady=(4, 0))
         tk.Scale(parent, variable=var, from_=f_min, to=f_max, resolution=res, orient=tk.HORIZONTAL,
-                 bg="#1e1e1e", fg="white", highlightthickness=0, troughcolor="#333", command=lambda v: self.update_image()).pack(fill=tk.X)
+                 bg="#1e1e1e", fg="white", highlightthickness=0, troughcolor="#333", command=lambda v: self._schedule_update()).pack(fill=tk.X)
+
+    def _schedule_update(self):
+        if self._update_job is not None:
+            self.root.after_cancel(self._update_job)
+        self._update_job = self.root.after(35, self.update_image)
+
+    def _rebuild_work_preview(self):
+        if self.work_rgba is None:
+            self.work_preview_rgba = None
+            return
+        w, h = self.work_rgba.size
+        m = max(w, h)
+        if m > 720:
+            sc = 720.0 / m
+            self.work_preview_rgba = self.work_rgba.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.Resampling.LANCZOS)
+        else:
+            self.work_preview_rgba = self.work_rgba
 
     def refresh_files(self):
         self.files = self.scan_files()
@@ -128,11 +148,13 @@ class WindowCutoutEditor:
         p = self.files[self.idx]
         self.orig_rgba = Image.open(p).convert("RGBA")
         self.work_rgba = self.orig_rgba.copy()
+        self._rebuild_work_preview()
         self.update_image()
 
     def reset_cutout(self):
         if self.orig_rgba is not None:
             self.work_rgba = self.orig_rgba.copy()
+            self._rebuild_work_preview()
             self.update_image()
 
     def on_mouse_down(self, event):
@@ -163,14 +185,19 @@ class WindowCutoutEditor:
 
         ox, oy = self.disp_offset
         sc = max(1e-5, self.disp_scale)
-        ix0, iy0 = (x0 - ox) / sc, (y0 - oy) / sc
-        ix1, iy1 = (x1 - ox) / sc, (y1 - oy) / sc
+        # пересчитываем координаты из preview в full work_rgba
+        pw, ph = (self.final_rgba.size if self.final_rgba is not None else self.work_rgba.size)
+        fw, fh = self.work_rgba.size
+        kx = fw / max(1, pw)
+        ky = fh / max(1, ph)
 
-        w, h = self.work_rgba.size
+        ix0, iy0 = ((x0 - ox) / sc) * kx, ((y0 - oy) / sc) * ky
+        ix1, iy1 = ((x1 - ox) / sc) * kx, ((y1 - oy) / sc) * ky
+
         left = max(0, int(min(ix0, ix1)))
-        right = min(w, int(max(ix0, ix1)))
+        right = min(fw, int(max(ix0, ix1)))
         top = max(0, int(min(iy0, iy1)))
-        bottom = min(h, int(max(iy0, iy1)))
+        bottom = min(fh, int(max(iy0, iy1)))
 
         if (right - left) < 10 or (bottom - top) < 10:
             return
@@ -178,21 +205,15 @@ class WindowCutoutEditor:
         arr = np.array(self.work_rgba)
         arr[top:bottom, left:right, 3] = 0
         self.work_rgba = Image.fromarray(arr, mode="RGBA")
+        self._rebuild_work_preview()
         self.update_image()
 
-    def update_image(self):
-        if self.work_rgba is None:
-            return
-        p = self.files[self.idx]
-        w, h = self.work_rgba.size
-        self.info_lbl.config(text=f"[{self.idx + 1}/{len(self.files)}] {p.name} ({w}x{h})")
-
+    def _process_rgba(self, src_img: Image.Image) -> Image.Image:
+        w, h = src_img.size
         if not self.style_on.get():
-            self.final_rgba = self.work_rgba.copy()
-            self.render_preview()
-            return
+            return src_img.copy()
 
-        r, g, b, a = self.work_rgba.split()
+        r, g, b, a = src_img.split()
         gray = Image.merge("RGB", (r, g, b)).convert("L")
         gray = ImageEnhance.Brightness(gray).enhance(self.brightness.get())
         gray = ImageEnhance.Contrast(gray).enhance(self.contrast.get())
@@ -215,7 +236,16 @@ class WindowCutoutEditor:
             colored = Image.fromarray(c_arr.astype(np.uint8))
 
         rr, gg, bb = colored.split()
-        self.final_rgba = Image.merge("RGBA", (rr, gg, bb, final_a))
+        return Image.merge("RGBA", (rr, gg, bb, final_a))
+
+    def update_image(self):
+        self._update_job = None
+        if self.work_rgba is None:
+            return
+        p = self.files[self.idx]
+        w, h = self.work_rgba.size
+        self.info_lbl.config(text=f"[{self.idx + 1}/{len(self.files)}] {p.name} ({w}x{h})")
+        self.final_rgba = self._process_rgba(self.work_preview_rgba or self.work_rgba)
         self.render_preview()
 
     def render_preview(self):
@@ -239,11 +269,13 @@ class WindowCutoutEditor:
         self.canvas.create_image(cw // 2, ch // 2, image=self.tk_photo, anchor=tk.CENTER)
 
     def save_image(self):
-        if self.final_rgba is None or not self.files:
+        if self.work_rgba is None or not self.files:
             return
         p = self.files[self.idx]
+        self.out_dir.mkdir(parents=True, exist_ok=True)
         out_path = self.out_dir / p.with_suffix(".png").name
-        self.final_rgba.save(out_path, format="PNG")
+        full_out = self._process_rgba(self.work_rgba)
+        full_out.save(out_path, format="PNG")
         print(f"💾 Окошко сохранено: {out_path}")
 
     def next_img(self):

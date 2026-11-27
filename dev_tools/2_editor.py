@@ -7,14 +7,15 @@ import numpy as np
 from PIL import Image, ImageTk
 from dev_tools.morph_engine import apply_all_morphs_v2, apply_cabinet_style, ROOM_PALETTES
 
-BASE_DIR = Path(__file__).resolve().parent
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
+
 
 def find_asset_dir():
-    for name in ["asset", "assets"]:
-        p = BASE_DIR / name / "clean_photo"
-        if p.exists():
-            return BASE_DIR / name
-    return None
+    root = find_asset_root()
+    return root if (root / "clean_photo").exists() else None
 
 class AdvancedFaceEditorV2:
     def __init__(self, root):

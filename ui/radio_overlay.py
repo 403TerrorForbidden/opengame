@@ -2,6 +2,7 @@ import arcade
 
 from controllers.desk_and_evening_ctrl import DeskAndEveningController
 from core.entities import GameState
+from data.config_loader import get_ui_layout_section
 from ui.widgets import (
     FONT_BOOK,
     FONT_HEADER,
@@ -81,15 +82,17 @@ class RadioSwitchboardOverlay:
         self.lethal = False
         self.tooltip = HoverTooltip(screen_w, screen_h)
 
+        self.lay = get_ui_layout_section("radio_overlay")
         cx, cy = screen_w // 2, screen_h // 2
-        self.box_x = cx - 440
-        self.box_y = cy - 296
-        self.box_w = 880
-        self.box_h = 592
+        self.box_w = int(self.lay.get("box_w", 880))
+        self.box_h = int(self.lay.get("box_h", 592))
+        self.box_x = cx - self.box_w // 2
+        self.box_y = cy - self.box_h // 2
 
         # Геометрия VFD-экрана и строго разделённых внутренних секций
-        sx0, sx1 = self.box_x + 32, self.box_x + 436
-        sy0, sy1 = self.box_y + 290, self.box_y + self.box_h - 48
+        vp = self.lay.get("vfd_padding", [32, 436, 290, 48])
+        sx0, sx1 = self.box_x + int(vp[0]), self.box_x + int(vp[1])
+        sy0, sy1 = self.box_y + int(vp[2]), self.box_y + self.box_h - int(vp[3])
         self._vfd_rect = (sx0, sy0, sx1, sy1)
         self._orders_box = (sx0 + 10, sy0 + 78, sx1 - 10, sy1 - 106)
         self._status_box = (sx0 + 10, sy0 + 8, sx1 - 10, sy0 + 70)
@@ -121,18 +124,23 @@ class RadioSwitchboardOverlay:
             multiline=True, max_lines=3, anchor_y="top", bold=True, font_name=FONT_BOOK,
         )
 
-        # 4 физических тумблера строго ниже нижней границы VFD-экрана (sy0 = box_y + 290)
-        sw_x = self.box_x + 32
+        # 4 физических тумблера строго ниже нижней границы VFD-экрана
+        sw_x = self.box_x + int(vp[0])
+        sw_y0 = self.box_y + int(self.lay.get("switch_start_offset_y", 230))
+        sw_step = int(self.lay.get("switch_step", 56))
+        sw_w = max(240, int(vp[1]) - int(vp[0]))
         self.switches = [
-            _RadioToggleSwitch(sw_x, self.box_y + 230, 404, 50, "ПОЗЫВНОЙ ОПЕРАТИВНИКА", "toggle_agent"),
-            _RadioToggleSwitch(sw_x, self.box_y + 174, 404, 50, "ВРЕМЯ ВЫХОДА В СЕКТОР", "toggle_half"),
-            _RadioToggleSwitch(sw_x, self.box_y + 118, 404, 50, "ПОСТАВЛЕННАЯ ЗАДАЧА", "toggle_act"),
-            _RadioToggleSwitch(sw_x, self.box_y + 62, 404, 50, "ПРИМЕНЕНИЕ ТАБЕЛЬНОГО", "toggle_lethal"),
+            _RadioToggleSwitch(sw_x, sw_y0, sw_w, 50, "ПОЗЫВНОЙ ОПЕРАТИВНИКА", "toggle_agent"),
+            _RadioToggleSwitch(sw_x, sw_y0 - sw_step, sw_w, 50, "ВРЕМЯ ВЫХОДА В СЕКТОР", "toggle_half"),
+            _RadioToggleSwitch(sw_x, sw_y0 - sw_step * 2, sw_w, 50, "ПОСТАВЛЕННАЯ ЗАДАЧА", "toggle_act"),
+            _RadioToggleSwitch(sw_x, sw_y0 - sw_step * 3, sw_w, 50, "ПРИМЕНЕНИЕ ТАБЕЛЬНОГО", "toggle_lethal"),
         ]
         self._sync_switches()
 
+        cb = self.lay.get("close_btn_offset", [32, 14, 404, 38])
         self.close_btn = UIButton(
-            sw_x, self.box_y + 14, 404, 38, "Отбой связи · Закрыть рацию (ESC)", "close",
+            self.box_x + int(cb[0]), self.box_y + int(cb[1]), int(cb[2]), int(cb[3]),
+            "Отбой связи · Закрыть рацию (ESC)", "close",
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"],
             border_color=PALETTE["gold"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER,
         )
@@ -140,7 +148,7 @@ class RadioSwitchboardOverlay:
         # Правая сторона: решётка динамика сверху + бумажный планшет позывных снизу
         self.slip_title = CrispText(
             "ПЛАНШЕТ ПОЗЫВНЫХ (НАЗНАЧИТЬ ЦЕЛЬ)",
-            self.box_x + 468, self.box_y + 448, PALETTE["red_dim"], 12,
+            self.box_x + int(self.lay.get("target_x_offset", 464)) + 4, self.box_y + 448, PALETTE["red_dim"], 12,
             width=372, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.target_items: list[TypewriterActionItem] = []
@@ -169,10 +177,12 @@ class RadioSwitchboardOverlay:
     def _build_target_list(self) -> None:
         self.target_items.clear()
         living = [c for c in self.state.characters.values() if c.alive and not c.exiled]
-        rx = self.box_x + 464
-        rw = 376
+        rx = self.box_x + int(self.lay.get("target_x_offset", 464))
+        rw = int(self.lay.get("target_w", 376))
+        ry0 = self.box_y + int(self.lay.get("target_start_y_offset", 394))
+        r_step = int(self.lay.get("target_step", 33))
         for idx, c in enumerate(living[:11]):
-            ry = self.box_y + 394 - idx * 33
+            ry = ry0 - idx * r_step
             assigned_badge = self._assigned_badge_for(c.char_id)
             key_hint = " [КЛ]" if c.has_key else ""
             full_lbl = f"{idx + 1:02d}. {c.name}{key_hint}"

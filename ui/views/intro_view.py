@@ -1,6 +1,7 @@
 import arcade
 from core.audio_manager import AudioManager
 from data.asset_loader import AsyncAssetLoader
+from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
 
 SCREEN_WIDTH = 1280
@@ -46,25 +47,37 @@ class IntroCutsceneView(arcade.View):
         self.alpha = 0.0
         self.tex_loaded_for_slide = False
 
+        scr = get_game_config().get("screen", {})
+        self.screen_w = int(scr.get("width", SCREEN_WIDTH))
+        self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
+        lay = get_ui_layout_section("intro")
+        tp = lay.get("text_panel_rect", [140, 68, self.screen_w - 280, 150])
+        self.text_panel_rect = (int(tp[0]), int(tp[1]), int(tp[2]), int(tp[3]))
+        t_pos = lay.get("title_pos", [self.screen_w // 2, 192])
+        b_pos = lay.get("text_pos", [self.screen_w // 2, 162])
+        h_pos = lay.get("hint_pos", [self.screen_w // 2, 32])
+        sb = lay.get("skip_btn", [self.screen_w - 195, self.screen_h - 56, 170, 36])
+
         self.audio.play_once("intro_sad", volume=0.55)
 
         self.bg_list = arcade.SpriteList()
         self.bg_sprite: arcade.Sprite | None = None
 
         self.title_txt = CrispText(
-            "", SCREEN_WIDTH // 2, 192, PALETTE["amber_dial"], 19,
-            width=960, anchor_x="center", bold=True, font_name=FONT_HEADER
+            "", int(t_pos[0]), int(t_pos[1]), PALETTE["amber_dial"], 19,
+            width=max(400, self.text_panel_rect[2] - 40), anchor_x="center", bold=True, font_name=FONT_HEADER
         )
         self.body_txt = CrispText(
-            "", SCREEN_WIDTH // 2, 162, PALETTE["paper"], 15, width=940, multiline=True, max_lines=3,
+            "", int(b_pos[0]), int(b_pos[1]), PALETTE["paper"], 15,
+            width=max(400, self.text_panel_rect[2] - 60), multiline=True, max_lines=3,
             anchor_x="center", anchor_y="top", align="center", font_name=FONT_BODY
         )
         self.hint_txt = CrispText(
             "Кликните мышью или нажмите ПРОБЕЛ для следующего кадра...",
-            SCREEN_WIDTH // 2, 32, PALETTE["paper_dark"], 12, anchor_x="center", font_name=FONT_MONO
+            int(h_pos[0]), int(h_pos[1]), PALETTE["paper_dark"], 12, anchor_x="center", font_name=FONT_MONO
         )
         self.skip_btn = UIButton(
-            SCREEN_WIDTH - 195, SCREEN_HEIGHT - 56, 170, 36, "Пропустить >>", "skip",
+            int(sb[0]), int(sb[1]), int(sb[2]), int(sb[3]), "Пропустить >>", "skip",
             bg_color=PALETTE["bakelite"], hover_color=PALETTE["panel_dark"], text_color=PALETTE["paper"], font_size=12, font_name=FONT_HEADER
         )
         self._load_slide(0)
@@ -76,10 +89,10 @@ class IntroCutsceneView(arcade.View):
         tex = self.loader.get_texture(slide["file"]) or self.loader.get_texture(slide["fallback"])
         if tex:
             sp = arcade.Sprite(tex)
-            sp.center_x = SCREEN_WIDTH // 2
-            sp.center_y = SCREEN_HEIGHT // 2
-            sp.scale_x = SCREEN_WIDTH / max(1, tex.width)
-            sp.scale_y = SCREEN_HEIGHT / max(1, tex.height)
+            sp.center_x = self.screen_w // 2
+            sp.center_y = self.screen_h // 2
+            sp.scale_x = self.screen_w / max(1, tex.width)
+            sp.scale_y = self.screen_h / max(1, tex.height)
             self.bg_list.clear()
             self.bg_list.append(sp)
             self.bg_sprite = sp
@@ -129,14 +142,15 @@ class IntroCutsceneView(arcade.View):
 
     def on_draw(self) -> None:
         self.clear()
-        arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT, (14, 11, 9))
+        arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (14, 11, 9))
         if self.bg_sprite is not None:
             self.bg_sprite.alpha = int(self.alpha)
             self.bg_list.draw()
 
         a = int(self.alpha)
-        arcade.draw_lrbt_rectangle_filled(140, SCREEN_WIDTH - 140, 68, 218, (14, 11, 9, min(232, a)))
-        arcade.draw_lrbt_rectangle_outline(140, SCREEN_WIDTH - 140, 68, 218, (165, 130, 80, a), 2)
+        px, py, pw, ph = self.text_panel_rect
+        arcade.draw_lrbt_rectangle_filled(px, px + pw, py, py + ph, (14, 11, 9, min(232, a)))
+        arcade.draw_lrbt_rectangle_outline(px, px + pw, py, py + ph, (165, 130, 80, a), 2)
 
         self.title_txt.color = (*PALETTE["amber_dial"], a)
         self.body_txt.color = (*PALETTE["paper"], a)

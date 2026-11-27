@@ -2,33 +2,41 @@
 
 from typing import List, Tuple
 
+from data.config_loader import get_game_config
 from ..models.entities import GameState
 from .relations import get_living_residents
 
 
 def is_raid_ready(state: GameState) -> Tuple[bool, str]:
-    """Ночной рейд на капище доступен только в III акте / развязке (нельзя пропустить кампанию на 2-3 день)."""
+    """Ночной рейд на капище доступен только в III акте / развязке (параметры из game_config.json)."""
     if state.raid_completed:
         return False, "Рейд уже проведён."
 
+    bal = get_game_config().get("balance", {})
+    req_day = int(bal.get("raid_unlock_day", 7))
+    req_act = int(bal.get("raid_unlock_act", 3))
+    req_ritual = int(bal.get("raid_unlock_ritual", 75))
+    req_chapter = int(bal.get("raid_unlock_gromov_chapter", 7))
+
     late_enough = (
-        state.day >= 7
-        or getattr(state, "act", 1) >= 3
-        or state.ritual_progress >= 75
-        or state.gromov_chapter >= 7
+        state.day >= req_day
+        or getattr(state, "act", 1) >= req_act
+        or state.ritual_progress >= req_ritual
+        or state.gromov_chapter >= req_chapter
     )
     if not late_enough:
         return (
             False,
-            "Выходить на штурм капища пока рано: рейд открывается в III акте (с 7-го дня или при угрозе обряда 75%+). "
+            f"Выходить на штурм капища пока рано: рейд открывается в {req_act}-м акте "
+            f"(с {req_day}-го дня или при угрозе обряда {req_ritual}%+). "
             "Собирайте улики, союзников и раскрывайте заговор в селе.",
         )
 
     if state.known_cult_site_ray > 0:
         return True, f"Вычислен сектор капища (луч {state.known_cult_site_ray}). Отряд готов выходить на просеку!"
     if len(state.proven_cult_ids) >= 2:
-        return True, "Раскрыто достаточно сектантов и наступил III акт — пора брать капище штурмом!"
-    if state.gromov_chapter >= 7 or state.ritual_progress >= 75:
+        return True, f"Раскрыто достаточно сектантов и наступил {req_act}-й акт — пора брать капище штурмом!"
+    if state.gromov_chapter >= req_chapter or state.ritual_progress >= req_ritual:
         return True, "Критический этап расследования — пора идти на мельницу по следам Громова!"
     return False, "Вычислите сектор капища (слежкой/очной ставкой) или доведите дело Громова до финальных глав."
 

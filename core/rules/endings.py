@@ -2,6 +2,8 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 from .relations import get_living_residents
 from ..models.entities import GameState
+from data.config_defaults import DEFAULT_ENDINGS_CONFIG
+from data.config_loader import get_endings_config
 
 
 @dataclass(frozen=True)
@@ -18,147 +20,44 @@ class EndingDefinition:
     image_caption: str = "ФОТОДОКУМЕНТ К ДЕЛУ № 14/86"
 
 
-ENDING_CATALOG: Dict[str, EndingDefinition] = {
-    "victory_cult_destroyed_gromov_saved": EndingDefinition(
-        code="victory_cult_destroyed_gromov_saved",
-        title="ПОСТАНОВЛЕНИЕ: ДЕЛО ЗАКРЫТО · ЛЕЙТЕНАНТ ГРОМОВ СПАСЁН",
-        default_summary=(
-            "Все трое сектантов обезврежены. Тайная печь на просеке потушена до первого наста — и в каменном "
-            "подклете открылась страшная правда: Громова держали живым на сладкой сусловатой болтушке, чтобы его "
-            "кровь и тело стали живой закваской для Первого Хлеба. Вы вытащили напарника живым и спасли «Зарю-12»."
-        ),
-        is_victory=True,
-        accent_key="baize",
-        image_files=(
-            "endings/victory_cult_destroyed_gromov_saved.png",
-            "endings/victory_cult_destroyed_gromov_saved.jpg",
-            "endings/victory_gromov_saved.png",
-            "endings/victory_gromov_saved.jpg",
-            "desk_ready/ending_victory_gromov_saved.png",
-        ),
-        fallback_images=("endings/victory_default.png", "endings/victory_default.jpg"),
-        image_caption="АРХИВНОЕ ФОТО: ОСВОБОЖДЕНИЕ ЛЕЙТЕНАНТА ГРОМОВА",
-    ),
-    "victory_cult_destroyed": EndingDefinition(
-        code="victory_cult_destroyed",
-        title="ПОСТАНОВЛЕНИЕ: ДЕЛО ЗАКРЫТО · КУЛЬТ ЛИКВИДИРОВАН",
-        default_summary=(
-            "Все трое фанатиков обезврежены, каменная печь Первого Хлеба разрушена. В чане у самого устья "
-            "обнаружили полуживого Громова — сектанты уже перевели его на сладкую закваску, готовя из участкового "
-            "живые дрожжи обряда. Посёлок «Заря-12» спасён, а записки Громова легли в основу трибунала."
-        ),
-        is_victory=True,
-        accent_key="baize",
-        image_files=(
-            "endings/victory_cult_destroyed.png",
-            "endings/victory_cult_destroyed.jpg",
-            "desk_ready/ending_victory_cult.png",
-        ),
-        fallback_images=("endings/victory_default.png", "endings/victory_default.jpg"),
-        image_caption="АРХИВНОЕ ФОТО: ЛИКВИДАЦИЯ КАПИЩА НА ПРОСЕКЕ",
-    ),
-    "victory_bloody_purge": EndingDefinition(
-        code="victory_bloody_purge",
-        title="ПОСТАНОВЛЕНИЕ: КУЛЬТ СЛОМЛЕН · НАЗНАЧЕНО СЛУЖЕБНОЕ РАЗБИРАТЕЛЬСТВО",
-        default_summary=(
-            "Ячейка Культа уничтожена, а страшная тайна закваски в мельничной печи пресечена, но бессудная "
-            "стрельба в дежурке не осталась незамеченной. Районная прокуратура открыла проверку ваших методов."
-        ),
-        is_victory=True,
-        accent_key="red_dim",
-        image_files=(
-            "endings/victory_bloody_purge.png",
-            "endings/victory_bloody_purge.jpg",
-            "desk_ready/ending_victory_purge.png",
-        ),
-        fallback_images=("endings/victory_default.png", "endings/victory_default.jpg"),
-        image_caption="ПРОТОКОЛ ОСМОТРА: ПРЕВЫШЕНИЕ ПОЛНОМОЧИЙ",
-    ),
-    "defeat_ritual_complete": EndingDefinition(
-        code="defeat_ritual_complete",
-        title="ПОСТАНОВЛЕНИЕ: РИТУАЛ ЗАВЕРШЁН · СВЯЗЬ С «ЗАРЁЙ-12» ПОТЕРЯНА",
-        default_summary=(
-            "Печь разожгли перед первыми заморозками, спустив живую закваску из тела Громова в общий чан. "
-            "Над тайгой поднялся сладковатый пар, а утренний патруль нашёл пустые избы и ещё тёплый чёрный каравай на столе сельсовета."
-        ),
-        is_victory=False,
-        accent_key="red_dim",
-        image_files=(
-            "endings/defeat_ritual_complete.png",
-            "endings/defeat_ritual_complete.jpg",
-            "desk_ready/ending_defeat_ritual.png",
-        ),
-        fallback_images=("endings/defeat_default.png", "endings/defeat_default.jpg"),
-        image_caption="СНИМОК ПАТРУЛЯ: ПУСТОЙ СЕЛЬСОВЕТ «ЗАРИ-12»",
-    ),
-    "defeat_council_shame": EndingDefinition(
-        code="defeat_council_shame",
-        title="ПОСТАНОВЛЕНИЕ: ОТСТРАНЁН РЕШЕНИЕМ СОВЕТА",
-        default_summary=(
-            "Совет деревни двумя третями голосов потребовал вашего немедленного отстранения. "
-            "Приказ подшит в дело, печать поставлена."
-        ),
-        is_victory=False,
-        accent_key="red_dim",
-        image_files=(
-            "endings/defeat_council_shame.png",
-            "endings/defeat_council_shame.jpg",
-            "desk_ready/ending_defeat_council.png",
-        ),
-        fallback_images=("endings/defeat_default.png", "endings/defeat_default.jpg"),
-        image_caption="ВЫПИСКА ИЗ ПРОТОКОЛА ЗАСЕДАНИЯ СОВЕТА",
-    ),
-    "defeat_shame_exile": EndingDefinition(
-        code="defeat_shame_exile",
-        title="ПОСТАНОВЛЕНИЕ: ОТСТРАНЁН РЕШЕНИЕМ СОВЕТА",
-        default_summary="Больше двух третей жителей выступили против ваших методов.",
-        is_victory=False,
-        accent_key="red_dim",
-        image_files=(
-            "endings/defeat_shame_exile.png",
-            "endings/defeat_shame_exile.jpg",
-        ),
-        fallback_images=("endings/defeat_default.png", "endings/defeat_default.jpg"),
-        image_caption="ВЫПИСКА О СНЯТИИ С ДОЛЖНОСТИ",
-    ),
-    "defeat_village_revolt": EndingDefinition(
-        code="defeat_village_revolt",
-        title="ПОСТАНОВЛЕНИЕ: БУНТ ПОСЁЛКА",
-        default_summary="Разъярённая толпа взяла дежурную часть штурмом после ваших расправ.",
-        is_victory=False,
-        accent_key="red_dim",
-        image_files=(
-            "endings/defeat_village_revolt.png",
-            "endings/defeat_village_revolt.jpg",
-            "desk_ready/ending_defeat_revolt.png",
-        ),
-        fallback_images=("endings/defeat_default.png", "endings/defeat_default.jpg"),
-        image_caption="ДОНЕСЕНИЕ О БЕСПОРЯДКАХ В «ЗАРЕ-12»",
-    ),
-    "defeat_raid_failed": EndingDefinition(
-        code="defeat_raid_failed",
-        title="ПОСТАНОВЛЕНИЕ: НОЧНОЙ РЕЙД СОРВАН · ОБРЯД ЗАВЕРШЁН",
-        default_summary=(
-            "На лесной просеке группе не хватило огневой мощи и поддержки. "
-            "Печь разгорелась в полную силу до рассвета — Первый Хлеб поставили на живой закваске Громова."
-        ),
-        is_victory=False,
-        accent_key="red_dim",
-        image_files=(
-            "endings/defeat_raid_failed.png",
-            "endings/defeat_raid_failed.jpg",
-            "desk_ready/ending_defeat_raid.png",
-        ),
-        fallback_images=("endings/defeat_default.png", "endings/defeat_default.jpg"),
-        image_caption="СНИМОК С ЛЕСНОЙ ПРОСЕКИ ПОСЛЕ СРЫВА ШТУРМА",
-    ),
-}
+def _build_ending_catalog(cfg: Dict) -> Dict[str, EndingDefinition]:
+    raw_endings = (cfg or {}).get("endings", {})
+    catalog: Dict[str, EndingDefinition] = {}
+    for code, entry in raw_endings.items():
+        if not isinstance(entry, dict):
+            continue
+        catalog[code] = EndingDefinition(
+            code=code,
+            title=entry.get("title", code),
+            default_summary=entry.get("default_summary", ""),
+            is_victory=bool(entry.get("is_victory", code.startswith("victory"))),
+            accent_key=entry.get("accent_key", "baize" if code.startswith("victory") else "red_dim"),
+            image_files=tuple(entry.get("image_files", ())),
+            fallback_images=tuple(entry.get("fallback_images", ())),
+            image_caption=entry.get("image_caption", "ФОТОДОКУМЕНТ К ДЕЛУ № 14/86"),
+        )
+    return catalog
+
+
+ENDING_CATALOG: Dict[str, EndingDefinition] = _build_ending_catalog(DEFAULT_ENDINGS_CONFIG)
+
+
+def get_ending_catalog() -> Dict[str, EndingDefinition]:
+    """Возвращает актуальный реестр концовок с учётом настроек в assets/endings_config.json."""
+    try:
+        cfg = get_endings_config()
+        cat = _build_ending_catalog(cfg)
+        if cat:
+            return cat
+    except Exception:
+        pass
+    return ENDING_CATALOG
 
 
 def get_ending_definition(ending_code: Optional[str]) -> Optional[EndingDefinition]:
     if not ending_code:
         return None
-    return ENDING_CATALOG.get(ending_code)
+    return get_ending_catalog().get(ending_code)
 
 
 def get_ending_image_candidates(ending_code: Optional[str]) -> List[str]:

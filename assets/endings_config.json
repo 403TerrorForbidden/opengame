@@ -1,0 +1,131 @@
+{
+  "endings": {
+    "victory_cult_destroyed_gromov_saved": {
+      "title": "ПОСТАНОВЛЕНИЕ: ДЕЛО ЗАКРЫТО · ЛЕЙТЕНАНТ ГРОМОВ СПАСЁН",
+      "default_summary": "Все трое сектантов обезврежены. Тайная печь на просеке потушена до первого наста — и в каменном подклете открылась страшная правда: Громова держали живым на сладкой сусловатой болтушке, чтобы его кровь и тело стали живой закваской для Первого Хлеба. Вы вытащили напарника живым и спасли «Зарю-12».",
+      "is_victory": true,
+      "accent_key": "baize",
+      "image_files": [
+        "endings/victory_cult_destroyed_gromov_saved.png",
+        "endings/victory_cult_destroyed_gromov_saved.jpg",
+        "endings/victory_gromov_saved.png",
+        "endings/victory_gromov_saved.jpg",
+        "desk_ready/ending_victory_gromov_saved.png"
+      ],
+      "fallback_images": [
+        "endings/victory_default.png",
+        "endings/victory_default.jpg"
+      ],
+      "image_caption": "АРХИВНОЕ ФОТО: ОСВОБОЖДЕНИЕ ЛЕЙТЕНАНТА ГРОМОВА"
+    },
+    "victory_cult_destroyed": {
+      "title": "ПОСТАНОВЛЕНИЕ: ДЕЛО ЗАКРЫТО · КУЛЬТ ЛИКВИДИРОВАН",
+      "default_summary": "Все трое фанатиков обезврежены, каменная печь Первого Хлеба разрушена. В чане у самого устья обнаружили полуживого Громова — сектанты уже перевели его на сладкую закваску, готовя из участкового живые дрожжи обряда. Посёлок «Заря-12» спасён, а записки Громова легли в основу трибунала.",
+      "is_victory": true,
+      "accent_key": "baize",
+      "image_files": [
+        "endings/victory_cult_destroyed.png",
+        "endings/victory_cult_destroyed.jpg",
+        "desk_ready/ending_victory_cult.png"
+      ],
+      "fallback_images": [
+        "endings/victory_default.png",
+        "endings/victory_default.jpg"
+      ],
+      "image_caption": "АРХИВНОЕ ФОТО: ЛИКВИДАЦИЯ КАПИЩА НА ПРОСЕКЕ"
+    },
+    "victory_bloody_purge": {
+      "title": "ПОСТАНОВЛЕНИЕ: КУЛЬТ СЛОМЛЕН · НАЗНАЧЕНО СЛУЖЕБНОЕ РАЗБИРАТЕЛЬСТВО",
+      "default_summary": "Ячейка Культа уничтожена, а страшная тайна закваски в мельничной печи пресечена, но бессудная стрельба в дежурке не осталась незамеченной. Районная прокуратура открыла проверку ваших методов.",
+      "is_victory": true,
+      "accent_key": "red_dim",
+      "image_files": [
+        "endings/victory_bloody_purge.png",
+        "endings/victory_bloody_purge.jpg",
+        "desk_ready/ending_victory_purge.png"
+      ],
+      "fallback_images": [
+        "endings/victory_default.png",
+        "endings/victory_default.jpg"
+      ],
+      "image_caption": "ПРОТОКОЛ ОСМОТРА: ПРЕВЫШЕНИЕ ПОЛНОМОЧИЙ"
+    },
+    "defeat_ritual_complete": {
+      "title": "ПОСТАНОВЛЕНИЕ: РИТУАЛ ЗАВЕРШЁН · СВЯЗЬ С «ЗАРЁЙ-12» ПОТЕРЯНА",
+      "default_summary": "Печь разожгли перед первыми заморозками, спустив живую закваску из тела Громова в общий чан. Над тайгой поднялся сладковатый пар, а утренний патруль нашёл пустые избы и ещё тёплый чёрный каравай на столе сельсовета.",
+      "is_victory": false,
+      "accent_key": "red_dim",
+      "image_files": [
+        "endings/defeat_ritual_complete.png",
+        "endings/defeat_ritual_complete.jpg",
+        "desk_ready/ending_defeat_ritual.png"
+      ],
+      "fallback_images": [
+        "endings/defeat_default.png",
+        "endings/defeat_default.jpg"
+      ],
+      "image_caption": "СНИМОК ПАТРУЛЯ: ПУСТОЙ СЕЛЬСОВЕТ «ЗАРИ-12»"
+    },
+    "defeat_council_shame": {
+      "title": "ПОСТАНОВЛЕНИЕ: ОТСТРАНЁН РЕШЕНИЕМ СОВЕТА",
+      "default_summary": "Совет деревни двумя третями голосов потребовал вашего немедленного отстранения. Приказ подшит в дело, печать поставлена.",
+      "is_victory": false,
+      "accent_key": "red_dim",
+      "image_files": [
+        "endings/defeat_council_shame.png",
+        "endings/defeat_council_shame.jpg",
+        "desk_ready/ending_defeat_council.png"
+      ],
+      "fallback_images": [
+        "endings/defeat_default.png",
+        "endings/defeat_default.jpg"
+      ],
+      "image_caption": "ВЫПИСКА ИЗ ПРОТОКОЛА ЗАСЕДАНИЯ СОВЕТА"
+    },
+    "defeat_shame_exile": {
+      "title": "ПОСТАНОВЛЕНИЕ: ОТСТРАНЁН РЕШЕНИЕМ СОВЕТА",
+      "default_summary": "Больше двух третей жителей выступили против ваших методов.",
+      "is_victory": false,
+      "accent_key": "red_dim",
+      "image_files": [
+        "endings/defeat_shame_exile.png",
+        "endings/defeat_shame_exile.jpg"
+      ],
+      "fallback_images": [
+        "endings/defeat_default.png",
+        "endings/defeat_default.jpg"
+      ],
+      "image_caption": "ПРОТОКОЛ ОТСТРАНЕНИЯ СЛЕДОВАТЕЛЯ"
+    },
+    "defeat_impeached_moonshiners": {
+      "title": "ПОСТАНОВЛЕНИЕ: ПРЕВЫШЕНИЕ ПОЛНОМОЧИЙ (САМОГОНЩИКИ)",
+      "default_summary": "Укрепившаяся в Совете группировка самогонщиков добилась вашего смещения, закрыв следствие по делу Громова.",
+      "is_victory": false,
+      "accent_key": "red_dim",
+      "image_files": [
+        "endings/defeat_impeached_moonshiners.png",
+        "endings/defeat_impeached_moonshiners.jpg"
+      ],
+      "fallback_images": [
+        "endings/defeat_default.png",
+        "endings/defeat_default.jpg"
+      ],
+      "image_caption": "АРХИВНОЕ ДОСЬЕ: СМЕЩЕНИЕ ПОД ДАВЛЕНИЕМ АРТЕЛИ"
+    },
+    "defeat_impeached_intelligentsia": {
+      "title": "ПОСТАНОВЛЕНИЕ: СМЕЩЕНИЕ ПО ТРЕБОВАНИЮ КРУЖКА ИНТЕЛЛИГЕНЦИИ",
+      "default_summary": "Укрепившаяся в Совете интеллигенция объявила дело сфабрикованным и отстранила вас от должности.",
+      "is_victory": false,
+      "accent_key": "red_dim",
+      "image_files": [
+        "endings/defeat_impeached_intelligentsia.png",
+        "endings/defeat_impeached_intelligentsia.jpg"
+      ],
+      "fallback_images": [
+        "endings/defeat_default.png",
+        "endings/defeat_default.jpg"
+      ],
+      "image_caption": "АРХИВНОЕ ДОСЬЕ: ОТЗЫВ ПОЛНОМОЧИЙ"
+    }
+  }
+}

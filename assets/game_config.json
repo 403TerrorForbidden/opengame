@@ -1,0 +1,33 @@
+{
+  "screen": {
+    "width": 1280,
+    "height": 720,
+    "title": "Свидетели Колобка — Оперативная часть (1986)",
+    "fps": 60
+  },
+  "balance": {
+    "daily_call_limit": 6,
+    "max_free_topics_per_visit": 2,
+    "starting_bullets": 4,
+    "starting_vodka": 2,
+    "ammo_cost_base": 2,
+    "ammo_cost_hostile": 3,
+    "raid_unlock_day": 7,
+    "raid_unlock_act": 3,
+    "raid_unlock_ritual": 75,
+    "raid_unlock_gromov_chapter": 7,
+    "council_impeachment_ratio": 0.6667,
+    "revolver_min_day": 3
+  },
+  "ritual_stages": {
+    "stage_1_max": 34,
+    "stage_2_max": 69,
+    "stage_3_max": 89,
+    "atmosphere_text": {
+      "1": "В лесу пока тихо — по просекам стелется лишь сырой октябрьский туман.",
+      "2": "С просеки тянет сладкой сусловатой гарью; у мельницы по ночам скрипит колесо.",
+      "3": "Мельники скупают мешками солод и сахар, по избам шепчутся о пропавших, а люди прячут глаза.",
+      "4": "День Первого Хлеба вот-вот наступит. Поторопись — печь уже растоплена!"
+    }
+  }
+}

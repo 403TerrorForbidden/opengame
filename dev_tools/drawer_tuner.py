@@ -2,8 +2,12 @@ import json
 from pathlib import Path
 import arcade
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-ASSET_DIR = ROOT_DIR / "assets" if (ROOT_DIR / "assets").exists() else ROOT_DIR / "asset"
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
+
+ASSET_DIR = find_asset_root()
 DESK_READY = ASSET_DIR / "desk_ready"
 
 SCREEN_WIDTH = 1280

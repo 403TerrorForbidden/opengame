@@ -5,7 +5,10 @@ import numpy as np
 from PIL import Image
 from rembg import remove, new_session
 
-BASE_DIR = Path(__file__).resolve().parent
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
 
 KDEF_CODES = {
     "NE": "neutral",
@@ -17,12 +20,10 @@ KDEF_CODES = {
     "SU": "surprised",
 }
 
+
 def find_asset_dir():
-    for name in ["asset", "assets"]:
-        p = BASE_DIR / name / "raw_photo"
-        if p.exists():
-            return BASE_DIR / name
-    return None
+    root = find_asset_root()
+    return root if (root / "raw_photo").exists() else None
 
 def get_emotion_name(stem: str):
     match = re.match(r"^[AB][FM]\d{2}([A-Z]{2})", stem.upper())

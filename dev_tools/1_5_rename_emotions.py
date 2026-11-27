@@ -3,7 +3,10 @@ import re
 from pathlib import Path
 import numpy as np
 
-BASE_DIR = Path(__file__).resolve().parent
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
 
 # Стандартные коды эмоций базы KDEF (символы на 5-6 позиции, например AM33AFS -> AF)
 KDEF_CODES = {
@@ -16,12 +19,10 @@ KDEF_CODES = {
     "SU": "surprised",
 }
 
+
 def find_clean_dir():
-    for name in ["asset", "assets"]:
-        p = BASE_DIR / name / "clean_photo"
-        if p.exists():
-            return p
-    return None
+    p = find_asset_root() / "clean_photo"
+    return p if p.exists() else None
 
 def detect_from_kdef_name(stem: str):
     """Ищет стандартный код KDEF в имени файла (например, AM33AFS -> AF -> afraid)"""

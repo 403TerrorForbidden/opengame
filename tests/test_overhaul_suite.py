@@ -284,9 +284,18 @@ class OverhaulGameTests(unittest.TestCase):
 
         # Предъявление зацепки культисту снижает его самообладание
         cultist = next(
-            c for c in self.state.characters.values()
-            if c.layer2_faction == "cult" and c.char_id != "librarian" and not c.can_verify_clues
+            (
+                c for c in self.state.characters.values()
+                if c.layer2_faction == "cult" and c.char_id != "librarian" and not c.can_verify_clues
+            ),
+            None,
         )
+        if cultist is None:
+            cultist = next(
+                c for c in self.state.characters.values()
+                if c.layer2_faction == "cult" and c.char_id != "librarian"
+            )
+            cultist.can_verify_clues = False
         cultist.alive = True
         cultist.exiled = False
         cultist.in_kpz = False
@@ -409,7 +418,7 @@ class OverhaulGameTests(unittest.TestCase):
         import re
 
         ui_dir = ROOT_DIR / "ui"
-        widgets_src = (ui_dir / "widgets.py").read_text(encoding="utf-8")
+        widgets_src = (ui_dir / "widgets" / "palette.py").read_text(encoding="utf-8")
         # FONT_HEADER больше не использует узкий PT Sans Narrow
         m = re.search(r"FONT_HEADER\s*=\s*\(([^)]+)\)", widgets_src)
         self.assertIsNotNone(m)
@@ -418,7 +427,7 @@ class OverhaulGameTests(unittest.TestCase):
         # Ни в одном файле UI не используется FONT_CONDENSED и нет кегля <= 11pt
         for py_file in sorted(ui_dir.rglob("*.py")):
             src = py_file.read_text(encoding="utf-8")
-            if py_file.name != "widgets.py":
+            if py_file.parent.name != "widgets":
                 self.assertNotIn("FONT_CONDENSED", src, f"Узкий FONT_CONDENSED найден в {py_file}")
             tiny = re.findall(r"font_size\s*=\s*(\d+)", src)
             for val in tiny:
@@ -456,7 +465,7 @@ class OverhaulGameTests(unittest.TestCase):
             self.assertNotIn("arcade.Text(", src, f"Найден устаревший arcade.Text в {py_file}")
 
         # Подсказки у ящика стола и на самом столе полностью удалены
-        hud_src = (ui_dir / "duty_hud.py").read_text(encoding="utf-8")
+        hud_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ui_dir / "hud").glob("*.py")))
         desk_src = (ui_dir / "duty_desk_scene.py").read_text(encoding="utf-8")
         drawer_src = (ui_dir / "evidence_drawer.py").read_text(encoding="utf-8")
         duty_view_src = (ui_dir / "views" / "duty_view.py").read_text(encoding="utf-8")
@@ -599,19 +608,20 @@ class OverhaulGameTests(unittest.TestCase):
         default_font = sig.parameters["font_name"].default
         self.assertIn("PT Serif", default_font)
 
-        for rel in (
-            "duty_hud.py",
-            "radio_overlay.py",
-            "notebook_overlay.py",
-            "phone_overlay.py",
-            "evidence_drawer.py",
-            "views/duty_view.py",
-            "views/morning_report_view.py",
-            "views/evening_view.py",
-            "views/raid_view.py",
-        ):
-            src = (ui_dir / rel).read_text(encoding="utf-8")
-            self.assertNotIn("FONT_SANS", src, f"Найден FONT_SANS в {rel}")
+        ui_files = [
+            *(sorted((ui_dir / "hud").glob("*.py"))),
+            *(sorted((ui_dir / "notebook").glob("*.py"))),
+            ui_dir / "radio_overlay.py",
+            ui_dir / "phone_overlay.py",
+            ui_dir / "evidence_drawer.py",
+            ui_dir / "views/duty_view.py",
+            ui_dir / "views/morning_report_view.py",
+            ui_dir / "views/evening_view.py",
+            ui_dir / "views/raid_view.py",
+        ]
+        for py_path in ui_files:
+            src = py_path.read_text(encoding="utf-8")
+            self.assertNotIn("FONT_SANS", src, f"Найден FONT_SANS в {py_path}")
 
         # 2. Временно подставляем заглушки arcade/PIL в headless-среде для проверки геометрии HUD, сцены и сводки
         added_stubs: list[str] = []
@@ -666,7 +676,7 @@ class OverhaulGameTests(unittest.TestCase):
             duty_src = (ui_dir / "views" / "duty_view.py").read_text(encoding="utf-8")
             self.assertIn("dark_mode=False", duty_src)
 
-            hud_src = (ui_dir / "duty_hud.py").read_text(encoding="utf-8")
+            hud_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((ui_dir / "hud").glob("*.py")))
             self.assertIn("draw_folder_with_tabs", hud_src)
             self.assertIn("TypewriterActionItem", hud_src)
             self.assertIn('"force", danger=True', hud_src)
@@ -1022,6 +1032,7 @@ class OverhaulGameTests(unittest.TestCase):
             "ui/views/morning_report_view.py",
             "ui/views/ending_view.py",
             "core/dialogue_engine.py",
+            *(str(p.relative_to(ROOT_DIR)) for p in sorted((ROOT_DIR / "core" / "dialogue").glob("*.py"))),
             "core/rules/endings.py",
             "core/rules/raid_rules.py",
             "controllers/game_flow_ctrl.py",
@@ -1492,6 +1503,7 @@ class OverhaulGameTests(unittest.TestCase):
 
         target_thief = next(c for c in self.state.characters.values() if c.char_id != cultist.char_id)
         target_thief.alive = True
+        target_thief.exiled = False
         inc_theft = WindowIncident(
             "inc_t", "seller", target_thief.char_id, "theft_report",
             "Пропажа", "Ночью пропали припасы из подсобки.",
@@ -1506,6 +1518,7 @@ class OverhaulGameTests(unittest.TestCase):
             discovered_by_player=False, is_planted=False,
         )
         self.state.clues["home_theft_test"] = home_clue
+        target_thief.home_clues.insert(0, home_clue)
         schedules = {
             cultist.char_id: {1: (2, "shrine", "Капище"), 2: (cultist.house_ray, "home", "")},
             target_thief.char_id: {1: (3, "errand", "По делам"), 2: (target_thief.house_ray, "home", "")},
@@ -1520,7 +1533,7 @@ class OverhaulGameTests(unittest.TestCase):
 
         # 2) Враждебная доминирующая фракция: наценка патронов (3 водки) + отказ в уличных слухах
         self.state.faction_influence = {"moonshiners": 60, "intelligentsia": 10}
-        self.state.faction_hostility = {"moonshiners": True, "intelligentsia": False}
+        self.state.faction_betrayed = {"moonshiners": True, "intelligentsia": False}
         self.assertEqual(self.desk.get_ammo_cost(), 3)
         self.state.vodka = 2
         self.state.ammo_bought_tonight = False
@@ -1546,7 +1559,7 @@ class OverhaulGameTests(unittest.TestCase):
         # 3) Шантаж контакта и утренняя заметка + unseen_gromov + SQLite roundtrip
         for c in self.state.characters.values():
             c.layer2_faction = "peaceful" if c.layer2_faction == "psycho" else c.layer2_faction
-        psycho = self.state.characters["groom"]
+        psycho = next(c for c in self.state.characters.values() if c.layer2_faction != "cult")
         psycho.alive = True
         psycho.exiled = False
         psycho.in_kpz = False
@@ -1580,11 +1593,15 @@ class OverhaulGameTests(unittest.TestCase):
 
         # 4) Темы Громова (4 и 6) и реакция Главы Культа на разоблачённый подброс
         self.state.gromov_chapter = 6
+        for ld in self.state.leads.values():
+            ld.verified = True
         cult_leader = next(c for c in self.state.characters.values() if c.layer2_role == "Глава Культа")
         cult_leader.alive = True
         cult_leader.exiled = False
         cult_leader.in_kpz = False
+        cult_leader.intimidated_by_cult = False
         cult_leader.composure = 90
+        cult_leader.can_verify_clues = False
         self.state.phase = "day_duty"
         self.inter.call_resident_to_window(cult_leader.char_id)
         topics = self.inter.get_contextual_topics()
@@ -1594,19 +1611,24 @@ class OverhaulGameTests(unittest.TestCase):
         self.inter.start_topic(g_topic.topic_id)
         self.assertLess(cult_leader.composure, comp_before)
 
+        innocent_t = next(c for c in self.state.characters.values() if c.char_id != cult_leader.char_id)
         planted = Clue(
-            "planted_forgery_test", cult_leader.char_id, "explicit_cult", "Подмётная записка", "Каракули",
+            "planted_forgery_test", innocent_t.char_id, "explicit_cult", "Подмётная записка", "Каракули",
             discovered_by_player=True, is_planted=True,
         )
         self.state.clues["planted_forgery_test"] = planted
-        para = self.state.characters["paramedic"]
+        para = next(
+            (c for c in self.state.characters.values() if c.char_id != cult_leader.char_id and c.can_verify_clues),
+            innocent_t,
+        )
         para.alive = True
+        para.layer2_faction = "peaceful"
         para.can_verify_clues = True
         c_svc = ClueInterrogationService(self.bus, self.state)
-        c_svc.verify_clue(para, "planted_forgery_test")
+        c_svc.show_or_give_clue(para, "planted_forgery_test", transfer=False)
         self.assertTrue(any("[Экспертиза подброса]" in n for n in self.state.gromov_notes))
         comp_before_f = cult_leader.composure
-        c_svc.build_show_clue_payload(cult_leader, "planted_forgery_test", transfer=False)
+        c_svc.show_or_give_clue(cult_leader, "planted_forgery_test", transfer=False)
         self.assertLess(cult_leader.composure, comp_before_f)
 
         # 5) Новые процедурные звуки синтезатора
@@ -1665,6 +1687,8 @@ class OverhaulGameTests(unittest.TestCase):
                 stub.SpriteList = _DummySpriteList
                 stub.Camera2D = _DummyCam
                 stub.Texture = _DummyTex
+                stub.Sound = object
+                stub.play_sound = lambda *_a, **_kw: None
                 stub.XYWH = lambda x, y, w, h: (x, y, w, h)
                 stub.make_soft_square_texture = lambda *_a, **_kw: _DummyTex()
                 stub.make_soft_circle_texture = lambda *_a, **_kw: _DummyTex()
@@ -1734,20 +1758,23 @@ class OverhaulGameTests(unittest.TestCase):
             nb = NotebookOverlay(self.state, self.desk, 1280, 720)
             nb.facts_filter_cid = cultist.char_id
             nb.rebuild_items()
-            self.assertIn(cultist.name.split()[0], nb.facts_filter_btn.lbl.text)
+            self.assertIn(cultist.name.split()[-1], nb.facts_filter_btn.lbl.text)
             nb.active_tab = "gromov"
             nb.rebuild_items()
             self.assertFalse(self.state.unseen_gromov)
 
             # Phone ОПР. badge
-            self.state.interrogated_today.add(cult_leader.char_id)
+            cult_leader.last_quip_day = self.state.day
             ph = DayPhoneOverlay(self.state, self.inter, 1280, 720)
-            self.assertTrue(any(b.badge_lbl.text == "ОПР." for b in ph.char_btns))
+            self.assertTrue(any("ОПР." in b.badge_lbl.text for b in ph.char_btns))
 
             # Radio intel readout
-            self.state.sector_sightings = {1: 2, 2: 5}
+            from core.entities import StatementFact
+            self.state.facts.append(
+                StatementFact("radio_t_1", "patrol", cultist.char_id, max(0, self.state.day - 1), 1, 1, "shrine", "Тест луч 1")
+            )
             rd = RadioSwitchboardOverlay(self.state, self.desk, 1280, 720)
-            self.assertIn("Луч 1", rd.status_lbl.text)
+            self.assertIn("луч 1", rd.status_lbl.text.lower())
 
             # Court breakdown
             cv = CourtView(self.state, self.repo, _Loader(), self.flow, self.bus, audio)
@@ -1758,6 +1785,7 @@ class OverhaulGameTests(unittest.TestCase):
             # EveningView dynamic ammo price + 2-click raid confirmation
             ev = EveningView(self.state, _Loader(), audio, self.flow, self.desk)
             self.assertIn("3 водки", ev.shop_items[2].lbl.text)
+            self.state.act = 3
             self.state.known_cult_site_ray = 2
             self.state.bullets = 0
             ev._handle_action("start_raid")

@@ -50,16 +50,34 @@ class EvidenceDrawerWidget:
         self._hover_outline_sprite = arcade.Sprite(arcade.make_soft_square_texture(4, (0, 0, 0, 0), outer_alpha=0))
         self._hover_outline_list.append(self._hover_outline_sprite)
 
+        tab_cfg = self.cfg.get("tab_btn", {})
+        prev_cfg = self.cfg.get("prev_btn", {})
+        next_cfg = self.cfg.get("next_btn", {})
+        self._tab_closed_x = int(tab_cfg.get("closed_x", 1224))
+        self._tab_open_min_x = int(tab_cfg.get("open_min_x", 820))
+        self._tab_offset_y = int(tab_cfg.get("offset_y", -32))
+        tab_w = int(tab_cfg.get("w", 44))
+        tab_h = int(tab_cfg.get("h", 64))
+        prev_ox = int(prev_cfg.get("offset_x", -110))
+        prev_y = int(prev_cfg.get("y", 110))
+        prev_w = int(prev_cfg.get("w", 96))
+        prev_h = int(prev_cfg.get("h", 32))
+        next_ox = int(next_cfg.get("offset_x", 14))
+        next_y = int(next_cfg.get("y", 110))
+        next_w = int(next_cfg.get("w", 96))
+        next_h = int(next_cfg.get("h", 32))
+        page_txt_y = int(self.cfg.get("page_txt_y", 154))
+
         # Компактная ручка ящика без текстовых подсказок
         self.tab_btn = UIButton(
-            1224, round(self.y - 32), 44, 64, "«", "toggle_drawer",
+            self._tab_closed_x, round(self.y + self._tab_offset_y), tab_w, tab_h, "«", "toggle_drawer",
             bg_color=PALETTE["bakelite"], hover_color=PALETTE["slate_hover"],
             border_color=PALETTE["slate_border"], text_color=PALETTE["amber_dial"],
             font_size=14, font_name=FONT_MONO,
         )
-        self.prev_btn = UIButton(round(self.open_x - 110), 110, 96, 32, "< Назад", "prev_page", font_size=12, font_name=FONT_HEADER)
-        self.next_btn = UIButton(round(self.open_x + 14), 110, 96, 32, "Далее >", "next_page", font_size=12, font_name=FONT_HEADER)
-        self.page_txt = CrispText("", round(self.open_x), 154, PALETTE["paper"], 13, anchor_x="center", bold=True, font_name=FONT_MONO)
+        self.prev_btn = UIButton(round(self.open_x + prev_ox), prev_y, prev_w, prev_h, "< Назад", "prev_page", font_size=12, font_name=FONT_HEADER)
+        self.next_btn = UIButton(round(self.open_x + next_ox), next_y, next_w, next_h, "Далее >", "next_page", font_size=12, font_name=FONT_HEADER)
+        self.page_txt = CrispText("", round(self.open_x), page_txt_y, PALETTE["paper"], 13, anchor_x="center", bold=True, font_name=FONT_MONO)
 
         self.tip_title = CrispText("", 0, 0, PALETTE["red_dim"], 14, width=552, anchor_y="center", bold=True, font_name=FONT_HEADER)
         self.tip_desc = CrispText("", 0, 0, PALETTE["ink"], 13, width=552, multiline=True, max_lines=5, anchor_y="top", font_name=FONT_BODY)
@@ -99,8 +117,8 @@ class EvidenceDrawerWidget:
     def _sync_positions(self) -> None:
         self.drawer_sp.center_x = self.cur_x
         self.drawer_sp.center_y = self.y
-        tab_x = min(1224, max(820, round(self.drawer_sp.left - 34))) if self.is_open else 1224
-        self.tab_btn.set_position(tab_x, round(self.y - 32))
+        tab_x = min(self._tab_closed_x, max(self._tab_open_min_x, round(self.drawer_sp.left - 34))) if self.is_open else self._tab_closed_x
+        self.tab_btn.set_position(tab_x, round(self.y + self._tab_offset_y))
         for idx, (_, sp) in enumerate(self.clue_map):
             pair = self.offsets[idx] if idx < len(self.offsets) else [0.0, 0.0]
             dx, dy = (float(pair[0]), float(pair[1])) if isinstance(pair, (list, tuple)) and len(pair) >= 2 else (0.0, 0.0)

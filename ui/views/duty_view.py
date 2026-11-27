@@ -7,6 +7,7 @@ from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.event_bus import EventBus
 from data.asset_loader import AsyncAssetLoader
+from data.config_loader import get_game_config
 from data.repositories import SceneRepository
 from ui.duty_desk_scene import DutyDeskScene, SCREEN_HEIGHT, SCREEN_WIDTH
 from ui.duty_hud import DutyHUD
@@ -34,6 +35,11 @@ class DutyView(arcade.View):
         self.inter_ctrl = inter_ctrl
         self.desk_ctrl = desk_ctrl
 
+        scr = get_game_config().get("screen", {})
+        self.screen_w = int(scr.get("width", SCREEN_WIDTH))
+        self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
+        win_cfg = repo.get_window_layout() if hasattr(repo, "get_window_layout") else None
+
         self.audio.play_music("day_ambient", volume=0.35)
 
         self.world_camera = arcade.Camera2D()
@@ -44,13 +50,13 @@ class DutyView(arcade.View):
         self.current_mood = "neutral"
 
         self.scene = DutyDeskScene(repo, loader, initial_bullets=state.bullets)
-        self.hud = DutyHUD(state)
+        self.hud = DutyHUD(state, layout=win_cfg)
         self.drawer = EvidenceDrawerWidget(state, repo, loader)
-        self.ink_stamp = InkStampEffect(SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.ink_stamp = InkStampEffect(self.screen_w, self.screen_h)
 
         rev_tex = loader.get_texture("desk_ready/gun.png") or loader.get_texture("desk_ready/revolver.png")
         smoke_tex = loader.get_gunsmoke_puff_texture()
-        self.revolver_fx = FirstPersonRevolverEffect(rev_tex, SCREEN_WIDTH, SCREEN_HEIGHT, smoke_tex=smoke_tex)
+        self.revolver_fx = FirstPersonRevolverEffect(rev_tex, self.screen_w, self.screen_h, smoke_tex=smoke_tex)
 
         dx, dy, dw, dh = self.hud.dialogue_rect
         self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=False)

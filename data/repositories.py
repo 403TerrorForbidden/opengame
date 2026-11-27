@@ -1,110 +1,110 @@
-import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, List
 from core.entities import Clue
-
-
-DEFAULT_VILLAGE_OBJECTS: List[dict] = [
-    # Луч 1 (Запад — просека, теплица, амбар, кордон)
-    {"type": "house", "ray": 1, "label": "Изба №1 (Кордон)", "x": 350.0, "y": 405.0},
-    {"type": "house", "ray": 1, "label": "Изба №2 (У амбара)", "x": 270.0, "y": 295.0},
-    {"type": "house", "ray": 1, "label": "Изба №3 (Флигель)", "x": 430.0, "y": 265.0},
-    {"type": "house", "ray": 1, "label": "Изба №4 (У гати)", "x": 305.0, "y": 175.0},
-    # Луч 2 (Север — центр, контора, медпункт, ферма, МТС)
-    {"type": "house", "ray": 2, "label": "Изба №5 (Сторожка)", "x": 570.0, "y": 445.0},
-    {"type": "house", "ray": 2, "label": "Изба №6 (Медпункт)", "x": 710.0, "y": 445.0},
-    {"type": "house", "ray": 2, "label": "Изба №7 (При ферме)", "x": 640.0, "y": 530.0},
-    # Луч 3 (Восток — читальня, почта, сельпо, болото)
-    {"type": "house", "ray": 3, "label": "Изба №8 (Сельпо)", "x": 850.0, "y": 395.0},
-    {"type": "house", "ray": 3, "label": "Изба №9 (Читальня)", "x": 965.0, "y": 355.0},
-    {"type": "house", "ray": 3, "label": "Изба №10 (Почта)", "x": 875.0, "y": 240.0},
-    {"type": "house", "ray": 3, "label": "Изба №11 (У болота)", "x": 985.0, "y": 175.0},
-    # Оперативные точки фракций и культа (видны на топографической карте)
-    {"type": "intel", "loc_key": "lab", "ray": 1, "label": "Теплица-лаборатория", "x": 415.0, "y": 495.0},
-    {"type": "intel", "loc_key": "clinic", "ray": 2, "label": "Фельдшерский медпункт", "x": 735.0, "y": 515.0},
-    {"type": "intel", "loc_key": "archive", "ray": 3, "label": "Читальный зал и архив", "x": 970.0, "y": 445.0},
-    {"type": "moonshine", "loc_key": "barn", "ray": 1, "label": "Старый амбар", "x": 195.0, "y": 215.0},
-    {"type": "moonshine", "loc_key": "cellar", "ray": 2, "label": "Погреб у фермы", "x": 545.0, "y": 555.0},
-    {"type": "moonshine", "loc_key": "shed", "ray": 3, "label": "Заброшенный сарай", "x": 890.0, "y": 140.0},
-    {"type": "cult", "loc_key": "shrine", "ray": 1, "label": "Капище в чаще", "x": 175.0, "y": 475.0},
-    {"type": "cult", "loc_key": "bakery", "ray": 2, "label": "Потайная печь на просеке", "x": 640.0, "y": 605.0},
-    {"type": "cult", "loc_key": "glade", "ray": 3, "label": "Сгоревшая мельница 1934 г.", "x": 1075.0, "y": 295.0},
-]
+from data.config_defaults import (
+    DEFAULT_COURT_RESIDENTS,
+    DEFAULT_DESK_LAYOUT,
+    DEFAULT_DRAWER_LAYOUT,
+    DEFAULT_ENDINGS_CONFIG,
+    DEFAULT_GAME_CONFIG,
+    DEFAULT_UI_LAYOUT,
+    DEFAULT_VILLAGE_MAP,
+    DEFAULT_VILLAGE_OBJECTS,
+    DEFAULT_WINDOW_LAYOUT,
+)
+from data.config_loader import (
+    get_asset_dir,
+    load_json_with_defaults,
+    save_json_atomic,
+)
 
 
 class SceneRepository:
     """Единый слой доступа к JSON-конфигурациям и путям ассетов."""
 
     def __init__(self, root_dir: Path):
-        self.root_dir = root_dir
+        self.root_dir = Path(root_dir)
         self.asset_dir = self._find_asset_dir()
 
     def _find_asset_dir(self) -> Path:
-        for name in ("assets", "asset"):
-            p = self.root_dir / name
-            if p.exists():
-                return p
-        return self.root_dir / "assets"
+        return get_asset_dir(self.root_dir)
 
     def _read_json(self, filename: str, default: Any = None) -> Any:
-        path = self.asset_dir / filename
-        if not path.exists():
-            return {} if default is None else default
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        return load_json_with_defaults(
+            filename,
+            {} if default is None else default,
+            asset_dir=self.asset_dir,
+        )
 
-    def write_json(self, filename: str, data: Any) -> None:
-        path = self.asset_dir / filename
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
+    def write_json(self, filename: str, data: Any) -> Path:
+        return save_json_atomic(filename, data, asset_dir=self.asset_dir)
 
     def get_font_dir(self) -> Path:
         return self.asset_dir / "fonts"
 
-    def get_desk_layout(self) -> Dict[str, dict]:
-        return self._read_json("desk_layout.json", {})
+    def get_game_config(self) -> Dict[str, Any]:
+        return self._read_json("game_config.json", DEFAULT_GAME_CONFIG)
+
+    def save_game_config(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("game_config.json", data)
+
+    def get_ui_layout(self) -> Dict[str, Any]:
+        return self._read_json("ui_layout.json", DEFAULT_UI_LAYOUT)
+
+    def get_ui_section(self, section: str) -> Dict[str, Any]:
+        sec = self.get_ui_layout().get(section)
+        if isinstance(sec, dict):
+            return sec
+        return deepcopy(DEFAULT_UI_LAYOUT.get(section, {}))
+
+    def save_ui_layout(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("ui_layout.json", data)
+
+    def get_desk_layout(self) -> Dict[str, Any]:
+        return self._read_json("desk_layout.json", DEFAULT_DESK_LAYOUT)
+
+    def save_desk_layout(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("desk_layout.json", data)
 
     def get_window_layout(self) -> Dict[str, Any]:
-        return self._read_json(
-            "window_layout.json",
-            {
-                "window": {"x": 640, "y": 340, "zoom": 1.05, "stretch_x": 0.76},
-                "character": {"x": 640, "target_y": 418, "hidden_y": -250, "scale": 0.68},
-                "dialogue_box": {"x": 235, "y": 10, "w": 810, "h": 110},
-            },
-        )
+        return self._read_json("window_layout.json", DEFAULT_WINDOW_LAYOUT)
 
-    def get_court_layout(self) -> Dict[str, dict]:
-        return self._read_json("court_layout.json", {})
+    def save_window_layout(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("window_layout.json", data)
+
+    def get_court_layout(self) -> Dict[str, Any]:
+        return self._read_json("court_layout.json", DEFAULT_COURT_RESIDENTS)
+
+    def save_court_layout(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("court_layout.json", data)
 
     def get_village_map(self) -> Dict[str, Any]:
-        data = self._read_json("village_map.json", {"objects": DEFAULT_VILLAGE_OBJECTS})
+        data = self._read_json("village_map.json", DEFAULT_VILLAGE_MAP)
         if not data or not data.get("objects"):
-            return {"objects": list(DEFAULT_VILLAGE_OBJECTS)}
+            merged = deepcopy(DEFAULT_VILLAGE_MAP)
+            if isinstance(data, dict):
+                merged.update({k: v for k, v in data.items() if k != "objects"})
+            return merged
         return data
 
+    def save_village_map(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("village_map.json", data)
+
     def get_map_objects(self) -> List[dict]:
-        return self.get_village_map().get("objects", list(DEFAULT_VILLAGE_OBJECTS))
+        return self.get_village_map().get("objects", deepcopy(DEFAULT_VILLAGE_OBJECTS))
 
     def get_drawer_layout(self) -> Dict[str, Any]:
-        return self._read_json(
-            "drawer_layout.json",
-            {
-                "closed_x": 1340.0,
-                "open_x": 1040.0,
-                "y": 340.0,
-                "scale": 0.65,
-                "clue_scale": 0.34,
-                "clue_offsets": [
-                    [-55.0, 80.0],
-                    [55.0, 80.0],
-                    [-55.0, 0.0],
-                    [55.0, 0.0],
-                    [-55.0, -80.0],
-                    [55.0, -80.0],
-                ],
-            },
-        )
+        return self._read_json("drawer_layout.json", DEFAULT_DRAWER_LAYOUT)
+
+    def save_drawer_layout(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("drawer_layout.json", data)
+
+    def get_endings_config(self) -> Dict[str, Any]:
+        return self._read_json("endings_config.json", DEFAULT_ENDINGS_CONFIG)
+
+    def save_endings_config(self, data: Dict[str, Any]) -> Path:
+        return self.write_json("endings_config.json", data)
 
     def get_clue_texture_rel_path(self, clue: Clue) -> str:
         """Возвращает картинку вещдока без выдачи факта подброса."""

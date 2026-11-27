@@ -4,6 +4,7 @@ import arcade
 from controllers.interrogation_ctrl import InterrogationController
 from core.entities import GameState
 from core.rules import find_contradiction_pairs_for_char
+from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -30,6 +31,10 @@ class DayPhoneOverlay:
         self.screen_h = screen_h
         self.tooltip = HoverTooltip(screen_w, screen_h)
 
+        bal = get_game_config().get("balance", {})
+        self.daily_call_limit = int(bal.get("daily_call_limit", 6))
+        self.lay = get_ui_layout_section("phone_overlay")
+
         remaining = self._remaining_budget()
         self.draft_queue: list[str] = [
             cid for cid in state.call_queue
@@ -41,13 +46,16 @@ class DayPhoneOverlay:
         self.warning_note = ""
 
         cx, cy = screen_w // 2, screen_h // 2
+        c_off = self.lay.get("close_btn_offset", [250, 256, 146, 36])
+        ok_off = self.lay.get("confirm_btn_offset", [56, -270, 340, 44])
         self.close_btn = UIButton(
-            cx + 250, cy + 256, 146, 36, "Отбой (ESC)", "close",
+            cx + int(c_off[0]), cy + int(c_off[1]), int(c_off[2]), int(c_off[3]), "Отбой (ESC)", "close",
             bg_color=PALETTE["red_dim"], hover_color=PALETTE["stamp_red"], text_color=PALETTE["paper"],
             font_size=12, font_name=FONT_HEADER,
         )
         self.confirm_btn = UIButton(
-            cx + 56, cy - 270, 340, 44, "Утвердить и вызвать 1-го >>", "confirm",
+            cx + int(ok_off[0]), cy + int(ok_off[1]), int(ok_off[2]), int(ok_off[3]),
+            "Утвердить и вызвать 1-го >>", "confirm",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"],
             border_color=PALETTE["gold"], text_color=PALETTE["paper"],
             font_size=13, font_name=FONT_HEADER,
@@ -69,7 +77,7 @@ class DayPhoneOverlay:
 
     def _remaining_budget(self) -> int:
         used = max(0, int(getattr(self.state, "calls_used_today", 0)))
-        return max(0, 6 - used)
+        return max(0, self.daily_call_limit - used)
 
     def rebuild(self) -> None:
         self.char_btns.clear()
@@ -89,8 +97,15 @@ class DayPhoneOverlay:
         avail = [c for c in self.state.characters.values() if c.alive and not c.exiled and not c.in_kpz]
         cx, cy = self.screen_w // 2, self.screen_h // 2
 
+        list_off = self.lay.get("list_offset", [-358, 196, 388, 32])
+        list_step = int(self.lay.get("list_step", 42))
+        lx = cx + int(list_off[0])
+        ly0 = cy + int(list_off[1])
+        lw = int(list_off[2])
+        lh = int(list_off[3])
+
         for idx, c in enumerate(avail[:11]):
-            y = cy + 196 - idx * 42
+            y = ly0 - idx * list_step
             in_q = c.char_id in self.draft_queue
             num_str = f"[{self.draft_queue.index(c.char_id) + 1}] " if in_q else f"{idx + 1:02d}. "
             tags = []
@@ -106,26 +121,27 @@ class DayPhoneOverlay:
                 tags.append("ЧИСТ")
             tag_s = f"[{'|'.join(tags)}]" if tags else ""
             can_add = in_q or (len(self.draft_queue) < remaining)
-            self._jack_coords.append((cx - 384, y + 16, in_q))
+            self._jack_coords.append((lx - 26, y + lh // 2, in_q))
             tip = f"{c.name} — {c.profession}" + (f" {tag_s}" if tag_s else "")
             self.char_btns.append(
                 TypewriterActionItem(
-                    cx - 358, y, 388, 32,
+                    lx, y, lw, lh,
                     f"{num_str}{c.name}", f"toggle:{c.char_id}",
                     font_size=12, font_name=FONT_BOOK, bold=in_q, badge=tag_s, selected=in_q, enabled=can_add,
                     tooltip_text=tip,
                 )
             )
 
-        used_today = min(6, max(0, int(getattr(self.state, "calls_used_today", 0))))
-        self.budget_text.text = f"ЛИМИТ СМЕНЫ: {remaining}/6 (ЗВОНКОВ: {used_today})"
+        cap = self.daily_call_limit
+        used_today = min(cap, max(0, int(getattr(self.state, "calls_used_today", 0))))
+        self.budget_text.text = f"ЛИМИТ СМЕНЫ: {remaining}/{cap} (ЗВОНКОВ: {used_today})"
 
         if remaining <= 0:
             self.queue_text.text = (
-                "Лимит вызовов на сегодня (6/6) полностью исчерпан.\n\n"
+                f"Лимит вызовов на сегодня ({cap}/{cap}) полностью исчерпан.\n\n"
                 "Больше свидетелей в эту смену вызвать нельзя — завершите смену и переходите к вечеру."
             )
-            self.confirm_btn.set_label("Лимит вызовов (6/6) исчерпан")
+            self.confirm_btn.set_label(f"Лимит вызовов ({cap}/{cap}) исчерпан")
             self.confirm_btn.set_enabled(False)
         elif self.draft_queue:
             lines = [
@@ -140,7 +156,7 @@ class DayPhoneOverlay:
             )
             self.confirm_btn.set_enabled(True)
         else:
-            self.queue_text.text = f"Вставьте штекер до {remaining} жит. слева.\n\nСверх 6 вызовов в смену линия не пропустит."
+            self.queue_text.text = f"Вставьте штекер до {remaining} жит. слева.\n\nСверх {cap} вызовов в смену линия не пропустит."
             self.confirm_btn.set_label("Очистить очередь вызовов")
             self.confirm_btn.set_enabled(True)
 

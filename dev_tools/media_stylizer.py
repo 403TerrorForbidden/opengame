@@ -3,10 +3,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageEnhance, ImageOps, ImageTk
-from rembg import new_session, remove
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-ASSET_DIR = ROOT_DIR / "assets" if (ROOT_DIR / "assets").exists() else ROOT_DIR / "asset"
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
 
 PALETTES = {
     "Настольная лампа (Тёплый)": ((18, 12, 8), (235, 200, 145)),
@@ -18,7 +19,40 @@ PALETTES = {
 TARGET_PREFIXES = ("intro_", "hayloft", "evidence_drawer", "clue_")
 
 
+def _stylize_rgba(img: Image.Image, style_on: bool, pal_name: str, brightness: float, contrast: float, pix_w: int, colors: int, scanlines: bool, fit_16_9: bool) -> Image.Image:
+    if fit_16_9:
+        img = ImageOps.fit(img, (1280, 720), method=Image.Resampling.LANCZOS)
+    w, h = img.size
+    if not style_on:
+        return img
+    r, g, b, a = img.split()
+    gray = Image.merge("RGB", (r, g, b)).convert("L")
+    gray = ImageEnhance.Brightness(gray).enhance(brightness)
+    gray = ImageEnhance.Contrast(gray).enhance(contrast)
+
+    nw = max(80, int(pix_w))
+    nh = max(60, int(nw * (h / max(1, w))))
+    small = gray.resize((nw, nh), Image.Resampling.BILINEAR)
+    small_a = a.resize((nw, nh), Image.Resampling.NEAREST)
+
+    dith = small.convert("P", palette=Image.Palette.ADAPTIVE, colors=max(2, int(colors))).convert("L")
+    dark_c, light_c = PALETTES.get(pal_name, ((18, 12, 8), (235, 200, 145)))
+    colored = ImageOps.colorize(dith, black=dark_c, white=light_c)
+
+    colored = colored.resize((w, h), Image.Resampling.NEAREST)
+    final_a = small_a.resize((w, h), Image.Resampling.NEAREST)
+
+    if scanlines:
+        c_arr = np.array(colored, dtype=np.float32)
+        c_arr[::3, :, :] *= 0.72
+        colored = Image.fromarray(c_arr.astype(np.uint8))
+
+    rr, gg, bb = colored.split()
+    return Image.merge("RGBA", (rr, gg, bb, final_a))
+
+
 def cut_background_rgba(src_rgb: Image.Image, session) -> Image.Image:
+    from rembg import remove
     cut_rgba = remove(src_rgb, session=session)
     arr = np.array(cut_rgba)
     alpha = arr[:, :, 3]
@@ -56,18 +90,19 @@ class MediaStylizerEditor:
         self.root.geometry("1260x850")
         self.root.configure(bg="#1b1815")
 
-        self.raw_dir = ASSET_DIR / "raw_props"
-        self.out_dir = ASSET_DIR / "desk_ready"
-        self.raw_dir.mkdir(parents=True, exist_ok=True)
-        self.out_dir.mkdir(parents=True, exist_ok=True)
+        asset_dir = find_asset_root()
+        self.raw_dir = asset_dir / "raw_props"
+        self.out_dir = asset_dir / "desk_ready"
 
         self.rembg_session = None
         self.files = self.scan_files()
         self.idx = 0
         self.orig_rgba: Image.Image | None = None
         self.work_rgba: Image.Image | None = None
+        self.work_preview_rgba: Image.Image | None = None
         self.final_rgba: Image.Image | None = None
         self.tk_photo = None
+        self._update_job = None
 
         self.pal_var = tk.StringVar(value="Настольная лампа (Тёплый)")
         self.style_on = tk.BooleanVar(value=True)
@@ -85,6 +120,8 @@ class MediaStylizerEditor:
             self.info_lbl.config(text=f"Положи файлы ({', '.join(TARGET_PREFIXES)}*) в {self.raw_dir}")
 
     def scan_files(self) -> list[Path]:
+        if not self.raw_dir.exists():
+            return []
         exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
         res = []
         for p in sorted(self.raw_dir.glob("*")):
@@ -146,12 +183,30 @@ class MediaStylizerEditor:
 
         self.root.bind("<s>", lambda _e: self.save_image())
         self.root.bind("<S>", lambda _e: self.save_image())
+
     def add_slider(self, parent, var, label, f_min, f_max, res) -> None:
         tk.Label(parent, text=label, fg="#ddd", bg="#1e1b18", font=("Arial", 9)).pack(anchor="w", pady=(4, 0))
         tk.Scale(
             parent, variable=var, from_=f_min, to=f_max, resolution=res, orient=tk.HORIZONTAL,
-            bg="#1e1b18", fg="white", highlightthickness=0, troughcolor="#333", command=lambda _v: self.update_image()
+            bg="#1e1b18", fg="white", highlightthickness=0, troughcolor="#333", command=lambda _v: self._schedule_update()
         ).pack(fill=tk.X)
+
+    def _schedule_update(self) -> None:
+        if self._update_job is not None:
+            self.root.after_cancel(self._update_job)
+        self._update_job = self.root.after(35, self.update_image)
+
+    def _rebuild_work_preview(self) -> None:
+        if self.work_rgba is None:
+            self.work_preview_rgba = None
+            return
+        w, h = self.work_rgba.size
+        max_dim = max(w, h)
+        if max_dim > 720:
+            sc = 720.0 / max_dim
+            self.work_preview_rgba = self.work_rgba.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.Resampling.LANCZOS)
+        else:
+            self.work_preview_rgba = self.work_rgba
 
     def refresh_files(self) -> None:
         self.files = self.scan_files()
@@ -165,6 +220,7 @@ class MediaStylizerEditor:
         p = self.files[self.idx]
         self.orig_rgba = Image.open(p).convert("RGBA")
         self.work_rgba = self.orig_rgba.copy()
+        self._rebuild_work_preview()
 
         stem = p.stem.lower()
         is_bg = stem.startswith("intro_") or stem.startswith("hayloft")
@@ -176,56 +232,38 @@ class MediaStylizerEditor:
         if self.orig_rgba is None:
             return
         if self.rembg_session is None:
+            from rembg import new_session
             self.rembg_session = new_session("u2net")
         src_rgb = self.orig_rgba.convert("RGB")
         self.work_rgba = cut_background_rgba(src_rgb, self.rembg_session)
+        self._rebuild_work_preview()
         self.update_image()
 
     def reset_bg(self) -> None:
         if self.orig_rgba is not None:
             self.work_rgba = self.orig_rgba.copy()
+            self._rebuild_work_preview()
             self.update_image()
 
     def update_image(self) -> None:
+        self._update_job = None
         if self.work_rgba is None:
             return
         p = self.files[self.idx]
-        img = self.work_rgba.copy()
-        if self.fit_16_9.get():
-            img = ImageOps.fit(img, (1280, 720), method=Image.Resampling.LANCZOS)
-
-        w, h = img.size
+        w, h = self.work_rgba.size
         self.info_lbl.config(text=f"[{self.idx + 1}/{len(self.files)}] {p.name} ({w}x{h})")
-
-        if not self.style_on.get():
-            self.final_rgba = img
-            self.render_preview()
-            return
-
-        r, g, b, a = img.split()
-        gray = Image.merge("RGB", (r, g, b)).convert("L")
-        gray = ImageEnhance.Brightness(gray).enhance(self.brightness.get())
-        gray = ImageEnhance.Contrast(gray).enhance(self.contrast.get())
-
-        nw = max(80, int(self.pix_w.get()))
-        nh = max(60, int(nw * (h / max(1, w))))
-        small = gray.resize((nw, nh), Image.Resampling.BILINEAR)
-        small_a = a.resize((nw, nh), Image.Resampling.NEAREST)
-
-        dith = small.convert("P", palette=Image.Palette.ADAPTIVE, colors=max(2, int(self.colors.get()))).convert("L")
-        dark_c, light_c = PALETTES.get(self.pal_var.get(), ((18, 12, 8), (235, 200, 145)))
-        colored = ImageOps.colorize(dith, black=dark_c, white=light_c)
-
-        colored = colored.resize((w, h), Image.Resampling.NEAREST)
-        final_a = small_a.resize((w, h), Image.Resampling.NEAREST)
-
-        if self.scanlines.get():
-            c_arr = np.array(colored, dtype=np.float32)
-            c_arr[::3, :, :] *= 0.72
-            colored = Image.fromarray(c_arr.astype(np.uint8))
-
-        rr, gg, bb = colored.split()
-        self.final_rgba = Image.merge("RGBA", (rr, gg, bb, final_a))
+        src_prev = self.work_preview_rgba or self.work_rgba
+        self.final_rgba = _stylize_rgba(
+            src_prev,
+            style_on=bool(self.style_on.get()),
+            pal_name=self.pal_var.get(),
+            brightness=float(self.brightness.get()),
+            contrast=float(self.contrast.get()),
+            pix_w=int(self.pix_w.get()),
+            colors=int(self.colors.get()),
+            scanlines=bool(self.scanlines.get()),
+            fit_16_9=bool(self.fit_16_9.get()),
+        )
         self.render_preview()
 
     def render_preview(self) -> None:
@@ -237,7 +275,6 @@ class MediaStylizerEditor:
         scale = min(cw / iw, ch / ih, 1.0)
         dw, dh = max(1, int(iw * scale)), max(1, int(ih * scale))
 
-        # Шахматный/синий фон в окне, чтобы чётко видеть вырезанную прозрачность у улик
         bg = Image.new("RGBA", (iw, ih), (38, 62, 82, 255))
         comp = Image.alpha_composite(bg, self.final_rgba).convert("RGB")
         if (dw, dh) != (iw, ih):
@@ -248,11 +285,23 @@ class MediaStylizerEditor:
         self.canvas.create_image(cw // 2, ch // 2, image=self.tk_photo, anchor=tk.CENTER)
 
     def save_image(self) -> None:
-        if self.final_rgba is None or not self.files:
+        if self.work_rgba is None or not self.files:
             return
         p = self.files[self.idx]
+        self.out_dir.mkdir(parents=True, exist_ok=True)
         out_path = self.out_dir / f"{p.stem}.png"
-        self.final_rgba.save(out_path, format="PNG")
+        full_out = _stylize_rgba(
+            self.work_rgba,
+            style_on=bool(self.style_on.get()),
+            pal_name=self.pal_var.get(),
+            brightness=float(self.brightness.get()),
+            contrast=float(self.contrast.get()),
+            pix_w=int(self.pix_w.get()),
+            colors=int(self.colors.get()),
+            scanlines=bool(self.scanlines.get()),
+            fit_16_9=bool(self.fit_16_9.get()),
+        )
+        full_out.save(out_path, format="PNG")
         print(f"💾 Сохранено в {out_path}")
 
     def next_img(self) -> None:

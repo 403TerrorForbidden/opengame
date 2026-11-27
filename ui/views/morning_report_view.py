@@ -3,7 +3,8 @@ from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.rules import get_ritual_stage_info
 from data.asset_loader import AsyncAssetLoader
-from ui.crisp_text import estimate_line_step, wrap_text_by_pixel_width
+from data.config_loader import get_game_config, get_ui_layout_section
+from ui.crisp_text import wrap_text_by_pixel_width
 from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
@@ -26,6 +27,18 @@ STAGE_ATMOSPHERE_TEXT = {
     3: "Мельники скупают мешками солод и сахар, по избам шепчутся о пропавших, а люди прячут глаза.",
     4: "День Первого Хлеба вот-вот наступит. Поторопись — печь уже растоплена!",
 }
+
+
+def _get_stage_atmosphere_map() -> dict[int, str]:
+    raw = get_game_config().get("ritual_stages", {}).get("atmosphere_text", {})
+    out = dict(STAGE_ATMOSPHERE_TEXT)
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            try:
+                out[int(k)] = str(v)
+            except (TypeError, ValueError):
+                pass
+    return out
 
 
 def paginate_report_by_pixels(text: str, max_width: int = 904, max_lines_per_page: int = 7) -> list[str]:
@@ -59,40 +72,66 @@ class MorningReportView(arcade.View):
         self.state = state
         self.audio = audio
         self.on_continue = on_continue
-        self.lamp_tex = loader.get_lamp_vignette_texture(SCREEN_WIDTH, SCREEN_HEIGHT) if loader else None
-        self.paper_tex = loader.get_soviet_paper_texture(SCREEN_WIDTH - 310, 326, tone="paper") if loader else None
+
+        scr = get_game_config().get("screen", {})
+        self.screen_w = int(scr.get("width", SCREEN_WIDTH))
+        self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
+        lay = get_ui_layout_section("morning_report")
+
+        pr = lay.get("paper_rect", [155, 274, self.screen_w - 310, 322])
+        self.paper_rect = (int(pr[0]), int(pr[1]), int(pr[2]), int(pr[3]))
+        cal_p = lay.get("calendar_pos", [34, self.screen_h - 122])
+        self.calendar_pos = (int(cal_p[0]), int(cal_p[1]))
+        dt_pos = lay.get("danger_title_pos", [698, self.screen_h - 68])
+        sh_pos = lay.get("sheet_header_pos", [188, 579])
+        rp_pos = lay.get("report_pos", [188, 544])
+        pi_pos = lay.get("page_info_pos", [self.screen_w - 178, 286])
+        fb = lay.get("findings_box", [155, 166, self.screen_w - 310, 98])
+        self.findings_box = (int(fb[0]), int(fb[1]), int(fb[2]), int(fb[3]))
+        fh_pos = lay.get("findings_header_pos", [188, 244])
+        fp_pos = lay.get("findings_pos", [188, 222])
+        nb = lay.get("note_box", [155, 76, self.screen_w - 310, 80])
+        self.note_box = (int(nb[0]), int(nb[1]), int(nb[2]), int(nb[3]))
+        np_pos = lay.get("note_pos", [188, 144])
+        p_btn = lay.get("page_btn", [155, 20, 270, 42])
+        n_btn = lay.get("next_btn", [460, 20, 390, 42])
+
+        self.lamp_tex = loader.get_lamp_vignette_texture(self.screen_w, self.screen_h) if loader else None
+        self.paper_tex = loader.get_soviet_paper_texture(self.paper_rect[2], self.paper_rect[3], tone="paper") if loader else None
 
         self.audio.play_music("day_ambient", volume=0.35)
 
+        text_w = max(400, self.paper_rect[2] - 66)
         lines = state.night_log if state.night_log else ["Ночь прошла без происшествий."]
         joined = "\n".join(f"• {ln}" for ln in lines)
-        self.pages = paginate_report_by_pixels(joined, max_width=904, max_lines_per_page=7)
+        self.pages = paginate_report_by_pixels(joined, max_width=text_w, max_lines_per_page=7)
         self.page_idx = 0
         self.full_report = self.pages[0]
         self.shown_chars = 0.0
         self.type_speed = 64.0
         self.click_sound_acc = 0.0
 
+        atmo_map = _get_stage_atmosphere_map()
         stage_num, _stage_name = get_ritual_stage_info(state.ritual_progress)
-        omen_str = STAGE_ATMOSPHERE_TEXT.get(stage_num, STAGE_ATMOSPHERE_TEXT[1])
+        omen_str = atmo_map.get(stage_num, atmo_map[1])
         omen_col = PALETTE["stamp_red"] if stage_num >= 3 else PALETTE["red_dim"]
         self.danger_title = CrispText(
             omen_str,
-            698, SCREEN_HEIGHT - 68, omen_col, 15,
-            width=924, anchor_x="center", anchor_y="center", bold=True, italic=True, font_name=FONT_BODY,
+            int(dt_pos[0]), int(dt_pos[1]), omen_col, 15,
+            width=max(400, self.paper_rect[2] - 46), anchor_x="center", anchor_y="center", bold=True, italic=True, font_name=FONT_BODY,
         )
 
         act_num = getattr(state, "act", 1)
         self.sheet_header = CrispText(
             f"УТРЕННЯЯ СВОДКА // АКТ {act_num}/3 · СМЕНА {state.day}  ·  ДЕЛО ГРОМОВА: ГЛАВА {state.gromov_chapter}/8",
-            188, 579, PALETTE["red_dim"], 13, width=904, anchor_y="center", bold=True, font_name=FONT_HEADER,
+            int(sh_pos[0]), int(sh_pos[1]), PALETTE["red_dim"], 13, width=text_w, anchor_y="center", bold=True, font_name=FONT_HEADER,
         )
         self.report_txt = CrispText(
-            "", 188, 544, PALETTE["ink"], 14, width=904,
+            "", int(rp_pos[0]), int(rp_pos[1]), PALETTE["ink"], 14, width=text_w,
             multiline=True, max_lines=8, anchor_y="top", font_name=FONT_BODY,
         )
         self.page_info = CrispText(
-            "", SCREEN_WIDTH - 178, 286, PALETTE["ink_soft"], 12,
+            "", int(pi_pos[0]), int(pi_pos[1]), PALETTE["ink_soft"], 12,
             anchor_x="right", bold=True, font_name=FONT_MONO,
         )
 
@@ -104,10 +143,10 @@ class MorningReportView(arcade.View):
             f_title = "ДОКЛАДЫ ОПЕРАТИВНИКОВ:"
             f_body = "Новых вещдоков за ночь не доставлено (назначайте обыски и слежку вечером по рации «Лён-В»)."
             f_col = PALETTE["ink_soft"]
-        self.findings_header = CrispText(f_title, 188, 244, f_col, 13, width=904, bold=True, font_name=FONT_HEADER)
+        self.findings_header = CrispText(f_title, int(fh_pos[0]), int(fh_pos[1]), f_col, 13, width=text_w, bold=True, font_name=FONT_HEADER)
         self.findings_txt = CrispText(
-            f_body, 188, 222, PALETTE["ink"], 13,
-            width=904, multiline=True, max_lines=2, anchor_y="top", font_name=FONT_BODY,
+            f_body, int(fp_pos[0]), int(fp_pos[1]), PALETTE["ink"], 13,
+            width=text_w, multiline=True, max_lines=2, anchor_y="top", font_name=FONT_BODY,
         )
 
         inc_count = len([i for i in state.daily_incidents if not i.resolved])
@@ -126,22 +165,22 @@ class MorningReportView(arcade.View):
             note_col = PALETTE["ink_soft"]
             note_bold = False
         self.note_txt = CrispText(
-            note_str, 188, 144, note_col,
-            13, width=904, multiline=True, max_lines=2, anchor_y="top", bold=note_bold, font_name=FONT_BODY,
+            note_str, int(np_pos[0]), int(np_pos[1]), note_col,
+            13, width=text_w, multiline=True, max_lines=2, anchor_y="top", bold=note_bold, font_name=FONT_BODY,
         )
 
         self.page_btn = UIButton(
-            155, 20, 270, 42, "След. лист сводки >>", "next_page",
+            int(p_btn[0]), int(p_btn[1]), int(p_btn[2]), int(p_btn[3]), "След. лист сводки >>", "next_page",
             bg_color=PALETTE["paper_dark"], hover_color=PALETTE["paper"], text_color=PALETTE["ink"],
             font_size=13, font_name=FONT_HEADER,
         )
         self.page_btn.visible = len(self.pages) > 1
         self.next_btn = UIButton(
-            460, 20, 390, 42, "Перейти в зал Совета Деревни >>", "next",
+            int(n_btn[0]), int(n_btn[1]), int(n_btn[2]), int(n_btn[3]), "Перейти в зал Совета Деревни >>", "next",
             bg_color=PALETTE["baize"], hover_color=PALETTE["baize_hover"], text_color=PALETTE["paper"],
             font_size=13, font_name=FONT_HEADER,
         )
-        self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
+        self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
         self._sync_page_label()
 
     def _sync_page_label(self) -> None:
@@ -172,15 +211,18 @@ class MorningReportView(arcade.View):
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         self.next_btn.on_mouse_motion(x, y)
         self.page_btn.on_mouse_motion(x, y)
+        px, py, pw, ph = self.paper_rect
+        fx, fy, fw, fh = self.findings_box
+        nx, ny, nw, nh = self.note_box
         self.tooltip.update_from_items(
             [self.page_btn, self.next_btn],
             x,
             y,
             extra_texts=[
-                (self.danger_title, (155, SCREEN_HEIGHT - 98, SCREEN_WIDTH - 155, SCREEN_HEIGHT - 42)),
-                (self.sheet_header, (155, 560, SCREEN_WIDTH - 155, 596)),
-                (self.findings_txt, (155, 166, SCREEN_WIDTH - 155, 264)),
-                (self.note_txt, (155, 76, SCREEN_WIDTH - 155, 156)),
+                (self.danger_title, (px, self.screen_h - 98, px + pw, self.screen_h - 42)),
+                (self.sheet_header, (px, py + ph - 36, px + pw, py + ph)),
+                (self.findings_txt, (fx, fy, fx + fw, fy + fh)),
+                (self.note_txt, (nx, ny, nx + nw, ny + nh)),
             ],
         )
 
@@ -210,24 +252,26 @@ class MorningReportView(arcade.View):
     def on_draw(self) -> None:
         self.clear()
         if self.lamp_tex:
-            arcade.draw_texture_rect(self.lamp_tex, arcade.XYWH(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2, SCREEN_WIDTH, SCREEN_HEIGHT))
+            arcade.draw_texture_rect(self.lamp_tex, arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w, self.screen_h))
         else:
-            arcade.draw_lrbt_rectangle_filled(0, SCREEN_WIDTH, 0, SCREEN_HEIGHT, PALETTE["panel_dark"])
+            arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, PALETTE["panel_dark"])
 
-        draw_soviet_calendar(34, SCREEN_HEIGHT - 122, self.state.day)
-        # Вместо технической шкалы с процентами — атмосферная карточка утренней обстановки на состаренной бумаге
-        draw_dossier_panel(155, SCREEN_HEIGHT - 98, SCREEN_WIDTH - 310, 56, title_bar=False, ruled=False)
+        draw_soviet_calendar(self.calendar_pos[0], self.calendar_pos[1], self.state.day)
+        px, py, pw, ph = self.paper_rect
+        draw_dossier_panel(px, self.screen_h - 98, pw, 56, title_bar=False, ruled=False)
         self.danger_title.draw()
 
-        draw_dossier_panel(155, 274, SCREEN_WIDTH - 310, 322, title_bar=True, ruled=True, margin_line=True)
+        draw_dossier_panel(px, py, pw, ph, title_bar=True, ruled=True, margin_line=True)
         if self.paper_tex:
             arcade.draw_texture_rect(
                 self.paper_tex,
-                arcade.XYWH(SCREEN_WIDTH // 2, 274 + 322 / 2 - 14, SCREEN_WIDTH - 328, 278),
+                arcade.XYWH(px + pw / 2, py + ph / 2 - 14, max(100, pw - 18), max(100, ph - 44)),
                 alpha=70,
             )
-        draw_dossier_panel(155, 166, SCREEN_WIDTH - 310, 98, title_bar=False, margin_line=True)
-        draw_dossier_panel(155, 76, SCREEN_WIDTH - 310, 80, title_bar=False, margin_line=True)
+        fx, fy, fw, fh = self.findings_box
+        nx, ny, nw, nh = self.note_box
+        draw_dossier_panel(fx, fy, fw, fh, title_bar=False, margin_line=True)
+        draw_dossier_panel(nx, ny, nw, nh, title_bar=False, margin_line=True)
 
         self.sheet_header.draw()
         self.report_txt.draw()
@@ -239,4 +283,3 @@ class MorningReportView(arcade.View):
         self.page_btn.draw()
         self.next_btn.draw()
         self.tooltip.draw()
-

@@ -1,19 +1,12 @@
 import arcade
 from data.asset_loader import AsyncAssetLoader
+from data.config_defaults import DEFAULT_DESK_LAYOUT
+from data.config_loader import get_game_config, resolve_desk_prop_path
 from data.repositories import SceneRepository
 
-SCREEN_WIDTH = 1280
-SCREEN_HEIGHT = 720
-
-
-DEFAULT_DESK_LAYOUT = {
-    "desk_bg": {"x": 640, "y": 360, "scale": 1.0, "z_index": 0},
-    "map": {"x": 325, "y": 430, "scale": 1.0, "z_index": 2},
-    "notebook": {"x": 610, "y": 335, "scale": 1.0, "z_index": 3},
-    "phone": {"x": 245, "y": 215, "scale": 1.0, "z_index": 4},
-    "revolver": {"x": 860, "y": 285, "scale": 1.0, "z_index": 4},
-    "bullets": {"x": 1035, "y": 175, "scale": 1.0, "z_index": 5},
-}
+_SCR = get_game_config().get("screen", {})
+SCREEN_WIDTH = int(_SCR.get("width", 1280))
+SCREEN_HEIGHT = int(_SCR.get("height", 720))
 
 
 class DutyDeskScene:
@@ -23,11 +16,30 @@ class DutyDeskScene:
         self.repo = repo
         self.loader = loader
         self.win_cfg = repo.get_window_layout()
-        self.desk_cfg = dict(repo.get_desk_layout() or DEFAULT_DESK_LAYOUT)
-        if "bullets" not in self.desk_cfg:
+        raw_desk = dict(repo.get_desk_layout() or DEFAULT_DESK_LAYOUT)
+
+        # Убираем дефолтные ключи-дубликаты (desk_bg, notebook, revolver), если в JSON заданы свои (desk, book, gun)
+        aliases = {
+            "desk_bg": "desk",
+            "notebook": "book",
+            "revolver": "gun",
+        }
+        self.desk_cfg = {}
+        for k, v in raw_desk.items():
+            if k in aliases and aliases[k] in raw_desk:
+                continue
+            self.desk_cfg[k] = v
+
+        has_ammo_prop = any(
+            isinstance(v, dict) and not str(k).startswith("_") and ("bullet" in k.lower() or "ammo" in k.lower())
+            for k, v in self.desk_cfg.items()
+        )
+        if not has_ammo_prop:
             self.desk_cfg["bullets"] = dict(DEFAULT_DESK_LAYOUT["bullets"])
 
-        self.desk_offset_y = -820.0
+        cam_cfg = self.win_cfg.get("desk_camera", {})
+        self.desk_offset_y = float(cam_cfg.get("desk_offset_y", -820.0))
+        self.slide_speed = float(cam_cfg.get("slide_speed", 7.5))
         self.char_sprites = arcade.SpriteList()
         self.window_sprites = arcade.SpriteList()
         self.desk_sprites = arcade.SpriteList()
@@ -39,9 +51,8 @@ class DutyDeskScene:
         c_cfg = self.win_cfg.get("character", {})
         self.char_x = float(c_cfg.get("x", SCREEN_WIDTH // 2))
         self.char_target_y = float(c_cfg.get("target_y", 395.0))
-        self.char_hidden_y = float(c_cfg.get("hidden_y", -300))
+        self.char_hidden_y = float(c_cfg.get("hidden_y", -300.0))
         self.char_scale = float(c_cfg.get("scale", 0.80))
-
 
         self.visitor_cur_y = self.char_hidden_y
         self.visitor_goal_y = self.char_hidden_y
@@ -113,19 +124,28 @@ class DutyDeskScene:
     ) -> tuple[float, float]:
         hw = max(48.0, sp.width * 0.5)
         hh = max(36.0, sp.height * 0.5)
-        # Зона ручки выдвижного ящика справа (screen x=1160..1280, y=220..440)
-        reserved = list(occupied) + [(1150.0, 1300.0, 220.0, 440.0)]
+        desk_meta = getattr(self, "desk_cfg", {}).get("_meta", {})
+        dz = desk_meta.get("drawer_handle_zone", [1150.0, 1300.0, 220.0, 440.0])
+        sb = desk_meta.get("bullet_safe_bounds", [26.0, 1140.0, 72.0, 570.0])
+        # Зона ручки выдвижного ящика справа
+        reserved = list(occupied) + [(float(dz[0]), float(dz[1]), float(dz[2]), float(dz[3]))]
 
         candidates: list[tuple[float, float]] = [(pref_x, pref_y)]
         # Сетка свободных мест на поверхности стола (без перекрытия предметов и ящика)
-        for gy in (165.0, 215.0, 485.0, 145.0, 390.0):
-            for gx in (1040.0, 960.0, 1085.0, 480.0, 745.0, 165.0, 560.0):
-                candidates.append((gx, gy))
+        raw_cands = desk_meta.get("bullet_candidates")
+        if isinstance(raw_cands, list) and raw_cands:
+            for pair in raw_cands:
+                if isinstance(pair, (list, tuple)) and len(pair) >= 2:
+                    candidates.append((float(pair[0]), float(pair[1])))
+        else:
+            for gy in (165.0, 215.0, 485.0, 145.0, 390.0):
+                for gx in (1040.0, 960.0, 1085.0, 480.0, 745.0, 165.0, 560.0):
+                    candidates.append((gx, gy))
 
-        min_x = hw + 26.0
-        max_x = 1140.0 - hw
-        min_y = hh + 72.0
-        max_y = 570.0 - hh
+        min_x = hw + float(sb[0])
+        max_x = float(sb[1]) - hw
+        min_y = hh + float(sb[2])
+        max_y = float(sb[3]) - hh
 
         for cx, cy in candidates:
             cx_c = max(min_x, min(max_x, cx))
@@ -141,6 +161,22 @@ class DutyDeskScene:
                 return cx_c, cy_c
         return pref_x, pref_y
 
+    def _resolve_prop_texture(self, name: str, rel_file: str):
+        tex = self.loader.get_texture(rel_file) if rel_file else None
+        if tex is not None:
+            return tex
+        tex = self.loader.get_texture(f"desk_ready/{name}.png")
+        if tex is not None:
+            return tex
+        resolved = resolve_desk_prop_path(self.loader.asset_dir, name, rel_file=rel_file)
+        if resolved is not None:
+            try:
+                rel_posix = resolved.relative_to(self.loader.asset_dir).as_posix()
+                return self.loader.get_texture(rel_posix)
+            except ValueError:
+                return None
+        return None
+
     def _setup_desk(self) -> None:
         def _z_key(kv):
             _, val = kv
@@ -148,43 +184,53 @@ class DutyDeskScene:
 
         labels = {
             "desk_bg": "",
+            "desk": "",
             "phone": "ТЕЛЕФОН\nДЕЖУРНОГО",
             "notebook": "ЖУРНАЛ\nУЧЁТА",
+            "book": "ЖУРНАЛ\nУЧЁТА",
             "map": "КАРТА\nЗАРЯ-12",
+            "map_final": "КАРТА\nЗАРЯ-12",
             "revolver": "НАГАН\nМВД",
+            "gun": "НАГАН\nМВД",
         }
         sizes = {
             "desk_bg": (1280, 720, (56, 40, 26, 255)),
+            "desk": (1280, 720, (56, 40, 26, 255)),
             "phone": (180, 140, (34, 32, 30, 255)),
             "notebook": (240, 180, (128, 108, 76, 255)),
+            "book": (240, 180, (128, 108, 76, 255)),
             "map": (280, 190, (216, 199, 148, 255)),
+            "map_final": (280, 190, (216, 199, 148, 255)),
             "revolver": (190, 110, (54, 56, 54, 255)),
+            "gun": (190, 110, (54, 56, 54, 255)),
         }
 
         occupied_screen_boxes: list[tuple[float, float, float, float]] = []
         deferred_bullets: list[tuple[str, dict]] = []
 
         for name, cfg in sorted(self.desk_cfg.items(), key=_z_key):
-            if not isinstance(cfg, dict):
+            if name.startswith("_") or not isinstance(cfg, dict):
                 continue
             key_l = name.lower()
-            if "bullet" in key_l or "ammo" in key_l:
+            if "bullet" in key_l or "ammo" in key_l or "patr" in key_l:
                 deferred_bullets.append((name, cfg))
                 continue
 
             rel_file = cfg.get("file", f"desk_ready/{name}.png")
-            tex = self.loader.get_texture(rel_file) or self.loader.get_texture(f"desk_ready/{name}.png")
+            tex = self._resolve_prop_texture(name, rel_file)
             if not tex:
-                pw, ph, pcol = sizes.get(name, (180, 130, (92, 74, 52, 255)))
+                pw, ph, pcol = sizes.get(key_l, (180, 130, (92, 74, 52, 255)))
                 tex = self.loader.make_fallback_card_texture(
-                    f"desk_{name}", pw, ph, pcol, label=labels.get(name, name.upper())
+                    f"desk_{name}", pw, ph, pcol, label=labels.get(key_l, name.upper())
                 )
             sp = arcade.Sprite(tex)
             sx = float(cfg.get("x", 640))
             sy = float(cfg.get("y", 200))
             sp.center_x = sx
             sp.center_y = sy + self.desk_offset_y
-            sp.scale = float(cfg.get("scale", 0.5))
+            base_scale = float(cfg.get("scale", 0.5))
+            sp.scale_x = float(cfg.get("scale_x", base_scale)) * (-1.0 if cfg.get("flip_x") else 1.0)
+            sp.scale_y = float(cfg.get("scale_y", base_scale))
             sp.angle = float(cfg.get("angle", 0.0))
             self.desk_sprites.append(sp)
             if "desk" not in key_l:
@@ -196,12 +242,11 @@ class DutyDeskScene:
         # Патроны размещаем гарантированно на свободном участке стола, не перекрывая револьвер и папки
         for name, cfg in deferred_bullets:
             rel_file = cfg.get("file", "")
-            tex = (
-                (self.loader.get_texture(rel_file) if rel_file else None)
-                or self.loader.get_bullets_prop_texture(self._bullets_count)
-            )
+            tex = self._resolve_prop_texture(name, rel_file) or self.loader.get_bullets_prop_texture(self._bullets_count)
             sp = arcade.Sprite(tex)
-            sp.scale = float(cfg.get("scale", 1.0))
+            base_scale = float(cfg.get("scale", 1.0))
+            sp.scale_x = float(cfg.get("scale_x", base_scale))
+            sp.scale_y = float(cfg.get("scale_y", base_scale))
             sp.angle = float(cfg.get("angle", 0.0))
             pref_x = float(cfg.get("x", 1035))
             pref_y = float(cfg.get("y", 175))

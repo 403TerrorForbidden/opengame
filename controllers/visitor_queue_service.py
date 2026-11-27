@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from core.entities import Character, GameState
 from core.event_bus import EventBus
+from data.config_loader import get_game_config
 
 
 DAILY_CALL_LIMIT = 6
@@ -16,9 +17,12 @@ class VisitorQueueService:
         self.bus = bus
         self.state = state
 
+    def _call_limit(self) -> int:
+        return int(get_game_config().get("balance", {}).get("daily_call_limit", DAILY_CALL_LIMIT))
+
     def remaining_call_budget(self) -> int:
         used = max(0, int(getattr(self.state, "calls_used_today", 0)))
-        return max(0, DAILY_CALL_LIMIT - used)
+        return max(0, self._call_limit() - used)
 
     def set_daily_call_queue(self, char_ids: List[str]) -> bool:
         remaining = self.remaining_call_budget()

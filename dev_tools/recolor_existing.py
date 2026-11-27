@@ -3,7 +3,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageEnhance, ImageTk
 
-BASE_DIR = Path(__file__).resolve().parent
+try:
+    from dev_tools._common import find_asset_root
+except ImportError:
+    from _common import find_asset_root
 
 PRESETS = {
     "Настольная лампа (Тёплый)": (1.10, 0.96, 0.76),
@@ -13,12 +16,10 @@ PRESETS = {
     "Тусклый вольфрам (Охра)": (1.15, 0.88, 0.62),
 }
 
+
 def find_asset_dir():
-    for name in ["asset", "assets"]:
-        p = BASE_DIR / name / "game_ready"
-        if p.exists():
-            return BASE_DIR / name
-    return None
+    root = find_asset_root()
+    return root if (root / "game_ready").exists() else None
 
 class RecolorApp:
     def __init__(self, root):
@@ -33,7 +34,6 @@ class RecolorApp:
 
         self.src_dir = asset_root / "game_ready"
         self.dst_dir = asset_root / "game_ready_recolored"
-        self.dst_dir.mkdir(parents=True, exist_ok=True)
 
         self.files = sorted(self.src_dir.rglob("*.png"))
         if not self.files:
@@ -41,8 +41,10 @@ class RecolorApp:
 
         self.idx = 0
         self.current_rgba = None
+        self.preview_rgba = None
         self.processed_rgba = None
         self.tk_photo = None
+        self._update_job = None
 
         self.r_var = tk.DoubleVar(value=1.10)
         self.g_var = tk.DoubleVar(value=0.96)
@@ -114,8 +116,13 @@ class RecolorApp:
         tk.Scale(
             parent, variable=var, from_=f_min, to=f_max, resolution=res, orient=tk.HORIZONTAL,
             bg="#1e1e1e", fg="white", highlightthickness=0, troughcolor="#333",
-            command=lambda v: self.update_image()
+            command=lambda v: self._schedule_update()
         ).pack(fill=tk.X, pady=(0, 4))
+
+    def _schedule_update(self):
+        if self._update_job is not None:
+            self.root.after_cancel(self._update_job)
+        self._update_job = self.root.after(35, self.update_image)
 
     def apply_preset(self, rgb):
         self.keep_orig_var.set(False)
@@ -147,15 +154,23 @@ class RecolorApp:
         rel = img_path.relative_to(self.src_dir)
         out_path = self.dst_dir / rel
         self.current_rgba = Image.open(img_path).convert("RGBA")
+        w, h = self.current_rgba.size
+        m = max(w, h)
+        if m > 720:
+            sc = 720.0 / m
+            self.preview_rgba = self.current_rgba.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.Resampling.LANCZOS)
+        else:
+            self.preview_rgba = self.current_rgba
 
         status = "✅ ГОТОВО" if out_path.exists() else "🆕 НОВОЕ"
         self.info_lbl.config(text=f"[{self.idx + 1}/{len(self.files)}] {status} | {rel}")
         self.update_image()
 
     def update_image(self):
+        self._update_job = None
         if self.current_rgba is None:
             return
-        self.processed_rgba = self.process_pil(self.current_rgba)
+        self.processed_rgba = self.process_pil(self.preview_rgba or self.current_rgba)
         self.render_preview()
 
     def render_preview(self):
@@ -178,13 +193,14 @@ class RecolorApp:
         self.canvas.create_image(cw // 2, ch // 2, image=self.tk_photo, anchor=tk.CENTER)
 
     def save_and_next(self):
-        if self.processed_rgba is None:
+        if self.current_rgba is None:
             return
         img_path = self.files[self.idx]
         rel = img_path.relative_to(self.src_dir)
         out_path = self.dst_dir / rel
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        self.processed_rgba.save(out_path, format="PNG")
+        full_out = self.process_pil(self.current_rgba)
+        full_out.save(out_path, format="PNG")
         print(f"💾 Сохранено: {out_path}")
         self.next_img()
 

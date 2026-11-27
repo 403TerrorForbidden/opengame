@@ -1,10 +1,13 @@
-name: Build Detective Game (Nuitka)
+name: Build Detective Game (Nuitka Standalone)
 
 on:
-  workflow_dispatch:
+  workflow_dispatch: # Запуск вручную кнопкой во вкладке Actions
   push:
     tags:
-      - "v*"
+      - "v*"         # Автосборка и публикация релиза при теге (например, v0.1.0)
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -20,17 +23,59 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
+      - name: Cache Nuitka compiler and C build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~\AppData\Local\Nuitka
+          key: nuitka-win-v1-${{ hashFiles('requirements.txt') }}-${{ github.sha }}
+          restore-keys: |
+            nuitka-win-v1-${{ hashFiles('requirements.txt') }}-
+            nuitka-win-v1-
+
       - name: Install runtime dependencies and Nuitka
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install nuitka ordered-set zstandard
+          pip install nuitka ordered-set
 
-      - name: Compile with Nuitka
-        run: python -m nuitka --standalone --onefile --windows-console-mode=disable --assume-yes-for-downloads --include-data-dir=assets=assets --include-package=arcade --include-package=pyglet --include-package=resvg_py --nofollow-import-to=dev_tools --nofollow-import-to=tests --output-dir=dist --output-filename=DetectiveGame.exe main.py
+      - name: Compile standalone folder with Nuitka
+        run: |
+          python -m nuitka `
+            --standalone `
+            --windows-console-mode=disable `
+            --assume-yes-for-downloads `
+            --lto=no `
+            --include-data-dir=assets=assets `
+            --include-package=arcade `
+            --include-package=pyglet `
+            --include-package=resvg_py `
+            --nofollow-import-to=dev_tools `
+            --nofollow-import-to=tests `
+            --nofollow-import-to=numpy.tests `
+            --nofollow-import-to=numpy.testing `
+            --nofollow-import-to=numpy.f2py `
+            --nofollow-import-to=numpy.distutils `
+            --output-dir=dist `
+            --output-filename=DetectiveGame.exe `
+            main.py
 
-      - name: Upload built executable
+      - name: Rename dist folder for clean archive
+        run: Rename-Item -Path "dist\main.dist" -NewName "DetectiveGame"
+
+      - name: Upload standalone folder to Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: DetectiveGame-Windows
-          path: dist/DetectiveGame.exe
+          name: DetectiveGame-Windows-Standalone
+          path: dist/DetectiveGame/
+          compression-level: 6
+
+      - name: Pack zip for GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: Compress-Archive -Path "dist\DetectiveGame" -DestinationPath "dist\DetectiveGame-Windows.zip" -Force
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/DetectiveGame-Windows.zip

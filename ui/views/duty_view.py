@@ -74,6 +74,10 @@ class DutyView(arcade.View):
         self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=False)
         self.active_overlay = None
         self._bindings: list[tuple[str, callable]] = []
+        # Оверлеи создаются лениво один раз и переиспользуются (пересоздание
+        # журнала/карты при каждом открытии давало заметный фриз).
+        self._overlay_cache: dict[str, object] = {}
+        self._poll_acc = 0.0
 
     def on_show_view(self) -> None:
         self._subscribe_events()
@@ -180,23 +184,31 @@ class DutyView(arcade.View):
         ov = ev.payload.get("overlay")
         if ov == "map":
             self.audio.play_sfx("paper", volume=0.45)
-            self.active_overlay = MapOverlay(
-                self.loader.get_texture("desk_ready/map_final.png"),
-                self.repo.get_village_map(),
-                self.state,
-                SCREEN_WIDTH,
-                SCREEN_HEIGHT,
-            )
+            if "map" not in self._overlay_cache:
+                self._overlay_cache["map"] = MapOverlay(
+                    self.loader.get_texture("desk_ready/map_final.png"),
+                    self.repo.get_village_map(),
+                    self.state,
+                    SCREEN_WIDTH,
+                    SCREEN_HEIGHT,
+                )
+            self.active_overlay = self._overlay_cache["map"]
         elif ov == "notebook":
             self.audio.play_sfx("paper", volume=0.45)
-            self.active_overlay = NotebookOverlay(
-                self.state, self.desk_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
-            )
+            if "notebook" not in self._overlay_cache:
+                self._overlay_cache["notebook"] = NotebookOverlay(
+                    self.state, self.desk_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
+                )
+            notebook = self._overlay_cache["notebook"]
+            notebook.mark_dirty()
+            self.active_overlay = notebook
         elif ov == "phone":
             self.audio.play_sfx("phone_dial", volume=0.5)
-            self.active_overlay = DayPhoneOverlay(
-                self.state, self.inter_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
-            )
+            if "phone" not in self._overlay_cache:
+                self._overlay_cache["phone"] = DayPhoneOverlay(
+                    self.state, self.inter_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
+                )
+            self.active_overlay = self._overlay_cache["phone"]
 
     def _set_camera_to_desk(self, to_desk: bool) -> None:
         self.looking_at_desk = to_desk
@@ -211,7 +223,10 @@ class DutyView(arcade.View):
             self.scene.hovered_sprite = None
 
     def on_update(self, dt: float) -> None:
-        self.loader.poll_ready()
+        self._poll_acc += dt
+        if self._poll_acc >= 0.2:
+            self._poll_acc = 0.0
+            self.loader.poll_ready()
         self.scene.update(dt)
         self.dialogue_box.update(dt)
         self.revolver_fx.update(dt)

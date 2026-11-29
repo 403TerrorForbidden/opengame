@@ -1,4 +1,5 @@
-"""Единый журнал дела № 14/86: координатор 5 вкладок с ярлычками и JSON-настройкой геометрии."""
+"""
+Единый журнал дела № 14/86: координатор 5 вкладок с ярлычками и JSON-настройкой геометрии."""
 
 import arcade
 
@@ -65,6 +66,9 @@ class NotebookOverlay:
         compare_rect = _rect4(cfg.get("compare_btn"), (492, 48, 340, 38))
         auto_rect = _rect4(cfg.get("auto_contradict_btn"), (474, 48, 412, 36))
         tooltip_rect = _rect4(cfg.get("tooltip_bg"), (492, 98, 728, 102))
+        self._auto_rect = auto_rect
+        self._compare_rect = compare_rect
+        self._tooltip_rect = tooltip_rect
 
         self.close_btn = UIButton(
             *close_rect,
@@ -147,19 +151,53 @@ class NotebookOverlay:
             font_name=FONT_HEADER,
         )
 
-        self.dossier_tab = DossierTabView(screen_w, screen_h, auto_contradict_rect=auto_rect)
-        self.leads_tab = LeadsTabView(screen_w, screen_h)
-        self.board_tab = BoardTabView(screen_w, screen_h)
-        self.gromov_tab = GromovTabView(screen_w, screen_h)
-        self.facts_tab = FactsTabView(
-            screen_w, screen_h, compare_btn_rect=compare_rect, tooltip_bg_rect=tooltip_rect
-        )
+        # Вкладки создаются лениво — при первом обращении к свойству
+        self._dossier_tab: DossierTabView | None = None
+        self._leads_tab: LeadsTabView | None = None
+        self._board_tab: BoardTabView | None = None
+        self._gromov_tab: GromovTabView | None = None
+        self._facts_tab: FactsTabView | None = None
 
         self.char_texts: list[CrispText] = []
         self.dossier_char_btns: list[TypewriterActionItem] = []
 
-        # Первичная сборка сразу, чтобы кнопки были доступны до первого кадра
-        self.rebuild_items()
+    # --- Ленивые вкладки --------------------------------------------------
+    @property
+    def dossier_tab(self) -> DossierTabView:
+        if self._dossier_tab is None:
+            self._dossier_tab = DossierTabView(
+                self.screen_w, self.screen_h, auto_contradict_rect=self._auto_rect
+            )
+        return self._dossier_tab
+
+    @property
+    def leads_tab(self) -> LeadsTabView:
+        if self._leads_tab is None:
+            self._leads_tab = LeadsTabView(self.screen_w, self.screen_h)
+        return self._leads_tab
+
+    @property
+    def board_tab(self) -> BoardTabView:
+        if self._board_tab is None:
+            self._board_tab = BoardTabView(self.screen_w, self.screen_h)
+        return self._board_tab
+
+    @property
+    def gromov_tab(self) -> GromovTabView:
+        if self._gromov_tab is None:
+            self._gromov_tab = GromovTabView(self.screen_w, self.screen_h)
+        return self._gromov_tab
+
+    @property
+    def facts_tab(self) -> FactsTabView:
+        if self._facts_tab is None:
+            self._facts_tab = FactsTabView(
+                self.screen_w,
+                self.screen_h,
+                compare_btn_rect=self._compare_rect,
+                tooltip_bg_rect=self._tooltip_rect,
+            )
+        return self._facts_tab
 
     # --- Совместимые прокси для существующих тестов и контроллеров ---
     @property

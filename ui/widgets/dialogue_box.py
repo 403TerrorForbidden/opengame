@@ -1,11 +1,17 @@
-"""Окно диалоговой стенограммы, баннер достижений и эффект сургучного/мастичного штампа."""
+"""
+Окно диалоговой стенограммы, баннер достижений и эффект сургучного/мастичного штампа."""
 
 try:
     import arcade
 except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
-from ui.crisp_text import CrispText, estimate_line_step, wrap_text_by_pixel_width
+from ui.crisp_text import (
+    TYPEWRITER_REVEAL_STEP,
+    CrispText,
+    estimate_line_step,
+    wrap_text_by_pixel_width,
+)
 from ui.widgets.palette import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_POSTER, PALETTE
 from ui.widgets.primitives import draw_dossier_panel
 
@@ -153,7 +159,15 @@ class TypewriterDialogueBox:
         target = self._wrapped_full_text or self.full_text
         if self.shown_chars < len(target):
             self.shown_chars = min(float(len(target)), self.shown_chars + self.speed * dt)
-            self.body_text.text = target[: int(self.shown_chars)]
+            if self.shown_chars >= len(target):
+                self.body_text.text = target
+            else:
+                # Квантование по N символов: текстура перерисовывается раз в N символов,
+                # а не на каждом кадре печати (кэш текстур не «заливается»).
+                revealed = (
+                    int(self.shown_chars) // TYPEWRITER_REVEAL_STEP
+                ) * TYPEWRITER_REVEAL_STEP
+                self.body_text.text = target[:revealed]
 
     def draw(self) -> None:
         if self.dark_mode:

@@ -1,4 +1,4 @@
-"""Пакет модульных вкладок Журнала дела № 14/86."""
+"""Пакет Журнала дела: оверлей и 5 тематических вкладок."""
 
 from ui.notebook.board_tab import BoardTabView
 from ui.notebook.dossier_tab import DossierTabView

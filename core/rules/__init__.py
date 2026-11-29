@@ -1,19 +1,23 @@
-"""Совместимый фасад над тематическими модулями правил.
+"""Пакет предметных правил расследования, суда, улик, тактик, ритуала, рейда и концовок."""
 
-Новый код должен импортировать функции напрямую из профильных модулей:
-``core.rules.relations``, ``core.rules.council_rules``, ``core.rules.tactics``,
-``core.rules.evidence``, ``core.rules.contradictions``, ``core.rules.raid_rules``,
-``core.rules.ritual_rules`` и ``core.rules.testimony_rules``. Файл сохранён как
-стабильная точка входа для существующих импортов ``from core.rules import ...``.
-"""
-
-from core.rules.contradictions import check_facts_contradiction, find_contradiction_pairs_for_char
+from core.rules.contradictions import (
+    check_facts_contradiction,
+    find_contradiction_pairs_for_char,
+)
 from core.rules.council_rules import (
     check_council_standing,
     compute_village_epilogue,
     get_council_balance,
 )
-from core.rules.endings import compute_character_epilogues
+from core.rules.endings import (
+    EndingDefinition,
+    compute_character_epilogues,
+    evaluate_end_condition,
+    evaluate_raid_outcome,
+    get_ending_catalog,
+    get_ending_definition,
+    get_ending_image_candidates,
+)
 from core.rules.evidence import can_justify_execution, hand_over_clue
 from core.rules.raid_rules import (
     get_raid_allies,
@@ -40,6 +44,7 @@ from core.rules.tactics import evaluate_tactic
 from core.rules.testimony_rules import will_cover_for
 
 __all__ = [
+    "EndingDefinition",
     "can_justify_execution",
     "can_overcome_intimidation",
     "check_council_standing",
@@ -47,10 +52,15 @@ __all__ = [
     "clamp",
     "compute_character_epilogues",
     "compute_village_epilogue",
+    "evaluate_end_condition",
+    "evaluate_raid_outcome",
     "evaluate_tactic",
     "find_contradiction_pairs_for_char",
     "get_council_balance",
     "get_dominant_faction",
+    "get_ending_catalog",
+    "get_ending_definition",
+    "get_ending_image_candidates",
     "get_faction_members",
     "get_living_residents",
     "get_nerve_tier_label",

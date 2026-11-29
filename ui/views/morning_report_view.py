@@ -5,7 +5,7 @@ from core.entities import GameState
 from core.rules import get_ritual_stage_info
 from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config, get_ui_layout_section
-from ui.crisp_text import wrap_text_by_pixel_width
+from ui.crisp_text import TYPEWRITER_REVEAL_STEP, wrap_text_by_pixel_width
 from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
@@ -24,7 +24,7 @@ SCREEN_HEIGHT = 720
 # Атмосферные строки тревоги без цифр, процентов и сказочных штампов
 STAGE_ATMOSPHERE_TEXT = {
     1: "В лесу пока тихо — по просекам стелется лишь сырой октябрьский туман.",
-    2: "С просеки тянет сладкой сусловатой гарью; у мельницы по ночам скрипит колесо.",
+    2: "С просеки тянет сладкой сусловатой гары; у мельницы по ночам скрипит колесо.",
     3: "Мельники скупают мешками солод и сахар, по избам шепчутся о пропавших, а люди прячут глаза.",
     4: "День Первого Хлеба вот-вот наступит. Поторопись — печь уже растоплена!",
 }
@@ -287,7 +287,14 @@ class MorningReportView(arcade.View):
             self.shown_chars = min(
                 float(len(self.full_report)), self.shown_chars + self.type_speed * delta_time
             )
-            self.report_txt.text = self.full_report[: int(self.shown_chars)]
+            if self.shown_chars >= len(self.full_report):
+                self.report_txt.text = self.full_report
+            else:
+                # Квантование печати: текстура перерисовывается раз в N символов, а не каждый кадр
+                revealed = (
+                    int(self.shown_chars) // TYPEWRITER_REVEAL_STEP
+                ) * TYPEWRITER_REVEAL_STEP
+                self.report_txt.text = self.full_report[:revealed]
             self.click_sound_acc += delta_time
             if self.click_sound_acc >= 0.09:
                 self.click_sound_acc = 0.0

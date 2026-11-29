@@ -1,8 +1,17 @@
-"""Пакет общих UI-виджетов, палитры и примитивов советской документации 1986 года."""
+"""Пакет виджетов UI: палитра, примитивы, контролы, диалоговое окно и чёткий текст."""
 
-from ui.crisp_text import CrispText
+from ui.crisp_text import (
+    CrispText,
+    estimate_line_step,
+    measure_text_width,
+    wrap_text_by_pixel_width,
+)
 from ui.widgets.controls import HoverTooltip, TypewriterActionItem, UIButton
-from ui.widgets.dialogue_box import AchievementBanner, InkStampEffect, TypewriterDialogueBox
+from ui.widgets.dialogue_box import (
+    AchievementBanner,
+    InkStampEffect,
+    TypewriterDialogueBox,
+)
 from ui.widgets.palette import (
     FONT_BODY,
     FONT_BOOK,
@@ -14,7 +23,6 @@ from ui.widgets.palette import (
     FONT_POSTER,
     FONT_SANS,
     PALETTE,
-    _clamp_rgb,
     clip_text,
     color_luminance,
     compute_disabled_button_colors,
@@ -52,7 +60,6 @@ __all__ = [
     "TypewriterActionItem",
     "TypewriterDialogueBox",
     "UIButton",
-    "_clamp_rgb",
     "clip_text",
     "color_luminance",
     "compute_disabled_button_colors",
@@ -67,5 +74,8 @@ __all__ = [
     "draw_stamp_oval",
     "draw_star",
     "draw_trust_bar",
+    "estimate_line_step",
+    "measure_text_width",
     "register_soviet_fonts",
+    "wrap_text_by_pixel_width",
 ]

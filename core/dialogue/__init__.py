@@ -1,4 +1,4 @@
-"""Пакет модульного диалогового движка (разбит по ответственности)."""
+"""Пакет диалогового движка."""
 
 from core.dialogue.engine import DialogueEngine
 from core.dialogue.memory import extract_sighting_fact, nerve_flavor

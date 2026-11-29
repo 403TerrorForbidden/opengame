@@ -102,6 +102,7 @@ class CourtView(arcade.View):
         self.selected_char_id: str | None = None
         self.clue_picker_open = False
         self.clue_picker_btns: list[UIButton] = []
+        self._hud_refresh_acc = 0.0
 
         self.header_text = CrispText(
             "",
@@ -213,6 +214,7 @@ class CourtView(arcade.View):
             font_name=FONT_HEADER,
         )
         self._bindings: list[tuple[str, callable]] = []
+        self._refresh_header()
 
     def on_show_view(self) -> None:
         self._bindings = [
@@ -222,11 +224,65 @@ class CourtView(arcade.View):
         ]
         for ev_name, fn in self._bindings:
             self.bus.subscribe(ev_name, fn)
+        self._refresh_header()
 
     def on_hide_view(self) -> None:
         for ev_name, fn in self._bindings:
             self.bus.unsubscribe(ev_name, fn)
         self._bindings.clear()
+
+    def _refresh_header(self) -> None:
+        """Пересчитывает расклад Совета и обновляет тексты/лейблы (вне on_draw)."""
+        standing = check_council_standing(self.state)
+        bal = get_council_balance(self.state)
+        if bal["dominant"] == "moonshiners":
+            dom_tag = (
+                "⚠ ОЗЛОБЛ. САМОГОНЩИКИ!" if bal["dominant_hostile"] else "Перевес: Самогонщики"
+            )
+        elif bal["dominant"] == "intelligentsia":
+            dom_tag = (
+                "⚠ ОЗЛОБЛ. ИНТЕЛЛИГЕНЦИЯ!" if bal["dominant_hostile"] else "Перевес: Интеллигенция"
+            )
+        else:
+            dom_tag = "Расклад ровный"
+        act_num = getattr(self.state, "act", 1)
+        if self.state.village_anger >= 70:
+            mood_lbl = "⚠ УГРОЗА БУНТА!"
+        elif self.state.village_anger >= 35:
+            mood_lbl = "напряжённое"
+        else:
+            mood_lbl = "спокойное"
+        self.header_text.text = (
+            f"УТРЕННИЙ СОВЕТ ДЕРЕВНИ — АКТ {act_num}/3 · СМЕНА {self.state.day}  |  Настроение: {mood_lbl}"
+        )
+        self.standing_text.text = (
+            f"За: {standing['support']} | Против: {standing['against']} | Порог 2/3: {standing['needed']} (явка {standing['total']}) | "
+            f"Самогон. {bal['moonshiners_inf']}% / Интел. {bal['intelligentsia_inf']}% · {dom_tag}"
+        )
+
+        if self.state.last_night_findings:
+            self.log_text.text = "Находки оперативников: " + " | ".join(
+                self.state.last_night_findings[:2]
+            )
+        else:
+            self.log_text.text = "Сводка ночи: " + (
+                " | ".join(self.state.night_log[:2])
+                if self.state.night_log
+                else "Первое утро смены."
+            )
+
+        has_sel = bool(self.selected_char_id)
+        exile_used = bool(getattr(self.state, "council_exile_used", False))
+        can_exile = bool(standing["can_exile"]) and not exile_used
+        self.exile_btn.visible = True
+        self.exile_btn.set_enabled(has_sel and can_exile)
+        if exile_used:
+            self.exile_btn.set_label("Лимит изгнания исчерпан (1 раз за игру)")
+        elif standing["can_exile"]:
+            self.exile_btn.set_label("Изгнать решением Совета (2/3, 1 раз за игру)")
+        else:
+            self.exile_btn.set_label(f"Изгнать (нужно {standing['needed']} голосов, 1 раз за игру)")
+        self.present_clue_btn.set_enabled(has_sel)
 
     def _on_council_verdict(self, ev) -> None:
         self.feedback_text.text = ev.payload.get("message", self.state.council_feedback) or ""
@@ -237,12 +293,14 @@ class CourtView(arcade.View):
         self.ink_stamp.trigger(
             "ФАЛЬШИВКА ОТКЛОНЕНА" if is_rej else "УЛИКА ПРИНЯТА СОВЕТОМ", is_positive=not is_rej
         )
+        self._refresh_header()
 
     def _on_exiled(self, _ev) -> None:
         self.feedback_text.text = self.state.council_feedback or ""
         if self.audio:
             self.audio.play_sfx("bell", volume=0.55)
         self.ink_stamp.trigger("ПОСТАНОВЛЕНИЕ: ИЗГНАНИЕ", is_positive=False)
+        self._refresh_header()
 
     def _build_court_residents(self) -> None:
         raw_layout = self.repo.get_court_layout()
@@ -344,6 +402,10 @@ class CourtView(arcade.View):
 
     def on_update(self, delta_time: float) -> None:
         self.ink_stamp.update(delta_time)
+        self._hud_refresh_acc += delta_time
+        if self._hud_refresh_acc >= 0.5:
+            self._hud_refresh_acc = 0.0
+            self._refresh_header()
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         if self.clue_picker_open:
@@ -396,6 +458,7 @@ class CourtView(arcade.View):
                 self.char_sprites = arcade.SpriteList()
                 self.resident_slots.clear()
                 self._build_court_residents()
+            self._refresh_header()
             return
 
         if self.present_clue_btn.contains(x, y) and self.selected_char_id:
@@ -429,6 +492,7 @@ class CourtView(arcade.View):
                 self.sel_text.text = (
                     f"Выбран: {ch.name} ({ch.profession}) · {tier}{proven_tag}{board_tag}"
                 )
+                self._refresh_header()
                 return
 
     def on_draw(self) -> None:
@@ -464,30 +528,6 @@ class CourtView(arcade.View):
         arcade.draw_line(
             0, self.screen_h - 72, self.screen_w, self.screen_h - 72, PALETTE["gold"], 1
         )
-        standing = check_council_standing(self.state)
-        bal = get_council_balance(self.state)
-        if bal["dominant"] == "moonshiners":
-            dom_tag = (
-                "⚠ ОЗЛОБЛ. САМОГОНЩИКИ!" if bal["dominant_hostile"] else "Перевес: Самогонщики"
-            )
-        elif bal["dominant"] == "intelligentsia":
-            dom_tag = (
-                "⚠ ОЗЛОБЛ. ИНТЕЛЛИГЕНЦИЯ!" if bal["dominant_hostile"] else "Перевес: Интеллигенция"
-            )
-        else:
-            dom_tag = "Расклад ровный"
-        act_num = getattr(self.state, "act", 1)
-        if self.state.village_anger >= 70:
-            mood_lbl = "⚠ УГРОЗА БУНТА!"
-        elif self.state.village_anger >= 35:
-            mood_lbl = "напряжённое"
-        else:
-            mood_lbl = "спокойное"
-        self.header_text.text = f"УТРЕННИЙ СОВЕТ ДЕРЕВНИ — АКТ {act_num}/3 · СМЕНА {self.state.day}  |  Настроение: {mood_lbl}"
-        self.standing_text.text = (
-            f"За: {standing['support']} | Против: {standing['against']} | Порог 2/3: {standing['needed']} (явка {standing['total']}) | "
-            f"Самогон. {bal['moonshiners_inf']}% / Интел. {bal['intelligentsia_inf']}% · {dom_tag}"
-        )
         self.header_text.draw()
         self.standing_text.draw()
 
@@ -509,30 +549,8 @@ class CourtView(arcade.View):
         dx, dy, dw, dh = self.dossier_panel
         draw_dossier_panel(dx, dy, dw, dh, title_bar=False, ruled=True, margin_line=True)
         self.sel_text.draw()
-        if self.state.last_night_findings:
-            self.log_text.text = "Находки оперативников: " + " | ".join(
-                self.state.last_night_findings[:2]
-            )
-        else:
-            self.log_text.text = "Сводка ночи: " + (
-                " | ".join(self.state.night_log[:2])
-                if self.state.night_log
-                else "Первое утро смены."
-            )
         self.log_text.draw()
 
-        has_sel = bool(self.selected_char_id)
-        exile_used = bool(getattr(self.state, "council_exile_used", False))
-        can_exile = bool(standing["can_exile"]) and not exile_used
-        self.exile_btn.visible = True
-        self.exile_btn.set_enabled(has_sel and can_exile)
-        if exile_used:
-            self.exile_btn.set_label("Лимит изгнания исчерпан (1 раз за игру)")
-        elif standing["can_exile"]:
-            self.exile_btn.set_label("Изгнать решением Совета (2/3, 1 раз за игру)")
-        else:
-            self.exile_btn.set_label(f"Изгнать (нужно {standing['needed']} голосов, 1 раз за игру)")
-        self.present_clue_btn.set_enabled(has_sel)
         self.exile_btn.draw()
         self.present_clue_btn.draw()
         self.to_duty_btn.draw()

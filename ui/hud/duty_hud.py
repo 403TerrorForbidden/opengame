@@ -1,4 +1,5 @@
-"""Интерфейс дежурной части: координатор левого протокола, правой папки, заявления и модальных окон."""
+"""
+Интерфейс дежурной части: координатор левого протокола, правой папки, заявления и модальных окон."""
 
 import arcade
 
@@ -60,6 +61,15 @@ class DutyHUD:
         self._daily_call_limit = int(
             get_game_config().get("balance", {}).get("daily_call_limit", 6)
         )
+        # Троттлинг пер-кадровых обновлений
+        self._visitor_sig: tuple[int | None, str] = (None, "")
+        self._labels_acc = 999.0
+        self._folder_sync_acc = 0.0
+        self._last_folder_visitor: Character | None = None
+        self._hud_top_str = ""
+        self._last_calls_lbl = ""
+        self._last_alert_hint = ""
+        self._last_bullets_lbl = ""
 
         w_cfg = layout if isinstance(layout, dict) else get_window_layout()
         self.dialogue_rect = _rect_tuple(w_cfg.get("dialogue_box"), DutyHUD.dialogue_rect)
@@ -393,7 +403,18 @@ class DutyHUD:
             self.nerve_lbl.text = ""
 
     def update(self, dt: float, visitor: Character | None, mood: str = "neutral") -> None:
-        self.set_visitor(visitor, mood=mood)
+        # Лейблы посетителя (включая update_nerve_state) — при смене посетителя
+        # или раз в 0.5 с, а не на каждом кадре.
+        sig = (id(visitor), mood)
+        if sig != self._visitor_sig:
+            self._visitor_sig = sig
+            self._labels_acc = 999.0
+        else:
+            self._labels_acc += dt
+        if self._labels_acc >= 0.5:
+            self._labels_acc = 0.0
+            self.set_visitor(visitor, mood=mood)
+
         if self.toast_timer > 0:
             self.toast_timer = max(0.0, self.toast_timer - dt)
             if self.toast_timer == 0:
@@ -401,12 +422,18 @@ class DutyHUD:
         act_num = int(getattr(self.state, "act", 1))
         call_limit = self._daily_call_limit
         calls_rem = max(0, call_limit - int(getattr(self.state, "calls_used_today", 0)))
-        self.hud_top.text = (
+        top_str = (
             f"АКТ {act_num}/3 · СМЕНА {self.state.day}  |  "
             f"Вызовы: {calls_rem}/{call_limit}  |  Ходы: {self.state.visitor_actions_left}/3  |  "
             f"Водка: {self.state.vodka}"
         )
-        self.empty_calls_lbl.text = f"Вызовов осталось: {calls_rem}/{call_limit}"
+        if top_str != self._hud_top_str:
+            self._hud_top_str = top_str
+            self.hud_top.text = top_str
+        calls_str = f"Вызовов осталось: {calls_rem}/{call_limit}"
+        if calls_str != self._last_calls_lbl:
+            self._last_calls_lbl = calls_str
+            self.empty_calls_lbl.text = calls_str
         unseen_gromov = bool(getattr(self.state, "unseen_gromov", False))
         unseen_clues = int(getattr(self.state, "unseen_clues_count", 0))
         alerts: list[str] = []
@@ -415,17 +442,27 @@ class DutyHUD:
         if unseen_clues > 0:
             alerts.append(f"новых улик в ящике: {unseen_clues}")
         alert_hint = ("  |  Новое: " + "; ".join(alerts)) if alerts else ""
-        self.hud_top.tooltip_text = (
-            f"Акт {act_num}/3, смена {self.state.day}. Вызовов: {calls_rem}/{call_limit}, ходов: {self.state.visitor_actions_left}/3."
-            f"{alert_hint}  Клавиши: [N] Журнал, [M] Карта, [T] Телефон."
-        )
-        self.toggle_cam_btn.tooltip_text = (
-            "Перейти к оперстолу [S] / окошку [W]. Быстро: [N] Журнал, [M] Карта, [T] Телефон."
-            + (f" ({'; '.join(alerts)})" if alerts else "")
-        )
+        if alert_hint != self._last_alert_hint:
+            self._last_alert_hint = alert_hint
+            self.hud_top.tooltip_text = (
+                f"Акт {act_num}/3, смена {self.state.day}. Вызовов: {calls_rem}/{call_limit}, ходов: {self.state.visitor_actions_left}/3."
+                f"{alert_hint}  Клавиши: [N] Журнал, [M] Карта, [T] Телефон."
+            )
+            self.toggle_cam_btn.tooltip_text = (
+                "Перейти к оперстолу [S] / окошку [W]. Быстро: [N] Журнал, [M] Карта, [T] Телефон."
+                + (f" ({'; '.join(alerts)})" if alerts else "")
+            )
         if self.shoot_btn.visible:
-            self.shoot_btn.set_label(f"ВЫСТРЕЛ ({self.state.bullets})")
-        self.folder.sync_button_states(self.state, visitor)
+            b_str = f"ВЫСТРЕЛ ({self.state.bullets})"
+            if b_str != self._last_bullets_lbl:
+                self._last_bullets_lbl = b_str
+                self.shoot_btn.set_label(b_str)
+        # Состояния кнопок папки — при смене посетителя или раз в 0.15 с
+        self._folder_sync_acc += dt
+        if visitor is not self._last_folder_visitor or self._folder_sync_acc >= 0.15:
+            self._folder_sync_acc = 0.0
+            self._last_folder_visitor = visitor
+            self.folder.sync_button_states(self.state, visitor)
 
     def handle_mouse_press(self, x: float, y: float, looking_at_desk: bool) -> bool:
         if looking_at_desk or self.picker.open:

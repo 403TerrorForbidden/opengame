@@ -13,6 +13,7 @@ from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config
 from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
+from ui.views.loading_view import LoadingView
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView
 from ui.views.evening_view import EveningView
@@ -41,8 +42,6 @@ class DetectiveGameWindow(arcade.Window):
 
         self.db = DatabaseManager(self.root_dir / "data" / "game.db")
         self.loader = AsyncAssetLoader(self.repo.asset_dir)
-        self.loader.queue_all_assets()
-        self.loader.warm_procedural_textures()
         self.audio = AudioManager(self.repo.asset_dir)
 
         self.flow_ctrl = GameFlowController(self.bus, self.repo, self.db)
@@ -52,7 +51,9 @@ class DetectiveGameWindow(arcade.Window):
         self.bus.subscribe("PHASE_CHANGED", self._on_phase_changed)
         self.bus.subscribe("GAME_ENDED", self._on_game_ended)
 
-        self.open_main_menu()
+        self.show_view(
+            LoadingView(self.loader, self.open_main_menu, screen_size=(SCREEN_WIDTH, SCREEN_HEIGHT))
+        )
 
     def open_main_menu(self) -> None:
         self.audio.stop_current()

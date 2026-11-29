@@ -6,7 +6,7 @@ import math
 import time
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 try:
     import arcade
@@ -19,6 +19,14 @@ except ImportError:  # pragma: no cover
     Image = None  # type: ignore
     ImageDraw = None  # type: ignore
     ImageFont = None  # type: ignore
+
+# Фильтр даунсемплинга маски при суперсэмплинге: LANCZOS держит чёткие засечки.
+# Можно заменить на Image.Resampling.BILINEAR — рендер дешевле, текст чуть мягче.
+DOWNSCALE_FILTER = Image.Resampling.LANCZOS if Image is not None else None
+
+# Шаг квантования печатной машинки (в символах): текстура текста перерисовывается
+# не каждый кадр, а раз в N символов. 1 = прежний посимвольный режим.
+TYPEWRITER_REVEAL_STEP = 3
 
 
 def _get_font_dir() -> Path:
@@ -69,6 +77,8 @@ _TEXTURE_CACHE: OrderedDict[tuple, tuple[Any, int, int]] = OrderedDict()
 _MAX_CACHED_TEXTURES = 4096
 _TEXTURE_CACHE_BUDGET = 192 * 1024 * 1024
 _texture_cache_bytes = 0
+# Закреплённые сигнатуры (пре-рендер через warm_texts) не вымываются LRU-кэшем
+_PINNED_SIGS: set[tuple] = set()
 _DRAW_RECT_PARAMS: set[str] | None = None
 
 # Кэш pixel ratio (обновляется раз в секунду, а не на каждый текст каждый кадр)
@@ -86,7 +96,7 @@ def _texture_mem(tex: Any) -> int:
 
 
 def _cache_put_texture(sig: tuple, entry: tuple[Any, int, int]) -> None:
-    """Кладёт текстуру в LRU-кэш с контролем числа записей и общего объёма памяти."""
+    """Кладёт текстуру в LRU-кэш с контролем числа записей, памяти и закреплённых записей."""
     global _texture_cache_bytes
     old = _TEXTURE_CACHE.pop(sig, None)
     if old is not None:
@@ -96,7 +106,14 @@ def _cache_put_texture(sig: tuple, entry: tuple[Any, int, int]) -> None:
     while _TEXTURE_CACHE and (
         len(_TEXTURE_CACHE) > _MAX_CACHED_TEXTURES or _texture_cache_bytes > _TEXTURE_CACHE_BUDGET
     ):
-        _old_sig, _old_entry = _TEXTURE_CACHE.popitem(last=False)
+        victim_sig = None
+        for cand_sig in _TEXTURE_CACHE:
+            if cand_sig not in _PINNED_SIGS:
+                victim_sig = cand_sig
+                break
+        if victim_sig is None:
+            break
+        _old_entry = _TEXTURE_CACHE.pop(victim_sig)
         _texture_cache_bytes -= _texture_mem(_old_entry[0])
     _texture_cache_bytes = max(_texture_cache_bytes, 0)
 
@@ -471,8 +488,9 @@ def _render_rgba_text_image(
         except Exception:
             draw.text((tx, pad_y + idx * step_y), ln, fill=255, font=font)
 
-    # Ланцош-даунсэмплинг маски сохраняет чёткие засечки без тёмных ореолов по контуру
-    mask_final = mask.resize((target_w, target_h), Image.Resampling.LANCZOS)
+    # Даунсемплинг маски сохраняет чёткие засечки без тёмных ореолов по контуру
+    resize_filter = DOWNSCALE_FILTER if DOWNSCALE_FILTER is not None else Image.Resampling.LANCZOS
+    mask_final = mask.resize((target_w, target_h), resize_filter)
     rgba = Image.new("RGBA", (target_w, target_h), (int(rgb[0]), int(rgb[1]), int(rgb[2]), 0))
     rgba.putalpha(mask_final)
     return rgba, logical_w, logical_h
@@ -485,10 +503,78 @@ def clear_text_cache() -> None:
     _MEASURE_CACHE.clear()
     _LAYOUT_CACHE.clear()
     _FONT_PATH_CACHE.clear()
+    _PINNED_SIGS.clear()
+
+
+def warm_texts(specs: Iterable[dict]) -> int:
+    """
+    Пре-рендер часто используемых надписей в кэш текстур (вызывать на экране загрузки).
+
+    Каждый элемент specs — dict с ключами:
+        text (обязателен), font_size, font_name, color, bold, italic,
+        width, multiline, align
+    Закреплённые записи не вымываются LRU-кэшем до clear_text_cache().
+    Возвращает число реально отрендеренных текстур.
+    """
+    if arcade is None or Image is None:
+        return 0
+    rendered = 0
+    for spec in specs:
+        text = "" if spec.get("text") is None else str(spec["text"])
+        if not text:
+            continue
+        color = tuple(spec.get("color", (234, 224, 184)))
+        font_size = int(spec.get("font_size", 13))
+        bold = bool(spec.get("bold", False))
+        italic = bool(spec.get("italic", False))
+        font_name = spec.get("font_name", ("PT Serif", "Oranienbaum", "DejaVu Serif"))
+        multiline = bool(spec.get("multiline", False))
+        align = str(spec.get("align", "left"))
+        width = int(spec.get("width", 0) or 0)
+
+        px_size = _pt_to_px(font_size)
+        scale = _get_pixel_ratio()
+        font_path = resolve_font_path(font_name, bold=bold, italic=italic)
+        wrap_w = width if (multiline and width > 0) else 0
+        rgb = (int(color[0]), int(color[1]), int(color[2]))
+        sig = (text, font_path, px_size, rgb, wrap_w, align, multiline, round(scale, 2))
+
+        if sig in _TEXTURE_CACHE:
+            _TEXTURE_CACHE.move_to_end(sig)
+            _PINNED_SIGS.add(sig)
+            continue
+
+        img, lw, lh = _render_rgba_text_image(
+            text=text,
+            font_path=font_path,
+            font_size=font_size,
+            px_size=px_size,
+            rgb=rgb,
+            wrap_width=wrap_w if wrap_w > 0 else None,
+            align=align,
+            multiline=multiline,
+            scale=scale,
+            font_name=font_name,
+            bold=bold,
+            italic=italic,
+        )
+        if img is None:
+            continue
+        try:
+            tex = arcade.Texture(img)
+        except Exception:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            tex = arcade.load_texture(buf)
+        _cache_put_texture(sig, (tex, lw, lh))
+        _PINNED_SIGS.add(sig)
+        rendered += 1
+    return rendered
 
 
 class CrispText:
-    """Резкий FreeType-рендерер советской типографики с жёсткими границами и трекингом обрезки."""
+    """Резкий FreeType-рендер советской типографики с жёсткими границами и трекингом обрезки."""
 
     def __init__(
         self,
@@ -654,7 +740,7 @@ class CrispText:
         return raw, False
 
     def wrap_text(self, raw_text: str) -> str:
-        """Возвращает текст с предрасставленными переносами под текущую ширину."""
+        """Возвращает текст с предрассчитанными переносами под текущую ширину."""
         if not self._width or self._width <= 0:
             return raw_text
         lines = wrap_text_by_pixel_width(

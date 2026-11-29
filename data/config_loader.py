@@ -54,6 +54,16 @@ _DESK_CATEGORY_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("bullets", ("bullet", "ammo", "patr")),
 )
 
+_ASSET_DIR_CACHE: Path | None = None
+_JSON_CACHE: dict[tuple[str, int | None], Any] = {}
+
+
+def reset_config_cache() -> None:
+    """Сбрасывает кэш каталога ассетов и загруженных JSON-конфигов."""
+    global _ASSET_DIR_CACHE
+    _ASSET_DIR_CACHE = None
+    _JSON_CACHE.clear()
+
 
 def deep_merge(base: Any, override: Any) -> Any:
     """Рекурсивно объединяет override поверх копии base (словари сливаются, остальное заменяется)."""
@@ -94,11 +104,12 @@ def _score_asset_dir(candidate: Path, preferred: Path) -> int:
 
 
 def get_asset_dir(root_dir: Path | None = None) -> Path:
+    global _ASSET_DIR_CACHE
+
     env_dir = os.environ.get("KOLOBOK_ASSET_DIR")
-    if env_dir:
-        p = Path(env_dir).expanduser().resolve()
-        if p.exists() and p.is_dir():
-            return p
+    use_cache = root_dir is None and not env_dir
+    if use_cache and _ASSET_DIR_CACHE is not None:
+        return _ASSET_DIR_CACHE
 
     base = Path(root_dir).resolve() if root_dir is not None else get_project_root().resolve()
     preferred = base / "assets"
@@ -123,7 +134,10 @@ def get_asset_dir(root_dir: Path | None = None) -> Path:
             best_score = sc
             best_cand = cand
 
-    return best_cand if best_cand is not None else preferred
+    result = best_cand if best_cand is not None else preferred
+    if use_cache:
+        _ASSET_DIR_CACHE = result
+    return result
 
 
 def resolve_desk_prop_path(
@@ -154,7 +168,6 @@ def resolve_desk_prop_path(
         if cand.exists() and cand.is_file():
             return cand
 
-    # Поиск по ключевому слову категории в desk_ready/
     matched_kws: tuple[str, ...] = ()
     for _, kws in _DESK_CATEGORY_KEYWORDS:
         if any(kw in low for kw in kws):
@@ -194,6 +207,20 @@ def normalize_desk_layout_dict(loaded: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+def _cached_json(path: Path, producer) -> Any:
+    try:
+        mtime: int | None = path.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    cache_key = (str(path), mtime)
+    cached = _JSON_CACHE.get(cache_key)
+    if cached is not None:
+        return deepcopy(cached)
+    result = producer()
+    _JSON_CACHE[cache_key] = result
+    return deepcopy(result)
+
+
 def load_json_with_defaults(
     filename: str,
     defaults: Any,
@@ -201,21 +228,25 @@ def load_json_with_defaults(
     root_dir: Path | None = None,
     asset_dir: Path | None = None,
 ) -> Any:
-    """Читает JSON из папки assets и дополняет отсутствующие ключи из defaults."""
+    """Читает JSON из папки assets и дополняет отсутствующие ключи из defaults (с кэшем по mtime)."""
     target_dir = asset_dir if asset_dir is not None else get_asset_dir(root_dir)
     path = target_dir / filename
-    if not path.exists():
-        return deepcopy(defaults)
-    try:
-        with open(path, encoding="utf-8") as f:
-            loaded = json.load(f)
-    except Exception:
-        return deepcopy(defaults)
-    if loaded is None:
-        return deepcopy(defaults)
-    if isinstance(defaults, dict) and isinstance(loaded, dict):
-        return deep_merge(defaults, loaded)
-    return loaded
+
+    def _produce() -> Any:
+        if not path.exists():
+            return deepcopy(defaults)
+        try:
+            with open(path, encoding="utf-8") as f:
+                loaded = json.load(f)
+        except Exception:
+            return deepcopy(defaults)
+        if loaded is None:
+            return deepcopy(defaults)
+        if isinstance(defaults, dict) and isinstance(loaded, dict):
+            return deep_merge(defaults, loaded)
+        return loaded
+
+    return _cached_json(path, _produce)
 
 
 def save_json_atomic(
@@ -260,14 +291,18 @@ def get_window_layout(root_dir: Path | None = None) -> dict[str, Any]:
 def get_desk_layout(root_dir: Path | None = None) -> dict[str, Any]:
     target_dir = get_asset_dir(root_dir)
     path = target_dir / "desk_layout.json"
-    if not path.exists():
-        return deepcopy(DEFAULT_DESK_LAYOUT)
-    try:
-        with open(path, encoding="utf-8") as f:
-            loaded = json.load(f)
-    except Exception:
-        return deepcopy(DEFAULT_DESK_LAYOUT)
-    return normalize_desk_layout_dict(loaded)
+
+    def _produce() -> Any:
+        if not path.exists():
+            return deepcopy(DEFAULT_DESK_LAYOUT)
+        try:
+            with open(path, encoding="utf-8") as f:
+                loaded = json.load(f)
+        except Exception:
+            return deepcopy(DEFAULT_DESK_LAYOUT)
+        return normalize_desk_layout_dict(loaded)
+
+    return _cached_json(path, _produce)
 
 
 def get_drawer_layout(root_dir: Path | None = None) -> dict[str, Any]:

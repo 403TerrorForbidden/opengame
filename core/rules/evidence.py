@@ -1,7 +1,59 @@
-"""Работа с уликами: передача фракциям и законность применения силы."""
+"""
+Работа с уликами: передача фракциям, законность применения силы и экспертиза показаний.
 
-from ..models.entities import Character, GameState
+Экспертиза — ночной кросс-чек: авторитетные рапорты (следователи, ночной дозор)
+сталкиваются со скрытой ложью cult-гения (fact.doubt == 1). Если рапорт не
+стыкуется с показанием, показание помечается как опровергнутое (doubt == 2) —
+после этого лжец теряет иммунитет к очным ставкам, а запись в блокноте можно
+использовать против него.
+"""
+
+from ..models.entities import Character, GameState, StatementFact
 from .relations import clamp, mark_faction_quarrel, shift_faction_relation
+
+
+def _fact_contradicts_hidden_lie(fact: StatementFact, lie: StatementFact) -> bool:
+    """Рапорт (авторитетный факт) против скрытой лжи по тому же субъекту/половине ночи."""
+    if (fact.subject_id, fact.day, fact.half) != (lie.subject_id, lie.day, lie.half):
+        return False
+    if fact.location_type in ("home", "kpz", "dead"):
+        return True
+    if fact.ray != 0 and lie.ray != 0 and fact.ray != lie.ray:
+        return True
+    return False
+
+
+def sweep_false_statements(state: GameState) -> list[str]:
+    """
+    Вечерний кросс-чек показаний: сверяет авторитетные рапорты со скрытой ложью гения.
+
+    Вызывается один раз за ночь (в начале ночной симуляции). Обрабатываются только
+    непроверенные лживые записи (doubt == 1) cult-гения; опровергнутые (doubt == 2)
+    пропускаются, чтобы журнал не дублировался.
+    """
+    from ..dialogue.memory import is_cult_genius, mark_fact_debunked
+
+    logs: list[str] = []
+    authorities = set(state.detectives.keys()) | {"patrol"}
+    for lie in state.facts:
+        if not lie.is_lie or lie.doubt != 1 or lie.location_type != "sighting":
+            continue
+        speaker = state.characters.get(lie.speaker_id)
+        if speaker is None or not is_cult_genius(speaker):
+            continue
+        contradicted = any(
+            _fact_contradicts_hidden_lie(fact, lie)
+            for fact in state.facts
+            if fact.speaker_id in authorities
+        )
+        if contradicted and mark_fact_debunked(state, lie.fact_id):
+            subject = state.characters.get(lie.subject_id)
+            subj_name = subject.name if subject else "житель"
+            logs.append(
+                f"ЭКСПЕРТИЗА ПОКАЗАНИЙ: рапорты опровергают слова {speaker.name} "
+                f"про {subj_name} ({lie.half}-я пол. ночи дня {lie.day}) — показание признано ложным."
+            )
+    return logs
 
 
 def hand_over_clue(state: GameState, recipient: Character, clue_id: str) -> str:

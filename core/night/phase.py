@@ -1,7 +1,14 @@
-"""Оркестратор ночной симуляции: ритуал, свидетели, следователи, культ и утро."""
+"""
+Оркестратор ночной симуляции: ритуал, свидетели, следователи, культ и утро.
 
+Дополнительно: вечерняя экспертиза показаний (кросс-чек рапортов против лжи
+гения) и ночной визит сломанного Психа к окну дежурки.
+"""
+
+from ..dialogue.memory import psycho_whisper
 from ..models.entities import GameState
 from ..rules import get_living_residents
+from ..rules.evidence import sweep_false_statements
 from .cult_actions import run_cult_actions
 from .detectives import run_detective_actions
 from .morning import apply_morning_transition
@@ -15,6 +22,9 @@ def resolve_night_phase(state: GameState) -> list[str]:
     гео-свидетели, детективы, записка и утренние заявления."""
     logs: list[str] = []
     state.last_night_findings.clear()
+
+    logs.extend(sweep_false_statements(state))
+
     schedules = build_night_schedules(state)
     living = get_living_residents(state)
 
@@ -26,6 +36,18 @@ def resolve_night_phase(state: GameState) -> list[str]:
 
     logs.extend(run_detective_actions(state, schedules, living))
     logs.extend(run_cult_actions(state, living))
+
+    psycho = next(
+        (c for c in living if c.layer2_faction == "psycho" and c.alive and not c.in_kpz),
+        None,
+    )
+    if psycho and state.day >= 2:
+        whisper = psycho_whisper(state, psycho)
+        if whisper:
+            logs.append(
+                f"НОЧНОЙ ВИЗИТ: {psycho.name} постучал в окно дежурной части и прошептал {whisper}"
+            )
+
     logs.extend(apply_morning_transition(state, living))
 
     state.phase = "morning_report"

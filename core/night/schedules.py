@@ -1,4 +1,9 @@
-"""Ночные расписания жителей: кто где проводит каждую половину ночи."""
+"""
+Ночные расписания жителей: кто где проводит каждую половину ночи.
+
+Профиль ума культиста влияет на аккуратность: Младший брат иногда суетится
+второй выход (его заметят), гений и брат выходят один раз и по делу.
+"""
 
 import random
 
@@ -86,6 +91,19 @@ def build_night_schedules(state: GameState) -> dict[str, dict[int, tuple[int, st
                 h1 = destination
             else:
                 h2 = destination
+
+            # Прокол младшего брата: суетится и второй раз высовывается из дома
+            if c.layer2_faction == "cult" and c.layer2_role == "Младший брат" and random.random() < 0.20:
+                other_half = 2 if out_half == 1 else 1
+                errand: tuple[int, str, str] = (
+                    c.house_ray,
+                    "errand",
+                    f"Крутится у своего двора ({direction_label(c.house_ray)}) и прислушивается к лесу",
+                )
+                if other_half == 1:
+                    h1 = errand
+                else:
+                    h2 = errand
 
         sched = {1: h1, 2: h2}
         schedules[c.char_id] = sched

@@ -2,7 +2,10 @@
 Противоречия в показаниях: проверка пары фактов и поиск нестыковок по жителю.
 
 Показания cult-гения (layer2_role "Глава Культа") исключены из очных ставок:
-его дезинформация вскрывается только экспертизой (fact.doubt == 2).
+его дезинформация вскрывается только экспертизой (fact.doubt == 2). Разоблачённый
+лжец теряет иммунитет: по нему снова работают очные ставки. Сами опровергнутые
+записи (doubt == 2) в пары не попадают никогда, чтобы ложь гения не подставляла
+мирных жителей, на которых он клеветал.
 """
 
 from ..models.entities import Character, StatementFact
@@ -16,6 +19,14 @@ def is_cult_genius(char: Character) -> bool:
 
 def genius_speaker_ids(characters: dict[str, Character]) -> set[str]:
     return {cid for cid, c in characters.items() if is_cult_genius(c)}
+
+
+def exposed_genius_liars(
+    facts: list[StatementFact], characters: dict[str, Character]
+) -> set[str]:
+    """Гении, чья ложь уже вскрыта экспертизой (есть запись с doubt == 2)."""
+    liars = {f.speaker_id for f in facts if f.is_lie and f.doubt == 2}
+    return {cid for cid in liars if cid in genius_speaker_ids(characters)}
 
 
 def check_facts_contradiction(f1: StatementFact, f2: StatementFact) -> bool:
@@ -37,11 +48,14 @@ def find_contradiction_pairs_for_char(
     Возвращает пары противоречащих записей по конкретному жителю (без спойлера его фракции).
 
     characters — опционально; если передан, показания cult-гения не участвуют
-    в очных ставках (поймать его можно только экспертизой).
+    в очных ставках (поймать его можно только экспертизой). Однако гений, уличённый
+    во лжи экспертизой (fact.doubt == 2), теряет иммунитет. Опровергнутые записи
+    (doubt == 2) исключаются всегда: ложное показание не должно рождать пару
+    против невинного жителя, на которого гений клеветал.
     """
-    rel = [f for f in facts if f.subject_id == char_id]
+    rel = [f for f in facts if f.subject_id == char_id and f.doubt != 2]
     if characters:
-        immune = genius_speaker_ids(characters)
+        immune = genius_speaker_ids(characters) - exposed_genius_liars(facts, characters)
         rel = [f for f in rel if f.speaker_id not in immune]
     pairs: list[tuple[StatementFact, StatementFact]] = []
     seen_keys: set[tuple[int, int]] = set()

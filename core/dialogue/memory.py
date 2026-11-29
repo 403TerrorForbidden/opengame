@@ -1,12 +1,14 @@
 """
 Вспомогательные функции памяти визита, нервного тона и извлечения свидетельств.
 
-Здесь же живут две сценарные механики:
+Здесь же живут три сценарные механики:
 - дезинформация cult-гения: когда ему нечего доложить, он с вероятностью
   подбрасывает правдоподобно ложное показание против мирного жителя
   (fact.is_lie=True, fact.doubt=1 — метка скрыта от игрока до экспертизы);
 - псих-шёпот: сломанный Псих на нервах выдаёт полунамёк на культиста
-  (никогда — на Главу Культа).
+  (никогда — на Главу Культа);
+- стадии нажима: чем чаще давишь на культиста, тем заметнее его сдержанность
+  (гений непроницаем, младший может обмолвиться).
 """
 
 import random
@@ -14,6 +16,7 @@ import random
 from core.models.entities import Character, GameState, StatementFact
 from core.rules import shift_composure, update_nerve_state, will_cover_for
 from data.dialogues import NERVE_MODIFIER_LINES
+from data.dialogues.topics import pick_silence_line
 
 GENIUS_ROLE = "Глава Культа"
 _DIRECTIONS = {1: "на запад", 2: "на север", 3: "на восток"}
@@ -28,10 +31,51 @@ def nerve_flavor(char: Character) -> str:
     nerve = update_nerve_state(char)
     if nerve == "calm":
         return ""
+    if nerve == "cracked" and random.random() < 0.25:
+        return pick_silence_line(nerve)
     pool = NERVE_MODIFIER_LINES.get(nerve, [])
     if not pool:
         return ""
     return f"({random.choice(pool)})"
+
+
+def _bump_pressure(visitor: Character) -> int:
+    flags = ensure_memory_flags(visitor)
+    for i, flag in enumerate(flags):
+        if flag.startswith("press_total="):
+            try:
+                n = int(flag.split("=", 1)[1]) + 1
+            except ValueError:
+                n = 1
+            flags[i] = f"press_total={n}"
+            return n
+    flags.append("press_total=1")
+    return 1
+
+
+def register_pressure(visitor: Character) -> str | None:
+    """
+    Стадии нажима: повторные жёсткие допросы давят на культиста, сдержанность трещит.
+
+    Гений непроницаем на любой стадии (механика роли). Средний брат отвечает
+    с паузами, младший на высоких стадиях может осечься. Возвращает атмосферную
+    строку или None; имён и фракций не раскрывает.
+    """
+    if visitor.layer2_faction != "cult":
+        return None
+    n = _bump_pressure(visitor)
+    if n < 3:
+        return None
+    if is_cult_genius(visitor):
+        return "(Пауза — и безупречный, почти скучающий ответ.)"
+    if visitor.layer2_role == "Младший брат" and n >= 5:
+        nerve = update_nerve_state(visitor)
+        if nerve in ("shaken", "cracked"):
+            shift_composure(visitor, -4)
+            return "(Собеседник осекается на полуслове и зачем-то вытирает лад о фартук.)"
+    if n >= 6:
+        return "(Ответ идёт слишком гладко — как заученный наизусть.)"
+    return pick_silence_line(update_nerve_state(visitor))
 
 
 def ensure_memory_flags(visitor: Character) -> list[str]:
@@ -138,7 +182,7 @@ def psycho_whisper(state: GameState, psycho: Character) -> str | None:
     target = random.choice(cultists)
     return (
         f"«{target.name}... {target.name} пахнет свечками и сырой землёй. "
-        "Вы чуете? Оно у него из-под ногтей печёт.»"
+        "Вы чувствуете? Оно у него из-под ногтей печёт.»"
     )
 
 

@@ -1,7 +1,35 @@
-"""Ночной прогресс лесного обряда и этапы тревоги (баланс на 10+ смен)."""
+"""
+Ночной прогресс лесного обряда и этапы тревоги (баланс на 10+ смен).
+
+Паника посёлка питает обряд: запуганные культом свидетели и надломленные
+нервы мирных ускоряют его. Игрок гасит страх гарантией защиты и спокойными
+допросами — так давление на посёлок становится обратной связью.
+"""
 
 from ..models.entities import Character, GameState
 from ..rules import get_ritual_stage_info
+
+
+def _village_fear_bonus(state: GameState) -> tuple[int, str | None]:
+    """Уровень страха посёлка (0..2) и прибавка к обряду; без имён и фракций."""
+    residents = [c for c in state.characters.values() if c.alive and not c.exiled]
+    intimidated = sum(1 for c in residents if getattr(c, "intimidated_by_cult", False))
+    broken = sum(1 for c in residents if c.nerve_state in ("shaken", "cracked"))
+
+    level = 0
+    if intimidated >= 1 or broken >= 2:
+        level = 1
+    if intimidated >= 3 or broken >= 4 or (state.act >= 3 and intimidated >= 2):
+        level = 2
+
+    if level == 0:
+        return 0, None
+    note = (
+        "Страх ходит по дворам, и обряд пьёт его жадно (+4%)."
+        if level == 2
+        else "Страх шепчется по дворам — обряд ускоряется (+2%)."
+    )
+    return 2 * level, note
 
 
 def simulate_ritual_progress(
@@ -37,7 +65,9 @@ def simulate_ritual_progress(
     elif state.day >= 7 and len(active_cult_walkers) >= 2:
         gain = min(20, gain + 2)
 
+    fear_bonus, fear_note = _village_fear_bonus(state)
     if gain > 0:
+        gain = min(20, gain + fear_bonus)
         state.ritual_progress = min(state.ritual_max, state.ritual_progress + gain)
         logs.append(
             f"Ночью над тайгой замечен дым и отсвет огня (участников сходки: {len(active_cult_walkers)}). "
@@ -45,6 +75,8 @@ def simulate_ritual_progress(
         )
         if desperation_mode:
             logs.append("Оставшийся сектант действует в отчаянии и спешке — замечено яркое зарево!")
+        if fear_note:
+            logs.append(fear_note)
     else:
         logs.append("Ночью лесное капище пустовало — обряд не продвинулся ни на процент.")
 

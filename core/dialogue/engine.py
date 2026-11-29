@@ -1,4 +1,6 @@
-"""Движок ветвящихся диалогов, контекстных вопросов, шкалы нервов и личных арок."""
+"""
+Двигатель ветвящихся диалогов, контекстных вопросов, шкалы нервов и личных арок.
+"""
 
 from core.dialogue.arc_handler import (
     can_advance_arc as _can_advance_arc,
@@ -12,6 +14,7 @@ from core.dialogue.memory import (
     extract_sighting_fact,
     find_close_in_trouble,
     nerve_flavor,
+    register_pressure,
 )
 from core.dialogue.special_topics import (
     handle_followup_topic,
@@ -77,7 +80,7 @@ class DialogueEngine:
         return (reward_key in vstate["rewarded"]) or (reward_key in flags)
 
     def _claim_reward(self, visitor: Character, reward_key: str, persist: bool = True) -> bool:
-        """Возвращает True только при первом получении бонуса за реплику; защищает от абуза."""
+        """Возвращает True только при первом получении бонуса за реплику; защищает от абуса."""
         if self._has_rewarded(visitor, reward_key):
             return False
         vstate = self._get_visit(visitor)
@@ -144,7 +147,7 @@ class DialogueEngine:
                     ),
                     DialogueChoice(
                         choice_id="intro_strict",
-                        label="Сухо: «Относитесь к проверкам серьёзно»",
+                        label="Сухо: «Относитесь к проверкам серьезно»",
                         tone="press",
                         cost=0,
                     ),
@@ -338,9 +341,13 @@ class DialogueEngine:
 
             reward_key = f"dlg_reward:probe:{visitor.char_id}:{choice_id}"
             if not self._claim_reward(visitor, reward_key, persist=True):
+                text = "Я вам на этот самый вопрос уже отвечал(а), начальник — ничего нового тут не выжмешь."
+                pressure_note = register_pressure(visitor)
+                if pressure_note:
+                    text = f"{text}\n\n{pressure_note}"
                 return DialogueTurn(
                     speaker_name=visitor.name,
-                    text="Я вам на этот самый вопрос уже отвечал(а), начальник — ничего нового тут не выжмешь.",
+                    text=text,
                     emotion="neutral",
                 )
 
@@ -349,6 +356,9 @@ class DialogueEngine:
             visitor.player_relation = clamp(visitor.player_relation + rel_d)
             nerve = shift_composure(visitor, comp_d)
             text = branch["reply"]
+            pressure_note = register_pressure(visitor)
+            if pressure_note:
+                text = f"{text}\n\n{pressure_note}"
             if nerve in ("shaken", "cracked") and branch.get("nerve_slip"):
                 text = f"{text}\n\n(Собеседник сбивается: {branch['nerve_slip']})"
             if text not in visitor.background_notes:
@@ -412,11 +422,17 @@ class DialogueEngine:
                     text=f"Отстань от меня! Хочешь знать — держи, только замолчи: {insight}",
                     emotion="afraid",
                 )
+            base = (
+                "Хватит давить! У всех тут нервы на пределе, а не только у меня!"
+                if nerve == "cracked"
+                else "Не на ту струну давишь, начальник..."
+            )
+            pressure_note = register_pressure(visitor)
+            if pressure_note:
+                base = f"{base}\n\n{pressure_note}"
             return DialogueTurn(
                 speaker_name=visitor.name,
-                text="Хватит давить! У всех тут нервы на пределе, а не только у меня!"
-                if nerve == "cracked"
-                else "Не на ту струну давишь, начальник...",
+                text=base,
                 emotion="angry",
             )
 

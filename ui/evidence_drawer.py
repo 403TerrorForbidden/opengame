@@ -15,7 +15,16 @@ from ui.widgets import (
 
 
 class EvidenceDrawerWidget:
-    """Выдвижной ящик вещдоков с постраничным перелистыванием и криминалистической справкой."""
+    """Выдвижной ящик вещдоков с постраничным перелистыванием и криминалистической справкой.
+
+    Спрайты улик пересобираются только при реальном изменении набора улик или страницы —
+    открытие/закрытие ящика и переключение камеры «окно <-> стол» больше не вызывают
+    ребилд SpriteList. Контурные ареолы улик прогреваются из очереди по одному за кадр,
+    поэтому наведение на вещдок не создаёт текстуру в первый раз на лету.
+    """
+
+    _OUTLINE_COLOR = (232, 178, 84, 240)
+    _OUTLINE_WIDTH = 4
 
     def __init__(self, state: GameState, repo: SceneRepository, loader: AsyncAssetLoader):
         self.state = state
@@ -43,6 +52,7 @@ class EvidenceDrawerWidget:
         tex = loader.get_texture("desk_ready/evidence_drawer.png")
         if tex:
             self.drawer_sp.texture = tex
+            self._preupload_to_atlas(tex)
         else:
             self.drawer_sp.texture = arcade.make_soft_square_texture(
                 360, (110, 76, 46, 255), outer_alpha=255
@@ -166,14 +176,31 @@ class EvidenceDrawerWidget:
         self._tip_cache: dict[tuple, tuple[int, int, int]] = {}
         # Подпись текущего набора спрайтов: защищает от лишних пересборок
         self._clues_sig: tuple | None = None
+        # Очередь прогрева ареолов улик: один вещдок за кадр
+        self._outline_warm_queue: list[tuple[Clue, arcade.Sprite]] = []
         self.rebuild_clues()
 
+    @staticmethod
+    def _preupload_to_atlas(tex: arcade.Texture | None) -> None:
+        """Загружает текстуру в общий атлас заранее, чтобы первый кадр не платил за upload."""
+        if tex is None:
+            return
+        try:
+            atlas = getattr(getattr(arcade.get_window(), "ctx", None), "default_atlas", None)
+            if atlas is not None:
+                atlas.add(tex)
+        except Exception:
+            pass
+
+    def _clue_outline_cache_id(self, cl: Clue, sp: arcade.Sprite) -> str:
+        return f"clue:{cl.clue_id}:{id(sp.texture)}"
+
     def rebuild_clues(self, force: bool = False) -> None:
-        """Пересоздаёт спрайты улик только при реальном изменении набора/страницы/состояния."""
+        """Пересоздаёт спрайты улик только при реальном изменении набора/страницы."""
         found = [cl for cl in self.state.clues.values() if cl.discovered_by_player]
         total_pages = max(1, (len(found) + 5) // 6)
         page = max(0, min(self.page, total_pages - 1))
-        sig = (tuple((cl.clue_id, id(cl)) for cl in found), page, total_pages, self.is_open)
+        sig = (tuple((cl.clue_id, id(cl)) for cl in found), page, total_pages)
         if not force and sig == self._clues_sig:
             return
         self._clues_sig = sig
@@ -209,6 +236,20 @@ class EvidenceDrawerWidget:
             self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
         )
         self._sync_positions()
+        self._outline_warm_queue = list(self.clue_map)
+
+    def _warm_next_outline(self) -> None:
+        if not self._outline_warm_queue:
+            return
+        cl, sp = self._outline_warm_queue.pop()
+        self._preupload_to_atlas(sp.texture)
+        outline_tex = self.loader.get_contour_highlight_texture(
+            sp.texture,
+            self._clue_outline_cache_id(cl, sp),
+            color=self._OUTLINE_COLOR,
+            width=self._OUTLINE_WIDTH,
+        )
+        self._preupload_to_atlas(outline_tex)
 
     def _sync_positions(self) -> None:
         self.drawer_sp.center_x = self.cur_x
@@ -247,6 +288,8 @@ class EvidenceDrawerWidget:
         if abs(goal_x - self.cur_x) > 0.3:
             self.cur_x += (goal_x - self.cur_x) * min(1.0, dt * 10.0)
             self._sync_positions()
+        if self._outline_warm_queue:
+            self._warm_next_outline()
 
     def on_mouse_motion(self, x: float, y: float) -> None:
         self.tab_btn.on_mouse_motion(x, y)
@@ -285,9 +328,11 @@ class EvidenceDrawerWidget:
         self.clue_sprites.draw()
         if self.is_open and self.hovered_clue is not None and self.hovered_clue_sprite is not None:
             sp = self.hovered_clue_sprite
-            cache_id = f"clue:{self.hovered_clue.clue_id}:{id(sp.texture)}"
             outline_tex = self.loader.get_contour_highlight_texture(
-                sp.texture, cache_id, color=(232, 178, 84, 240), width=4
+                sp.texture,
+                self._clue_outline_cache_id(self.hovered_clue, sp),
+                color=self._OUTLINE_COLOR,
+                width=self._OUTLINE_WIDTH,
             )
             if outline_tex is not None:
                 hl = self._hover_outline_sprite

@@ -5,13 +5,12 @@ from core.entities import GameState
 from core.rules import get_ritual_stage_info
 from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config, get_ui_layout_section
-from ui.crisp_text import TYPEWRITER_REVEAL_STEP, wrap_text_by_pixel_width
+from ui.crisp_text import CrispText, estimate_line_step, wrap_text_by_pixel_width
 from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
     FONT_MONO,
     PALETTE,
-    CrispText,
     HoverTooltip,
     UIButton,
     draw_dossier_panel,
@@ -24,10 +23,12 @@ SCREEN_HEIGHT = 720
 # Атмосферные строки тревоги без цифр, процентов и сказочных штампов
 STAGE_ATMOSPHERE_TEXT = {
     1: "В лесу пока тихо — по просекам стелется лишь сырой октябрьский туман.",
-    2: "С просеки тянет сладкой сусло­ватой гарью; у мельницы по ночам скрипит колесо.",
+    2: "С просеки тянет сладкой сусловитой гарью; у мельницы по ночам скрипит колесо.",
     3: "Мельники скупают мешками солод и сахар, по избам шепчутся о пропавших, а люди прячут глаза.",
     4: "День Первого Хлеба вот-вот наступит. Поторопись — печь уже растоплена!",
 }
+
+_REPORT_FONT_SIZE = 14
 
 
 def _get_stage_atmosphere_map() -> dict[int, str]:
@@ -53,7 +54,7 @@ def paginate_report_by_pixels(
         clean,
         max_width=max_width,
         font_name=FONT_BODY,
-        font_size=14,
+        font_size=_REPORT_FONT_SIZE,
     )
     pages: list[str] = []
     for i in range(0, len(wrapped), max_lines_per_page):
@@ -65,7 +66,13 @@ def paginate_report_by_pixels(
 
 
 class MorningReportView(arcade.View):
-    """Утренний отчёт перед Советом: состаренная бумага, засечковая типографика, без технических цифр обряда."""
+    """Утренний отчёт перед Советом: состаренная бумага, засечковая типографика, без технических цифр обряда.
+
+    Печать без дрожи: страница заранее нарезается на строки той же функцией переноса,
+    которой сгенерированы страницы; каждая строка рисуется отдельным CrispText на
+    фиксированной позиции. Завершённые строки не перерендериваются никогда — на каждом
+    шаге машинки обновляется только текущая строка.
+    """
 
     def __init__(
         self,
@@ -114,6 +121,13 @@ class MorningReportView(arcade.View):
         self.audio.play_music("day_ambient", volume=0.35)
 
         text_w = max(400, self.paper_rect[2] - 66)
+        self.report_pos = (int(rp_pos[0]), int(rp_pos[1]))
+        self._report_line_step = estimate_line_step(_REPORT_FONT_SIZE)
+        self._report_lines: list[CrispText] = []
+        self._page_line_texts: list[str] = [""]
+        self._page_display_len = 0
+        self._last_shown_int = -1
+
         lines = state.night_log if state.night_log else ["Ночь прошла без происшествий."]
         joined = "\n".join(f"• {ln}" for ln in lines)
         self.pages = paginate_report_by_pixels(joined, max_width=text_w, max_lines_per_page=7)
@@ -152,18 +166,6 @@ class MorningReportView(arcade.View):
             anchor_y="center",
             bold=True,
             font_name=FONT_HEADER,
-        )
-        self.report_txt = CrispText(
-            "",
-            int(rp_pos[0]),
-            int(rp_pos[1]),
-            PALETTE["ink"],
-            14,
-            width=text_w,
-            multiline=True,
-            max_lines=8,
-            anchor_y="top",
-            font_name=FONT_BODY,
         )
         self.page_info = CrispText(
             "",
@@ -264,7 +266,57 @@ class MorningReportView(arcade.View):
             font_name=FONT_HEADER,
         )
         self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
+
+        self._start_report_page(self.full_report)
+        self._apply_reveal(0)
         self._sync_page_label()
+
+    def _report_line_obj(self, idx: int) -> CrispText:
+        while len(self._report_lines) <= idx:
+            k = len(self._report_lines)
+            self._report_lines.append(
+                CrispText(
+                    "",
+                    self.report_pos[0],
+                    self.report_pos[1] - k * self._report_line_step,
+                    PALETTE["ink"],
+                    _REPORT_FONT_SIZE,
+                    width=max(400, self.paper_rect[2] - 66),
+                    anchor_x="left",
+                    anchor_y="top",
+                    font_name=FONT_BODY,
+                )
+            )
+        return self._report_lines[idx]
+
+    def _start_report_page(self, page_text: str) -> None:
+        self._page_line_texts = page_text.split("\n") if page_text else [""]
+        self._page_display_len = sum(len(ln) for ln in self._page_line_texts)
+        self.shown_chars = 0.0
+        self._last_shown_int = -1
+
+    def _apply_reveal(self, n: int) -> None:
+        remaining = max(0, int(n))
+        for k, line in enumerate(self._page_line_texts):
+            txt = self._report_line_obj(k)
+            if remaining <= 0:
+                want = ""
+            elif remaining >= len(line):
+                want = line
+            else:
+                want = line[:remaining]
+            if txt.text != want:
+                txt.text = want
+            remaining -= len(line)
+
+    def _reveal_all(self) -> None:
+        self.shown_chars = float(self._page_display_len)
+        self._last_shown_int = self._page_display_len
+        self._apply_reveal(self._page_display_len)
+
+    @property
+    def _is_typing(self) -> bool:
+        return self.shown_chars < self._page_display_len
 
     def _sync_page_label(self) -> None:
         if len(self.pages) > 1:
@@ -278,22 +330,20 @@ class MorningReportView(arcade.View):
         self.audio.play_sfx("paper", volume=0.45)
         self.page_idx = (self.page_idx + 1) % len(self.pages)
         self.full_report = self.pages[self.page_idx]
-        self.shown_chars = float(len(self.full_report))
-        self.report_txt.text = self.full_report
+        self._start_report_page(self.full_report)
+        self._reveal_all()
         self._sync_page_label()
 
     def on_update(self, delta_time: float) -> None:
-        if self.shown_chars < len(self.full_report):
+        if self._is_typing:
             self.shown_chars = min(
-                float(len(self.full_report)), self.shown_chars + self.type_speed * delta_time
+                float(self._page_display_len),
+                self.shown_chars + self.type_speed * delta_time,
             )
-            if self.shown_chars >= len(self.full_report):
-                self.report_txt.text = self.full_report
-            else:
-                # Квантование печати: срез строго по целому числу символов
-                step = max(1, int(TYPEWRITER_REVEAL_STEP))
-                revealed = (int(self.shown_chars) // step) * step
-                self.report_txt.text = self.full_report[:revealed]
+            n = int(self.shown_chars)
+            if n != self._last_shown_int:
+                self._last_shown_int = n
+                self._apply_reveal(n)
             self.click_sound_acc += delta_time
             if self.click_sound_acc >= 0.09:
                 self.click_sound_acc = 0.0
@@ -318,9 +368,8 @@ class MorningReportView(arcade.View):
         )
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
-        if self.shown_chars < len(self.full_report):
-            self.shown_chars = float(len(self.full_report))
-            self.report_txt.text = self.full_report
+        if self._is_typing:
+            self._reveal_all()
             return
         if self.page_btn.contains(x, y):
             self._next_report_page()
@@ -331,9 +380,8 @@ class MorningReportView(arcade.View):
 
     def on_key_press(self, key: int, modifiers: int) -> None:
         if key in (arcade.key.SPACE, arcade.key.ENTER):
-            if self.shown_chars < len(self.full_report):
-                self.shown_chars = float(len(self.full_report))
-                self.report_txt.text = self.full_report
+            if self._is_typing:
+                self._reveal_all()
             elif self.page_idx + 1 < len(self.pages):
                 self._next_report_page()
             else:
@@ -370,7 +418,9 @@ class MorningReportView(arcade.View):
         draw_dossier_panel(nx, ny, nw, nh, title_bar=False, margin_line=True)
 
         self.sheet_header.draw()
-        self.report_txt.draw()
+        for txt in self._report_lines[: len(self._page_line_texts)]:
+            if txt.text:
+                txt.draw()
         if self.page_info.text:
             self.page_info.draw()
         self.findings_header.draw()
@@ -378,3 +428,4 @@ class MorningReportView(arcade.View):
         self.note_txt.draw()
         self.page_btn.draw()
         self.next_btn.draw()
+        self.tooltip.draw()

@@ -337,7 +337,7 @@ class ClueInterrogationService:
         if not fact:
             return False
 
-        pairs = find_contradiction_pairs_for_char(self.state.facts, v.char_id)
+        pairs = find_contradiction_pairs_for_char(self.state.facts, v.char_id, self.state.characters)
         matched_pair = next(
             (p for p in pairs if p[0].fact_id == fact_id or p[1].fact_id == fact_id), None
         )

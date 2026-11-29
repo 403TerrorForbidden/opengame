@@ -1,4 +1,6 @@
-"""Вкладка 5 Журнала дела: Протокол ночных показаний и ручная сверка противоречий."""
+"""
+Вкладка 5 Журнала дела: Протокол ночных показаний и ручная сверка противоречий.
+"""
 
 from core.entities import GameState
 from ui.widgets import (
@@ -137,7 +139,12 @@ class FactsTabView:
             y = self.screen_h - 204 - idx * 46
             is_sel = fct.fact_id in selected_fact_ids
             prefix = "[×] " if is_sel else "[ ] "
-            done_badge = "СВЕРЕНО" if fct.subject_id in state.contradiction_targets else ""
+            if getattr(fct, "doubt", 0) >= 2:
+                done_badge = "ОПРОВЕРЖЕНО"
+            elif fct.subject_id in state.contradiction_targets:
+                done_badge = "СВЕРЕНО"
+            else:
+                done_badge = ""
             self.fact_buttons.append(
                 TypewriterActionItem(
                     492,
@@ -170,7 +177,7 @@ class FactsTabView:
                 self.hovered_fact_summary = self._fact_summary_cache.get(fid)
         return hover_items
 
-    def draw(self, arcade_mod, char_btns: list, verdict_text: CrispText) -> None:
+    def draw(self, arcade_mod, char_btns: list, verdict_text) -> None:
         arcade_mod.draw_line(470, 44, 470, self.screen_h - 122, (*PALETTE["folder_dark"], 140), 1)
         self.page_info_text.draw()
         self.scroll_up_btn.draw()

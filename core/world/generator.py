@@ -60,16 +60,21 @@ def _civ_fit(c: Character) -> float:
 
 
 def _cult_leader_fit(c: Character) -> float:
-    base = c.intelligence * 1.55 + c.resilience * 1.35 + c.bravery * 0.75 + 2.0
+    base = c.intelligence * 1.9 + c.resilience * 1.2 + c.bravery * 0.6 + 1.5
     if c.char_id == "chairman":
         base *= 0.72
     return max(1.0, base)
 
 
-def _cult_member_fit(c: Character) -> float:
-    base = (
-        (10 - c.bravery) * 0.35 + c.resilience * 0.95 + c.greed * 0.75 + c.intelligence * 0.65 + 2.5
-    )
+def _cult_brother_fit(c: Character) -> float:
+    base = 9.0 - abs(c.intelligence - 5.5) * 1.2 + c.resilience * 0.5 + 1.5
+    if c.char_id == "chairman":
+        base *= 0.72
+    return max(1.0, base)
+
+
+def _cult_junior_fit(c: Character) -> float:
+    base = (10 - c.intelligence) * 1.5 + c.resilience * 0.7 + (10 - c.bravery) * 0.3 + 1.5
     if c.char_id == "chairman":
         base *= 0.72
     return max(1.0, base)
@@ -136,7 +141,13 @@ def _assign_layer1_factions(chars: dict[str, Character]) -> None:
 
 
 def _assign_layer2_roles(chars: dict[str, Character]) -> None:
-    """Стат-взвешенное назначение 3 культистов и Психа (50%) среди всех жителей без клонирования статов."""
+    """
+    Стат-взвешенное назначение 3 культистов и Психа (50%).
+
+    Сценарная гарантия иерархии разума культа: Глава — гений,
+    Брат Колобок — средний, Младший брат — глупый. Личность каждого
+    выпадает процедурно по traits, статы после отбора нормируются к роли.
+    """
     candidates = list(chars.values())
     used: set[str] = set()
 
@@ -146,24 +157,26 @@ def _assign_layer2_roles(chars: dict[str, Character]) -> None:
     leader.layer2_faction = "cult"
     leader.layer2_role = "Глава Культа"
     leader.is_faction_leader = True
-    # Лёгкая закалка главаря без стирания индивидуальных статов персонажа
-    leader.intelligence = min(10, leader.intelligence + 1)
-    leader.resilience = min(10, leader.resilience + 1)
-    leader.bravery = min(10, max(leader.bravery, 6))
+    leader.intelligence = min(10, max(9, leader.intelligence))
+    leader.resilience = min(10, max(7, leader.resilience))
+    leader.bravery = min(10, max(6, leader.bravery))
 
-    junior = _weighted_pick(candidates, _cult_member_fit, used)
-    assert junior is not None
-    used.add(junior.char_id)
-    junior.layer2_faction = "cult"
-    junior.layer2_role = "Младший брат"
-
-    brother = _weighted_pick(candidates, _cult_member_fit, used)
+    brother = _weighted_pick(candidates, _cult_brother_fit, used)
     assert brother is not None
     used.add(brother.char_id)
     brother.layer2_faction = "cult"
     brother.layer2_role = "Брат Колобок"
+    brother.intelligence = max(4, min(7, brother.intelligence))
+    brother.resilience = min(10, max(brother.resilience, 5))
 
-    # Ровно 50% шанс появления Психа среди оставшихся (взвешенно по смелости и силе)
+    junior = _weighted_pick(candidates, _cult_junior_fit, used)
+    assert junior is not None
+    used.add(junior.char_id)
+    junior.layer2_faction = "cult"
+    junior.layer2_role = "Младший брат"
+    junior.intelligence = min(3, junior.intelligence)
+    junior.bravery = min(10, max(2, junior.bravery))
+
     if random.random() < 0.50:
         psycho = _weighted_pick(candidates, _psycho_fit, used)
         if psycho:
@@ -231,7 +244,6 @@ def _assign_social_ties(chars: dict[str, Character]) -> None:
         if a.char_id not in b.enemy_ids:
             b.enemy_ids.append(a.char_id)
 
-    # 2 устойчивые дружеские пары + сопряжённые связи по соседству/работе
     free_fr = [c for c in chars.values() if c.char_id not in paired_love]
     random.shuffle(free_fr)
     if len(free_fr) >= 4:
@@ -242,7 +254,6 @@ def _assign_social_ties(chars: dict[str, Character]) -> None:
     elif len(free_fr) >= 2:
         _link_friends(free_fr[0], free_fr[1])
 
-    # Вражда/конфликты интересов: 2 пары взаимных недругов (из разных кругов)
     pool_en = list(chars.values())
     random.shuffle(pool_en)
     enemy_pairs = 0

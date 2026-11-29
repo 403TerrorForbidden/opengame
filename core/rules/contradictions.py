@@ -1,6 +1,21 @@
-"""Противоречия в показаниях: проверка пары фактов и поиск нестыковок по жителю."""
+"""
+Противоречия в показаниях: проверка пары фактов и поиск нестыковок по жителю.
 
-from ..models.entities import StatementFact
+Показания cult-гения (layer2_role "Глава Культа") исключены из очных ставок:
+его дезинформация вскрывается только экспертизой (fact.doubt == 2).
+"""
+
+from ..models.entities import Character, StatementFact
+
+GENIUS_ROLE = "Глава Культа"
+
+
+def is_cult_genius(char: Character) -> bool:
+    return char.layer2_faction == "cult" and char.layer2_role == GENIUS_ROLE
+
+
+def genius_speaker_ids(characters: dict[str, Character]) -> set[str]:
+    return {cid for cid, c in characters.items() if is_cult_genius(c)}
 
 
 def check_facts_contradiction(f1: StatementFact, f2: StatementFact) -> bool:
@@ -16,9 +31,18 @@ def check_facts_contradiction(f1: StatementFact, f2: StatementFact) -> bool:
 def find_contradiction_pairs_for_char(
     facts: list[StatementFact],
     char_id: str,
+    characters: dict[str, Character] | None = None,
 ) -> list[tuple[StatementFact, StatementFact]]:
-    """Возвращает пары противоречащих записей по конкретному жителю (без спойлера его фракции)."""
+    """
+    Возвращает пары противоречащих записей по конкретному жителю (без спойлера его фракции).
+
+    characters — опционально; если передан, показания cult-гения не участвуют
+    в очных ставках (поймать его можно только экспертизой).
+    """
     rel = [f for f in facts if f.subject_id == char_id]
+    if characters:
+        immune = genius_speaker_ids(characters)
+        rel = [f for f in rel if f.speaker_id not in immune]
     pairs: list[tuple[StatementFact, StatementFact]] = []
     seen_keys: set[tuple[int, int]] = set()
     for i in range(len(rel)):

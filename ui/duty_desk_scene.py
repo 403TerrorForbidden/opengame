@@ -9,6 +9,9 @@ _SCR = get_game_config().get("screen", {})
 SCREEN_WIDTH = int(_SCR.get("width", 1280))
 SCREEN_HEIGHT = int(_SCR.get("height", 720))
 
+_HOVER_OUTLINE_COLOR = (232, 178, 84, 235)
+_HOVER_OUTLINE_WIDTH = 4
+
 
 class DutyDeskScene:
     """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола (с альфа-контурной подсветкой)."""
@@ -75,6 +78,7 @@ class DutyDeskScene:
 
         self._setup_window()
         self._setup_desk()
+        self._warm_hover_outlines()
 
     def _setup_window(self) -> None:
         win_tex = self.loader.get_texture(
@@ -179,6 +183,21 @@ class DutyDeskScene:
                 return None
         return None
 
+    def _outline_cache_id(self, name: str, sp: arcade.Sprite) -> str:
+        return f"desk:{name}:{id(sp.texture)}"
+
+    def _warm_hover_outline(self, name: str, sp: arcade.Sprite) -> None:
+        self.loader.get_contour_highlight_texture(
+            sp.texture,
+            self._outline_cache_id(name, sp),
+            color=_HOVER_OUTLINE_COLOR,
+            width=_HOVER_OUTLINE_WIDTH,
+        )
+
+    def _warm_hover_outlines(self) -> None:
+        for name, sp in self.interactive_props:
+            self._warm_hover_outline(name, sp)
+
     def _setup_desk(self) -> None:
         def _z_key(kv):
             _, val = kv
@@ -270,6 +289,7 @@ class DutyDeskScene:
         self._bullets_count = safe_count
         if self._bullets_sprite is not None:
             self._bullets_sprite.texture = self.loader.get_bullets_prop_texture(safe_count)
+            self._warm_hover_outline("bullets", self._bullets_sprite)
 
     def show_visitor(self, char_id: str, emotion: str = "neutral") -> None:
         tex = self.loader.get_character_texture(char_id, emotion)
@@ -345,9 +365,11 @@ class DutyDeskScene:
         self.desk_sprites.draw()
         if self.hovered_sprite is not None and self.hovered_prop is not None:
             sp = self.hovered_sprite
-            cache_id = f"desk:{self.hovered_prop}:{id(sp.texture)}"
             outline_tex = self.loader.get_contour_highlight_texture(
-                sp.texture, cache_id, color=(232, 178, 84, 235), width=4
+                sp.texture,
+                self._outline_cache_id(self.hovered_prop, sp),
+                color=_HOVER_OUTLINE_COLOR,
+                width=_HOVER_OUTLINE_WIDTH,
             )
             if outline_tex is not None:
                 hl = self._hover_outline_sprite

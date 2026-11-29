@@ -24,7 +24,7 @@ SCREEN_HEIGHT = 720
 # Атмосферные строки тревоги без цифр, процентов и сказочных штампов
 STAGE_ATMOSPHERE_TEXT = {
     1: "В лесу пока тихо — по просекам стелется лишь сырой октябрьский туман.",
-    2: "С просеки тянет сладкой сусловатой гары; у мельницы по ночам скрипит колесо.",
+    2: "С просеки тянет сладкой сусло­ватой гарью; у мельницы по ночам скрипит колесо.",
     3: "Мельники скупают мешками солод и сахар, по избам шепчутся о пропавших, а люди прячут глаза.",
     4: "День Первого Хлеба вот-вот наступит. Поторопись — печь уже растоплена!",
 }
@@ -290,10 +290,9 @@ class MorningReportView(arcade.View):
             if self.shown_chars >= len(self.full_report):
                 self.report_txt.text = self.full_report
             else:
-                # Квантование печати: текстура перерисовывается раз в N символов, а не каждый кадр
-                revealed = (
-                    int(self.shown_chars) // TYPEWRITER_REVEAL_STEP
-                ) * TYPEWRITER_REVEAL_STEP
+                # Квантование печати: срез строго по целому числу символов
+                step = max(1, int(TYPEWRITER_REVEAL_STEP))
+                revealed = (int(self.shown_chars) // step) * step
                 self.report_txt.text = self.full_report[:revealed]
             self.click_sound_acc += delta_time
             if self.click_sound_acc >= 0.09:
@@ -379,4 +378,3 @@ class MorningReportView(arcade.View):
         self.note_txt.draw()
         self.page_btn.draw()
         self.next_btn.draw()
-        self.tooltip.draw()

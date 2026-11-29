@@ -1,23 +1,21 @@
-"""
-Окно диалоговой стенограммы, баннер достижений и эффект сургучного/мастичного штампа."""
+"""Окно диалоговой стенограммы, баннер достижений и эффект сургучного/мастичного штампа."""
+
+import time
 
 try:
     import arcade
 except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
-from ui.crisp_text import (
-    TYPEWRITER_REVEAL_STEP,
-    CrispText,
-    estimate_line_step,
-    wrap_text_by_pixel_width,
-)
+from ui.crisp_text import CrispText, estimate_line_step, wrap_text_by_pixel_width
 from ui.widgets.palette import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_POSTER, PALETTE
 from ui.widgets.primitives import draw_dossier_panel
 
 
 class TypewriterDialogueBox:
     """Протокол допроса на состаренной бумаге СССР 1986 г. с попиксельной пагинацией."""
+
+    _MIN_UPDATE_INTERVAL = 0.045
 
     def __init__(self, x: float, y: float, w: float, h: float, dark_mode: bool = False):
         self.x = round(x)
@@ -31,6 +29,8 @@ class TypewriterDialogueBox:
         self._wrapped_full_text = ""
         self.shown_chars = 0.0
         self.speed = 78.0
+        self._last_shown_int = -1
+        self._last_text_push = 0.0
 
         hdr_y = self.y + self.h - 17
         hdr_col = PALETTE["amber_dial"] if self.dark_mode else PALETTE["red_dim"]
@@ -69,6 +69,7 @@ class TypewriterDialogueBox:
             multiline=True,
             anchor_y="top",
             font_name=FONT_BODY,
+            ephemeral=True,
         )
         self.page_hint_text = CrispText(
             "",
@@ -110,6 +111,8 @@ class TypewriterDialogueBox:
         self.full_text = self.pages[self.page_idx]
         self._wrapped_full_text = self.full_text
         self.shown_chars = 0.0
+        self._last_shown_int = -1
+        self._last_text_push = time.monotonic()
         self.body_text.text = ""
         self._sync_page_hint()
 
@@ -148,6 +151,8 @@ class TypewriterDialogueBox:
         target = self._wrapped_full_text or self.full_text
         if self.shown_chars < len(target):
             self.shown_chars = float(len(target))
+            self._last_shown_int = len(target)
+            self._last_text_push = time.monotonic()
             self.body_text.text = target
             return True
         if self.has_more_pages():
@@ -157,17 +162,18 @@ class TypewriterDialogueBox:
 
     def update(self, dt: float) -> None:
         target = self._wrapped_full_text or self.full_text
-        if self.shown_chars < len(target):
-            self.shown_chars = min(float(len(target)), self.shown_chars + self.speed * dt)
-            if self.shown_chars >= len(target):
-                self.body_text.text = target
-            else:
-                # Квантование по N символов: текстура перерисовывается раз в N символов,
-                # а не на каждом кадре печати (кэш текстур не «заливается»).
-                revealed = (
-                    int(self.shown_chars) // TYPEWRITER_REVEAL_STEP
-                ) * TYPEWRITER_REVEAL_STEP
-                self.body_text.text = target[:revealed]
+        if self.shown_chars >= len(target):
+            return
+        self.shown_chars = min(float(len(target)), self.shown_chars + self.speed * dt)
+        n = int(self.shown_chars)
+        if n == self._last_shown_int:
+            return
+        now = time.monotonic()
+        if now - self._last_text_push < self._MIN_UPDATE_INTERVAL:
+            return
+        self._last_shown_int = n
+        self._last_text_push = now
+        self.body_text.text = target[:n]
 
     def draw(self) -> None:
         if self.dark_mode:

@@ -38,6 +38,7 @@ class StatementFact:
     location_type: str
     summary: str
     is_lie: bool = False
+    doubt: int = 0  # 0 — норма; 1 — внутренняя метка сомнения (не показывается); 2 — опровергнуто экспертизой
 
 
 @dataclass
@@ -184,7 +185,7 @@ class Character:
     last_soul_talk_day: int = 0
     intimidated_day: int = 0
 
-    cult_trait: str = ""  # Наблюдаемая ритуальная примета у культиста (независима от bio/secret)
+    cult_trait: str = ""  # Наблюдаемая ритуальная примета у культиста (независимо от bio/secret)
     false_lead_trait: str = (
         ""  # Невинная бытовая примета (самогон/работа), создающая честную интригу
     )
@@ -198,6 +199,9 @@ class Character:
     unlocked_topics: list[str] = field(default_factory=list)
     asked_topics: list[str] = field(default_factory=list)
     memory_flags: list[str] = field(default_factory=list)
+
+    # Псих-режим: счётчик сеансов «шёпота» на нервах (для эскалации в поздних актах)
+    psychic_visits: int = 0
 
     def can_be_hired_as_killer(self) -> bool:
         return (
@@ -228,7 +232,7 @@ class Character:
                 category="clan_secret",
                 title=f"Чёрная тетрадь сбыта первача ({self.name})",
                 description=f"Найдено в погребе ({self.house_label}): расчёты подпольных перегонок и долги по литражу.",
-                inspect_detail="Учётная тетрадь 1986 года. Про культ ни слова — только даты перегона и клиенты.",
+                inspect_detail="Учётная тетрадь 1986 года. Про культ ни слова — только даты перегонки и клиенты.",
                 discovered_by_player=False,
                 is_planted=False,
             )
@@ -349,4 +353,4 @@ class GameState:
     psycho_blackmail_stage: int = 0
     unseen_gromov: bool = False
     unseen_clues_count: int = 0
-    save_version: int = 2
+    save_version: int = 3

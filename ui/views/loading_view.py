@@ -126,7 +126,7 @@ def _build_warm_specs() -> list[dict]:
         },
         {
             "text": (
-                "Перейти к оперстолу [S] / окошку [W]. "
+                "Перейти к опершолу [S] / окошку [W]. "
                 "Быстро: [N] Журнал, [M] Карта, [T] Телефон."
             ),
             "font_size": 12,
@@ -277,6 +277,7 @@ class LoadingView(arcade.View):
             self.audio.warm_all(only=pending[0])
             self._sounds_warmed += 1
             if len(pending) <= 1:
+                self.audio.prime_audio_driver()
                 self._stage = "desk"
         except Exception:
             self._stage = "desk"

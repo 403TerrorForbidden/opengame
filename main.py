@@ -106,6 +106,7 @@ class DetectiveGameWindow(arcade.Window):
         self.desk_ctrl = DeskAndEveningController(self.bus, state, self.db)
         self._duty_view = None
         self._preload_court_textures(state)
+        self._warm_duty_view_sync()
         self._switch_to_phase(state.phase)
         self._schedule_duty_warm()
 
@@ -131,17 +132,20 @@ class DetectiveGameWindow(arcade.Window):
                 pass
             self._duty_warm_scheduled = False
 
-    def _warm_duty_view(self, _dt: float) -> None:
-        self._duty_warm_scheduled = False
-        if self._duty_view is not None:
-            return
+    def _warm_duty_view_sync(self) -> None:
+        """Строит DutyView до старта заставки, пока музыка ещё не играет."""
+        self._cancel_duty_warm()
         state = self.flow_ctrl.state
-        if state is None:
+        if self._duty_view is not None or state is None:
             return
         try:
             self._get_duty_view(state)
         except Exception as exc:
             logger.warning("Прогрев DutyView не удался: %s", exc)
+
+    def _warm_duty_view(self, _dt: float) -> None:
+        self._duty_warm_scheduled = False
+        self._warm_duty_view_sync()
 
     def _get_duty_view(self, state: GameState) -> DutyView:
         if self._duty_view is None:

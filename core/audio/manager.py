@@ -36,6 +36,7 @@ class AudioManager:
         self._active_music_player = None
         self._active_music_name: str | None = None
         self._synth = None
+        self._primed = False
 
     def _get_synth(self):
         if self._synth is None:
@@ -108,6 +109,28 @@ class AudioManager:
             if self._get_sound(name) is not None:
                 warmed += 1
         return warmed
+
+    def prime_audio_driver(self) -> None:
+        """Инициализирует аудио-движок pyglet до геймплея (на экране загрузки).
+
+        Первый play_sound создаёт воркеров и буферы аудио-драйвера — без прогрева
+        это происходит под музыкой заставки и слышно как заикание в первые секунды.
+        """
+        if getattr(self, "_primed", False):
+            return
+        for name in WARM_SOUND_NAMES:
+            snd = self._get_sound(name)
+            if snd is None:
+                continue
+            try:
+                player = arcade.play_sound(snd, volume=0.0, loop=False)
+                if player is not None:
+                    arcade.stop_sound(player)
+            except Exception as exc:
+                logger.warning("prime_audio_driver: %s", exc)
+            self._primed = True
+            return
+        self._primed = True
 
     def play_once(self, name: str, volume: float = 0.55) -> None:
         snd = self._get_sound(name)

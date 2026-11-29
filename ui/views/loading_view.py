@@ -1,13 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Экран загрузки «Заря-12» (v3): прогрев ассетов + прогрев шрифтовых текстур.
+"""
+Экран загрузки «Заря-12» (v4): прогрев ВСЕГО перед игрой.
 
-Пока игрок смотрит на экран загрузки, параллельно с чтением PNG-ассетов
-делается предрендер первых текстов тяжёлых экранов (интро, дежурный стол,
-Совет) через warm_texts(). В результате конструкторы IntroCutsceneView и
-DutyView, которые в холодном прогоне стоят ~600 мс каждый, находят готовые
-шрифтовые объекты и текстуры в кэшах CrispText и собираются за десятки мс.
+Стадии (по одной за раз, бюджет на кадр — чтобы экран жил):
+  1. картотеки   — фоновое чтение PNG (queue_all_assets, прогресс по _futures);
+  2. тексты      — предрендер первых текстов тяжёлых экранов через warm_texts();
+  3. рации       — синтез и загрузка всех звуков/музыки (AudioManager.warm_all
+                   пошагово: первый шаг создаёт SoundSynthesizer и генерирует WAV);
+  4. ареолы      — контурные подсветки предметов стола (генератор
+                   iter_desk_outline_warm_jobs, по одному предмету за кадр).
 
-Контракт не изменился: LoadingView(loader, on_done, screen_size=...).
+Контракт: LoadingView(loader, on_done, screen_size=..., audio=None,
+desk_jobs=None, min_show_sec=0.8, max_wait_sec=25.0, stall_sec=8.0).
+audio/desk_jobs необязательны — без них соответствующая стадия пропускается.
 """
 
 import time
@@ -65,7 +70,7 @@ def _build_warm_specs() -> list[dict]:
         },
         # --- дежурный стол (ui/hud/duty_hud.py) ---
         {
-            "text": "ОКОШКО ДЕЖУРНОЙ ЧАСТИ",
+            "text": "ОКОШЕЧКО ДЕЖУРНОЙ ЧАСТИ",
             "font_size": 13,
             "font_name": FONT_HEADER,
             "color": PALETTE["red_dim"],
@@ -140,13 +145,15 @@ def _build_warm_specs() -> list[dict]:
 
 
 class LoadingView(arcade.View):
-    """Экран загрузки: держит окно живым, пока ассеты и текстуры греются."""
+    """Экран загрузки: держит окно живым, пока греются ассеты, тексты, звук, ареолы."""
 
     def __init__(
         self,
         loader,
         on_done,
         screen_size=(1280, 720),
+        audio=None,
+        desk_jobs=None,
         min_show_sec: float = 0.8,
         max_wait_sec: float = 25.0,
         stall_sec: float = 8.0,
@@ -154,6 +161,8 @@ class LoadingView(arcade.View):
         super().__init__()
         self.loader = loader
         self._on_done = on_done
+        self.audio = audio
+        self._desk_jobs = desk_jobs
         self.w, self.h = int(screen_size[0]), int(screen_size[1])
 
         self._min_show = float(min_show_sec)
@@ -165,10 +174,13 @@ class LoadingView(arcade.View):
         self._last_progress_t = 0.0
         self._finished = False
 
+        self._stage = "assets"
         self._warm_specs = _build_warm_specs()
         self._warm_idx = 0
         self._warmed_count = 0
         self._warm_per_frame = 4
+        self._sounds_warmed = 0
+        self._outlines_warmed = 0
 
         cx, cy = self.w // 2, self.h // 2
         self.caption = CrispText(
@@ -237,9 +249,14 @@ class LoadingView(arcade.View):
         except Exception:
             return 0, 0
 
-    def _warm_step(self) -> None:
-        """Допечатывает по _warm_per_frame текстов за кадр, пока идёт загрузка."""
-        while self._warm_idx < len(self._warm_specs) and self._warm_per_frame > 0:
+    def _stage_assets(self) -> None:
+        done, total = self._progress()
+        if total <= 0 or done >= total:
+            self._stage = "texts"
+
+    def _stage_texts(self) -> None:
+        budget = 4
+        while self._warm_idx < len(self._warm_specs) and budget > 0:
             spec = self._warm_specs[self._warm_idx]
             try:
                 warm_texts([spec])
@@ -247,7 +264,43 @@ class LoadingView(arcade.View):
             except Exception:
                 pass
             self._warm_idx += 1
-            self._warm_per_frame -= 1
+            budget -= 1
+        if self._warm_idx >= len(self._warm_specs):
+            self._stage = "audio" if self.audio is not None else "desk"
+
+    def _stage_audio(self) -> None:
+        try:
+            pending = self.audio.pending_warm_sounds()
+            if not pending:
+                self._stage = "desk"
+                return
+            self.audio.warm_all(only=pending[0])
+            self._sounds_warmed += 1
+            if len(pending) <= 1:
+                self._stage = "desk"
+        except Exception:
+            self._stage = "desk"
+
+    def _stage_desk(self) -> None:
+        if self._desk_jobs is None:
+            self._stage = "done"
+            return
+        try:
+            next(self._desk_jobs)
+            self._outlines_warmed += 1
+        except StopIteration:
+            self._desk_jobs = None
+            self._stage = "done"
+        except Exception:
+            self._desk_jobs = None
+            self._stage = "done"
+
+    _STAGE_FUNCS = {
+        "assets": _stage_assets,
+        "texts": _stage_texts,
+        "audio": _stage_audio,
+        "desk": _stage_desk,
+    }
 
     def _finish(self) -> None:
         if self._finished:
@@ -265,8 +318,9 @@ class LoadingView(arcade.View):
             return
         self._t_show += delta_time
 
-        self._warm_per_frame = 4
-        self._warm_step()
+        fn = self._STAGE_FUNCS.get(self._stage)
+        if fn is not None:
+            fn(self)
 
         done, total = self._progress()
         if total <= 0:
@@ -276,8 +330,17 @@ class LoadingView(arcade.View):
             frac = done / total
             status = f"картотеки: {done}/{total}"
 
-        if frac >= 1.0 and self._warm_idx >= len(self._warm_specs):
-            status = f"тексты отпечатаны: {self._warmed_count}"
+        if self._stage == "texts":
+            status = f"тексты дел печатаются: {self._warm_idx}/{len(self._warm_specs)}"
+        elif self._stage == "audio":
+            status = f"рации и фонотека: {self._sounds_warmed} записей"
+        elif self._stage == "desk":
+            status = f"ареолы стола: {self._outlines_warmed}"
+        elif self._stage == "done":
+            status = (
+                f"дело готово: тексты {self._warmed_count}, "
+                f"звуки {self._sounds_warmed}, ареолы {self._outlines_warmed}"
+            )
 
         self.status.text = status
         self.percent.text = f"{int(frac * 100)}%"
@@ -290,7 +353,11 @@ class LoadingView(arcade.View):
         stalled = (self._t_show - self._last_progress_t) >= self._stall
         expired = self._t_show >= self._max_wait
 
-        if (percent_done and self._t_show >= self._min_show) or stalled or expired:
+        if (
+            self._stage == "done"
+            and percent_done
+            and self._t_show >= self._min_show
+        ) or stalled or expired:
             self._finish()
 
     def on_draw(self) -> None:
@@ -315,6 +382,8 @@ class LoadingView(arcade.View):
         )
         done, total = self._progress()
         frac = 1.0 if total <= 0 else min(1.0, done / total)
+        if self._stage in ("audio", "desk", "done"):
+            frac = 1.0
         fill_w = int(bar_w * frac)
         if fill_w > 0:
             arcade.draw_lrbt_rectangle_filled(

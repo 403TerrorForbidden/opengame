@@ -15,10 +15,12 @@ from data.config_loader import get_game_config
 from data.db_manager import DatabaseManager
 from data.precache import ensure_precached, run_precache_cli
 from data.repositories import SceneRepository
+from ui.duty_desk_scene import iter_desk_outline_warm_jobs
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView
 from ui.views.evening_view import EveningView
 from ui.views.intro_view import IntroCutsceneView
+from ui.views.loading_view import LoadingView
 from ui.views.menu_and_ending_view import EndingView, StartMenuView
 from ui.views.morning_report_view import MorningReportView
 from ui.widgets import register_soviet_fonts
@@ -74,7 +76,22 @@ class DetectiveGameWindow(arcade.Window):
         self.bus.subscribe("PHASE_CHANGED", self._on_phase_changed)
         self.bus.subscribe("GAME_ENDED", self._on_game_ended)
 
-        self.open_main_menu()
+        self._show_loading()
+
+    def _show_loading(self) -> None:
+        """Экран-кэш: до меню прогреваются картотеки, тексты, звуки и ареолы."""
+        self.audio.stop_current()
+        self._duty_view = None
+        self._cancel_duty_warm()
+        self.show_view(
+            LoadingView(
+                self.loader,
+                self.open_main_menu,
+                screen_size=(SCREEN_WIDTH, SCREEN_HEIGHT),
+                audio=self.audio,
+                desk_jobs=iter_desk_outline_warm_jobs(self.repo, self.loader),
+            )
+        )
 
     def open_main_menu(self) -> None:
         self.audio.stop_current()

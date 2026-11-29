@@ -271,6 +271,24 @@ class CrispTextPil:
         self._height_val = height
         return height
 
+    def measure_rendered_width_exact(self) -> int:
+        """Фактическая логическая ширина отрендеренной текстуры (не оценка)."""
+        if not self._display_text:
+            return 0
+        _tex, lw, _lh = self._get_cached_texture()
+        if lw <= 0:
+            return int(round(self.measure_pixel_width()))
+        return int(lw)
+
+    def measure_rendered_height_exact(self) -> int:
+        """Фактическая логическая высота отрендеренной текстуры (не оценка)."""
+        if not self._display_text:
+            return 0
+        _tex, _lw, lh = self._get_cached_texture()
+        if lh <= 0:
+            return self.measure_rendered_height()
+        return int(lh)
+
     def _get_cached_texture(self) -> tuple[Any, int, int]:
         if not self._display_text or arcade is None or Image is None:
             return None, 0, 0

@@ -6,6 +6,25 @@ from ..logging.config import get_logger
 
 logger = get_logger(__name__)
 
+# Все имена звуков, которые знает менеджер (файл из assets/audio или синтез).
+WARM_SOUND_NAMES: tuple[str, ...] = (
+    "intro_sad",
+    "gunshot",
+    "revolver_shot",
+    "day_ambient",
+    "night_ambient",
+    "typewriter",
+    "drawer",
+    "stamp",
+    "paper",
+    "phone_dial",
+    "cock",
+    "bell",
+    "window_knock",
+    "radio_static",
+    "ritual_drone",
+)
+
 
 class AudioManager:
     """Одноразовые SFX + фоновые лупы. Fallback — процедурный синтез SoundSynthesizer."""
@@ -71,6 +90,24 @@ class AudioManager:
 
         self._cache[name] = None
         return None
+
+    def pending_warm_sounds(self) -> list[str]:
+        """Имена звуков, ещё не попавшие в кэш (для пошагового прогрева)."""
+        return [name for name in WARM_SOUND_NAMES if name not in self._cache]
+
+    def warm_all(self, only: str | None = None) -> int:
+        """Прогревает один звук (only) или все сразу; возвращает число готовых.
+
+        Первый вызов единомоментно создаёт SoundSynthesizer и синтезирует все
+        WAV-треки (тяжёлая операция) — поэтому его нужно делать на экране
+        загрузки, а не при первом звуке в геймплее.
+        """
+        names = (only,) if only else WARM_SOUND_NAMES
+        warmed = 0
+        for name in names:
+            if self._get_sound(name) is not None:
+                warmed += 1
+        return warmed
 
     def play_once(self, name: str, volume: float = 0.55) -> None:
         snd = self._get_sound(name)

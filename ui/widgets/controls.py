@@ -1,4 +1,8 @@
-"""Интерактивные элементы управления: HoverTooltip, TypewriterActionItem, UIButton."""
+"""
+Интерактивные элементы управления: HoverTooltip, TypewriterActionItem, UIButton.
+"""
+
+from typing import TYPE_CHECKING, TypeAlias
 
 try:
     import arcade
@@ -6,6 +10,13 @@ except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
 from ui.crisp_text import CrispText, measure_text_width, wrap_text_by_pixel_width
+
+if TYPE_CHECKING:
+    from ui.crisp_text.text import CrispTextGpu
+    from ui.crisp_text.text_pil import CrispTextPil
+
+    CrispTextAny: TypeAlias = CrispTextPil | CrispTextGpu
+
 from ui.widgets.palette import (
     FONT_BODY,
     FONT_BOOK,
@@ -79,7 +90,7 @@ class HoverTooltip:
         items: list,
         x: float,
         y: float,
-        extra_texts: list[tuple[CrispText, tuple[float, float, float, float]]] | None = None,
+        extra_texts: list[tuple["CrispTextAny", tuple[float, float, float, float]]] | None = None,
     ) -> None:
         for item in items:
             if getattr(item, "visible", True) and getattr(item, "hovered", False):
@@ -103,6 +114,23 @@ class HoverTooltip:
                     self.set_content(lbl.full_text, x, y)
                     return
         self.clear()
+
+    @staticmethod
+    def _exact_block_size(txt: "CrispTextAny") -> tuple[float, int]:
+        """Фактические размеры отрендеренной текстуры (с запасным fallback на оценку).
+
+        Оценка measure_rendered_height() занижает высоту PIL-рендера (реальные
+        ascent/descent шрифта выше шага estimate_line_step), из-за чего текст
+        вылезал за нижнюю грань бокса подсказки.
+        """
+        w_fn = getattr(txt, "measure_rendered_width_exact", None)
+        h_fn = getattr(txt, "measure_rendered_height_exact", None)
+        if w_fn is not None and h_fn is not None:
+            try:
+                return float(w_fn()), int(h_fn())
+            except Exception:
+                pass
+        return float(txt.measure_pixel_width()), int(txt.measure_rendered_height())
 
     def _compute_layout(self) -> None:
         """Пересчитывает габариты подсказки только при смене содержимого (кэш)."""
@@ -128,9 +156,11 @@ class HoverTooltip:
                 ),
                 default=0.0,
             )
-        box_w = max(180, min(self.max_w, round(max(w_title, w_body)) + 26))
-        h_title = (self.title_txt.measure_rendered_height() + 4) if has_title else 0
-        h_body = self.body_txt.measure_rendered_height() if has_body else 0
+        ex_w_title, ex_h_title = self._exact_block_size(self.title_txt) if has_title else (0.0, 0)
+        ex_w_body, ex_h_body = self._exact_block_size(self.body_txt) if has_body else (0.0, 0)
+        box_w = max(180, min(self.max_w, round(max(w_title, w_body, ex_w_title, ex_w_body)) + 26))
+        h_title = (int(ex_h_title) + 4) if has_title else 0
+        h_body = int(ex_h_body)
         box_h = max(36, 18 + h_title + h_body)
 
         self._layout_sig = sig

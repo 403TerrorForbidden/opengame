@@ -380,3 +380,55 @@ class DutyDeskScene:
                 hl.scale_y = sp.scale_y
                 hl.angle = sp.angle
                 self._hover_outline_list.draw()
+def iter_desk_outline_warm_jobs(repo: SceneRepository, loader: AsyncAssetLoader):
+    """Пошаговый прогрев ареолов стола вне конструктора сцены (генератор).
+
+    Отдаёт 1 после каждого подготовленного предмета: экран загрузки вызывает
+    next() раз в кадр, чтобы не занимать DutyDeskScene.__init__ генерацией
+    MaxFilter-контуров. Ключи кэша полностью совпадают с _outline_cache_id.
+    """
+    try:
+        raw_desk = dict(repo.get_desk_layout() or DEFAULT_DESK_LAYOUT)
+    except Exception:
+        raw_desk = dict(DEFAULT_DESK_LAYOUT)
+
+    aliases = {"desk_bg": "desk", "notebook": "book", "revolver": "gun"}
+    for alias, canonical in aliases.items():
+        if canonical in raw_desk:
+            raw_desk.pop(alias, None)
+
+    for name, cfg in raw_desk.items():
+        if name.startswith("_") or not isinstance(cfg, dict):
+            continue
+        key_l = name.lower()
+        if "desk" in key_l:
+            continue
+
+        rel_file = cfg.get("file", f"desk_ready/{name}.png")
+        if "bullet" in key_l or "ammo" in key_l or "patr" in key_l:
+            tex = loader.get_bullets_prop_texture(3)
+        else:
+            tex = loader.get_texture(rel_file) if rel_file else None
+            if tex is None:
+                tex = loader.get_texture(f"desk_ready/{name}.png")
+            if tex is None:
+                resolved = resolve_desk_prop_path(loader.asset_dir, name, rel_file=rel_file)
+                if resolved is not None:
+                    try:
+                        tex = loader.get_texture(resolved.relative_to(loader.asset_dir).as_posix())
+                    except ValueError:
+                        tex = None
+        if tex is None:
+            continue
+
+        cache_id = f"desk:{name}:{id(tex)}"
+        try:
+            loader.get_contour_highlight_texture(
+                tex,
+                cache_id,
+                color=_HOVER_OUTLINE_COLOR,
+                width=_HOVER_OUTLINE_WIDTH,
+            )
+        except Exception:
+            continue
+        yield 1

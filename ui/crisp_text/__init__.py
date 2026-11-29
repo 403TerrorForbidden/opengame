@@ -9,6 +9,8 @@ ui/crisp_text/backend.py. Импорты по проекту не меняютс
 
 from __future__ import annotations
 
+from typing import TypeAlias
+
 from .backend import TEXT_BACKEND
 from .caches import (
     _EPHEMERAL_LAYOUT_CACHE,
@@ -37,7 +39,10 @@ from .text import CrispTextGpu
 from .text_pil import CrispTextPil
 from .typewriter import TYPEWRITER_REVEAL_STEP
 
-CrispText = CrispTextPil if TEXT_BACKEND == "pil" else CrispTextGpu
+if TEXT_BACKEND == "pil":
+    CrispText: TypeAlias = CrispTextPil
+else:
+    CrispText: TypeAlias = CrispTextGpu
 
 __all__ = [
     "FONT_DIR",
@@ -56,4 +61,11 @@ __all__ = [
     "resolve_font_path",
     "warm_texts",
     "wrap_text_by_pixel_width",
+    "_EPHEMERAL_LAYOUT_CACHE",
+    "_EPHEMERAL_TEXTURE_CACHE",
+    "_LAYOUT_CACHE",
+    "_MEASURE_CACHE",
+    "_TEXTURE_CACHE",
+    "_get_draw_rect_params",
+    "_get_pixel_ratio",
 ]

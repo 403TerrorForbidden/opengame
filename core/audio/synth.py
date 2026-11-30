@@ -11,10 +11,8 @@ try:
     import arcade
 except ImportError:  # headless test environment without pyglet/arcade
     arcade = None  # type: ignore[assignment]
-try:
-    import numpy as np
-except ImportError:  # minimal test environment without numpy
-    np = None  # type: ignore[assignment]
+
+import numpy as np
 
 from ..logging.config import get_logger
 
@@ -40,6 +38,7 @@ class SoundSynthesizer:
         self.phone_sfx: Any = None
         self.cock_sfx: Any = None
         self.bell_sfx: Any = None
+        self.cell_bell_sfx: Any = None
         self.knock_sfx: Any = None
         self.radio_sfx: Any = None
         self.ritual_drone: Any = None
@@ -57,6 +56,7 @@ class SoundSynthesizer:
         self.phone_sfx = self._load_or_generate("rotary_phone.wav", self._gen_phone_dial)
         self.cock_sfx = self._load_or_generate("revolver_cock.wav", self._gen_revolver_cock)
         self.bell_sfx = self._load_or_generate("council_bell.wav", self._gen_bell)
+        self.cell_bell_sfx = self._load_or_generate("cell_bell.wav", self._gen_cell_bell)
         self.knock_sfx = self._load_or_generate("window_knock.wav", self._gen_window_knock)
         self.radio_sfx = self._load_or_generate("radio_static.wav", self._gen_radio_static)
         self.ritual_drone = self._load_or_generate("ritual_drone.wav", self._gen_ritual_drone)
@@ -292,6 +292,18 @@ class SoundSynthesizer:
             + np.sin(2.0 * np.pi * 1980.0 * t) * 0.12
         )
         return bell * env * 0.50
+
+    @classmethod
+    def _gen_cell_bell(cls) -> np.ndarray:
+        # Синтетический дзынь дверного датчика: сухой высокий удар без лязга металла.
+        dur = 0.6
+        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        attack = np.minimum(1.0, t / 0.01)
+        env = np.exp(-t * 7.5) * attack
+        tone = np.sin(2.0 * np.pi * 880.0 * t) * 0.50 + np.sin(
+            2.0 * np.pi * 1320.0 * t
+        ) * 0.125
+        return tone * env * 0.55
 
     @classmethod
     def _gen_window_knock(cls) -> np.ndarray:

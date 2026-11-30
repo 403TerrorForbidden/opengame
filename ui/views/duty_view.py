@@ -78,6 +78,8 @@ class DutyView(arcade.View):
         # журнала/карты при каждом открытии давало заметный фриз).
         self._overlay_cache: dict[str, object] = {}
         self._poll_acc = 0.0
+        self._next_cue_timer: float | None = None
+        self._spawn_delay: float | None = None
 
     def on_show_view(self) -> None:
         self._subscribe_events()
@@ -90,6 +92,8 @@ class DutyView(arcade.View):
 
     def on_hide_view(self) -> None:
         self._unsubscribe_events()
+        self._next_cue_timer = None
+        self._spawn_delay = None
 
     def _subscribe_events(self) -> None:
         self._unsubscribe_events()
@@ -227,6 +231,17 @@ class DutyView(arcade.View):
         if self._poll_acc >= 0.2:
             self._poll_acc = 0.0
             self.loader.poll_ready()
+        if self._next_cue_timer is not None:
+            self._next_cue_timer -= dt
+            if self._next_cue_timer <= 0.0:
+                self._next_cue_timer = None
+                cue_dur = self.audio.play_next_visitor_cue()
+                self._spawn_delay = cue_dur + 0.5
+        if self._spawn_delay is not None:
+            self._spawn_delay -= dt
+            if self._spawn_delay <= 0.0:
+                self._spawn_delay = None
+                self.inter_ctrl.call_next_in_queue()
         self.scene.update(dt)
         self.dialogue_box.update(dt)
         self.revolver_fx.update(dt)
@@ -360,7 +375,9 @@ class DutyView(arcade.View):
 
     def _dispatch_tactic(self, act: str) -> None:
         if act == "next_visitor":
-            self.inter_ctrl.call_next_in_queue()
+            if self._next_cue_timer is not None or self._spawn_delay is not None:
+                return
+            self._next_cue_timer = 0.25
         elif not self.inter_ctrl.current_visitor:
             self.hud.show_toast("Осмотрите стол [S] и вызовите свидетелей по телефону.")
         elif act.startswith("topic:"):

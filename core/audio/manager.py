@@ -4,6 +4,11 @@ import arcade
 
 from ..logging.config import get_logger
 
+try:
+    from ..voice_recorder import user_voice_state
+except Exception:  # pragma: no cover - голосовой слой не должен ронять игру
+    user_voice_state = None  # type: ignore[assignment]
+
 logger = get_logger(__name__)
 
 # Все имена звуков, которые знает менеджер (файл из assets/audio или синтез).
@@ -23,6 +28,7 @@ WARM_SOUND_NAMES: tuple[str, ...] = (
     "window_knock",
     "radio_static",
     "ritual_drone",
+    "cell_bell",
 )
 
 
@@ -37,6 +43,8 @@ class AudioManager:
         self._active_music_name: str | None = None
         self._synth = None
         self._primed = False
+        self._user_cue = None
+        self._user_cue_mtime: float = -1.0
 
     def _get_synth(self):
         if self._synth is None:
@@ -83,6 +91,7 @@ class AudioManager:
                 "window_knock": synth.knock_sfx,
                 "radio_static": synth.radio_sfx,
                 "ritual_drone": synth.ritual_drone,
+                "cell_bell": synth.cell_bell_sfx,
             }
             snd = mapping.get(name)
             if snd:
@@ -113,8 +122,9 @@ class AudioManager:
     def prime_audio_driver(self) -> None:
         """Инициализирует аудио-движок pyglet до геймплея (на экране загрузки).
 
-        Первый play_sound создаёт воркеров и буферы аудио-драйвера — без прогрева
-        это происходит под музыкой заставки и слышно как заикание в первые секунды.
+        Прогреваются ВСЕ звуки: для каждого создаётся и останавливается плеер
+        с volume=0.0 — иначе первый реальный проигрывание каждого SFX создаёт
+        воркеров и буферы драйвера на лету и слышно как заикание.
         """
         if getattr(self, "_primed", False):
             return
@@ -127,9 +137,7 @@ class AudioManager:
                 if player is not None:
                     arcade.stop_sound(player)
             except Exception as exc:
-                logger.warning("prime_audio_driver: %s", exc)
-            self._primed = True
-            return
+                logger.warning("prime_audio_driver(%s): %s", name, exc)
         self._primed = True
 
     def play_once(self, name: str, volume: float = 0.55) -> None:
@@ -141,6 +149,42 @@ class AudioManager:
             self._active_player = arcade.play_sound(snd, volume=volume, loop=False)
         except Exception as exc:
             logger.warning("play_once(%s): %s", name, exc)
+
+    def play_next_visitor_cue(self) -> float:
+        """Сигнал вызова следующего: голос игрока, иначе синт-дзынь. Возвращает длительность в секундах."""
+        path, mtime = None, -1.0
+        if user_voice_state is not None:
+            try:
+                path, mtime = user_voice_state()
+            except Exception as exc:
+                logger.warning("user_voice_state: %s", exc)
+                path, mtime = None, -1.0
+        if path is not None:
+            if self._user_cue is None or self._user_cue_mtime != mtime:
+                try:
+                    self._user_cue = arcade.load_sound(str(path), streaming=False)
+                    self._user_cue_mtime = mtime
+                except Exception as exc:
+                    logger.warning("Не удалось загрузить голос игрока: %s", exc)
+                    self._user_cue = None
+                    self._user_cue_mtime = -1.0
+            if self._user_cue is not None:
+                try:
+                    arcade.play_sound(self._user_cue, volume=1.0, loop=False)
+                except Exception as exc:
+                    logger.warning("play_next_visitor_cue: %s", exc)
+                try:
+                    return max(0.1, float(self._user_cue.get_length()))
+                except Exception:
+                    return 1.0
+        snd = self._get_sound("cell_bell")
+        if snd is None:
+            return 0.0
+        self.play_sfx("cell_bell", volume=0.7)
+        try:
+            return max(0.1, float(snd.get_length()))
+        except Exception:
+            return 0.6
 
     def play_sfx(self, sfx_name: str, volume: float = 0.6) -> None:
         snd = self._get_sound(sfx_name)

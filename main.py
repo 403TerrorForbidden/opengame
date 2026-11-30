@@ -37,6 +37,10 @@ class DetectiveGameWindow(arcade.Window):
 
     def __init__(self):
         super().__init__(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_TITLE)
+        try:
+            arcade.ctx.atlas_size = (4096, 4096)
+        except Exception:
+            pass
         self.root_dir = Path(__file__).resolve().parent
         self.bus = EventBus()
         self.repo = SceneRepository(self.root_dir)
@@ -51,6 +55,8 @@ class DetectiveGameWindow(arcade.Window):
         self.flow_ctrl = GameFlowController(self.bus, self.repo, self.db)
         self.inter_ctrl: InterrogationController | None = None
         self.desk_ctrl: DeskAndEveningController | None = None
+        self._duty_view: DutyView | None = None
+        self._duty_state_key: int | None = None
 
         self.bus.subscribe("PHASE_CHANGED", self._on_phase_changed)
         self.bus.subscribe("GAME_ENDED", self._on_game_ended)
@@ -119,24 +125,21 @@ class DetectiveGameWindow(arcade.Window):
                 )
             )
         elif phase == "morning_council":
+            self._start_duty_prewarm()
             self.show_view(
                 CourtView(
                     state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio
                 )
             )
         elif phase == "day_duty":
-            self.show_view(
-                DutyView(
-                    self.bus,
-                    state,
-                    self.repo,
-                    self.loader,
-                    self.audio,
-                    self.flow_ctrl,
-                    self.inter_ctrl,
-                    self.desk_ctrl,
-                )
-            )
+            self._unschedule_duty_warm()
+            state_key = id(state)
+            if self._duty_view is None or self._duty_state_key != state_key:
+                self._duty_view = self._make_duty_view(state, deferred_warm=False)
+                self._duty_state_key = state_key
+            else:
+                self._duty_view.prepare_day()
+            self.show_view(self._duty_view)
         elif phase == "evening":
             self.show_view(
                 EveningView(state, self.loader, self.audio, self.flow_ctrl, self.desk_ctrl)
@@ -145,7 +148,43 @@ class DetectiveGameWindow(arcade.Window):
             self.audio.stop_current()
             self.show_view(EndingView(state, self.open_main_menu, loader=self.loader))
 
+    def _make_duty_view(self, state: GameState, deferred_warm: bool) -> DutyView:
+        return DutyView(
+            self.bus,
+            state,
+            self.repo,
+            self.loader,
+            self.audio,
+            self.flow_ctrl,
+            self.inter_ctrl,
+            self.desk_ctrl,
+            deferred_warm=deferred_warm,
+        )
+
+    def _start_duty_prewarm(self) -> None:
+        state = self.flow_ctrl.state
+        if state is None or self.inter_ctrl is None or self.desk_ctrl is None:
+            return
+        if self._duty_view is not None and self._duty_state_key == id(state):
+            return
+        self._unschedule_duty_warm()
+        self._duty_view = self._make_duty_view(state, deferred_warm=True)
+        self._duty_state_key = id(state)
+        arcade.schedule(self._duty_warm_tick, 1.0 / 60.0)
+
+    def _duty_warm_tick(self, _dt: float) -> None:
+        view = self._duty_view
+        if view is None or view.warm_step():
+            self._unschedule_duty_warm()
+
+    def _unschedule_duty_warm(self) -> None:
+        try:
+            arcade.unschedule(self._duty_warm_tick)
+        except Exception:
+            pass
+
     def on_close(self) -> None:
+        self._unschedule_duty_warm()
         self.audio.shutdown()
         self.loader.shutdown()
         super().on_close()

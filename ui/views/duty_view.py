@@ -1,6 +1,8 @@
 import random
 
 import arcade
+from collections.abc import Callable
+from typing import cast
 
 from controllers.desk_and_evening_ctrl import DeskAndEveningController
 from controllers.game_flow_ctrl import GameFlowController
@@ -32,6 +34,7 @@ class DutyView(arcade.View):
         flow_ctrl: GameFlowController,
         inter_ctrl: InterrogationController,
         desk_ctrl: DeskAndEveningController,
+        deferred_warm: bool = False,
     ):
         super().__init__()
         self.bus = bus
@@ -48,8 +51,6 @@ class DutyView(arcade.View):
         self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
         win_cfg = repo.get_window_layout() if hasattr(repo, "get_window_layout") else None
 
-        self.audio.play_music("day_ambient", volume=0.35)
-
         self.world_camera = arcade.Camera2D()
         self.ui_camera = arcade.Camera2D()
         self.cam_y = 0.0
@@ -57,31 +58,109 @@ class DutyView(arcade.View):
         self.looking_at_desk = False
         self.current_mood = "neutral"
 
-        self.scene = DutyDeskScene(repo, loader, initial_bullets=state.bullets)
-        self.hud = DutyHUD(state, layout=win_cfg)
-        self.drawer = EvidenceDrawerWidget(state, repo, loader)
-        self.ink_stamp = InkStampEffect(self.screen_w, self.screen_h)
-
-        rev_tex = loader.get_texture("desk_ready/gun.png") or loader.get_texture(
-            "desk_ready/revolver.png"
-        )
-        smoke_tex = loader.get_gunsmoke_puff_texture()
-        self.revolver_fx = FirstPersonRevolverEffect(
-            rev_tex, self.screen_w, self.screen_h, smoke_tex=smoke_tex
-        )
-
-        dx, dy, dw, dh = self.hud.dialogue_rect
-        self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=False)
+        self.scene = cast("DutyDeskScene", None)
+        self.hud = cast("DutyHUD", None)
+        self.drawer = cast("EvidenceDrawerWidget", None)
+        self.ink_stamp = cast("InkStampEffect", None)
+        self.revolver_fx = cast("FirstPersonRevolverEffect", None)
+        self.dialogue_box = cast("TypewriterDialogueBox", None)
         self.active_overlay = None
         self._bindings: list[tuple[str, callable]] = []
-        # Оверлеи создаются лениво один раз и переиспользуются (пересоздание
-        # журнала/карты при каждом открытии давало заметный фриз).
         self._overlay_cache: dict[str, object] = {}
         self._poll_acc = 0.0
         self._next_cue_timer: float | None = None
         self._spawn_delay: float | None = None
+        self._built = False
+        self._build_steps: list[Callable[[], None]] = [
+            self._build_scene,
+            self._build_hud,
+            self._build_effects,
+            self._build_dialogue_box,
+            self._build_map_overlay,
+            self._build_notebook_overlay,
+            self._build_phone_overlay,
+        ]
+        self.win_cfg = win_cfg
+        if not deferred_warm:
+            self._ensure_built()
+
+    def _build_scene(self) -> None:
+        self.scene = DutyDeskScene(
+            self.repo, self.loader, initial_bullets=self.state.bullets, deferred=True
+        )
+
+    def _build_hud(self) -> None:
+        self.hud = DutyHUD(self.state, layout=self.win_cfg)
+
+    def _build_effects(self) -> None:
+        self.drawer = EvidenceDrawerWidget(self.state, self.repo, self.loader)
+        self.ink_stamp = InkStampEffect(self.screen_w, self.screen_h)
+        rev_tex = self.loader.get_texture("desk_ready/gun.png") or self.loader.get_texture(
+            "desk_ready/revolver.png"
+        )
+        smoke_tex = self.loader.get_gunsmoke_puff_texture()
+        self.revolver_fx = FirstPersonRevolverEffect(
+            rev_tex, self.screen_w, self.screen_h, smoke_tex=smoke_tex
+        )
+
+    def _build_dialogue_box(self) -> None:
+        dx, dy, dw, dh = self.hud.dialogue_rect
+        self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=False)
+
+    def _build_map_overlay(self) -> None:
+        self._overlay_cache["map"] = MapOverlay(
+            self.loader.get_texture("desk_ready/map_final.png"),
+            self.repo.get_village_map(),
+            self.state,
+            self.screen_w,
+            self.screen_h,
+        )
+
+    def _build_notebook_overlay(self) -> None:
+        self._overlay_cache["notebook"] = NotebookOverlay(
+            self.state, self.desk_ctrl, self.screen_w, self.screen_h
+        )
+
+    def _build_phone_overlay(self) -> None:
+        self._overlay_cache["phone"] = DayPhoneOverlay(
+            self.state, self.inter_ctrl, self.screen_w, self.screen_h
+        )
+
+    def warm_step(self) -> bool:
+        if self._built:
+            return True
+        if self.scene is not None and not self.scene.is_ready:
+            self.scene.warm_step()
+            return False
+        if self._build_steps:
+            self._build_steps.pop(0)()
+            if not self._build_steps:
+                self._built = True
+        return self._built
+
+    def _ensure_built(self) -> None:
+        while not self._built:
+            self.warm_step()
+
+    def prepare_day(self) -> None:
+        self._ensure_built()
+        self.scene.hide_visitor()
+        self.scene.sync_bullets(self.state.bullets)
+        self.hud.set_dialogue_choices([])
+        self.hud.set_active_incident(None)
+        self.dialogue_box.reset()
+        self.drawer.rebuild_clues()
+        self.looking_at_desk = False
+        self.cam_y = 0.0
+        self.target_cam_y = 0.0
+        self.current_mood = "neutral"
+        self.active_overlay = None
+        self._next_cue_timer = None
+        self._spawn_delay = None
 
     def on_show_view(self) -> None:
+        self._ensure_built()
+        self.audio.play_music("day_ambient", volume=0.35)
         self._subscribe_events()
         self.scene.sync_bullets(self.state.bullets)
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
@@ -189,29 +268,19 @@ class DutyView(arcade.View):
         if ov == "map":
             self.audio.play_sfx("paper", volume=0.45)
             if "map" not in self._overlay_cache:
-                self._overlay_cache["map"] = MapOverlay(
-                    self.loader.get_texture("desk_ready/map_final.png"),
-                    self.repo.get_village_map(),
-                    self.state,
-                    SCREEN_WIDTH,
-                    SCREEN_HEIGHT,
-                )
+                self._build_map_overlay()
             self.active_overlay = self._overlay_cache["map"]
         elif ov == "notebook":
             self.audio.play_sfx("paper", volume=0.45)
             if "notebook" not in self._overlay_cache:
-                self._overlay_cache["notebook"] = NotebookOverlay(
-                    self.state, self.desk_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
-                )
+                self._build_notebook_overlay()
             notebook = self._overlay_cache["notebook"]
             notebook.mark_dirty()
             self.active_overlay = notebook
         elif ov == "phone":
             self.audio.play_sfx("phone_dial", volume=0.5)
             if "phone" not in self._overlay_cache:
-                self._overlay_cache["phone"] = DayPhoneOverlay(
-                    self.state, self.inter_ctrl, SCREEN_WIDTH, SCREEN_HEIGHT
-                )
+                self._build_phone_overlay()
             self.active_overlay = self._overlay_cache["phone"]
 
     def _set_camera_to_desk(self, to_desk: bool) -> None:
@@ -227,10 +296,13 @@ class DutyView(arcade.View):
             self.scene.hovered_sprite = None
 
     def on_update(self, dt: float) -> None:
+        if not self._built:
+            return
         self._poll_acc += dt
         if self._poll_acc >= 0.2:
             self._poll_acc = 0.0
             self.loader.poll_ready()
+        self.audio.poll()
         if self._next_cue_timer is not None:
             self._next_cue_timer -= dt
             if self._next_cue_timer <= 0.0:
@@ -262,6 +334,8 @@ class DutyView(arcade.View):
         self.hud.update(dt, self.inter_ctrl.current_visitor, mood=self.current_mood)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
+        if not self._built:
+            return
         if self.active_overlay:
             self.hud.tooltip.clear()
             self.active_overlay.on_mouse_motion(x, y)
@@ -272,6 +346,8 @@ class DutyView(arcade.View):
         self.hud.on_mouse_motion(x, y, self.looking_at_desk)
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
+        if not self._built:
+            return
         if self.active_overlay:
             res = self.active_overlay.on_mouse_press(x, y)
             if res in (True, "close", "close_and_raise"):
@@ -377,6 +453,9 @@ class DutyView(arcade.View):
         if act == "next_visitor":
             if self._next_cue_timer is not None or self._spawn_delay is not None:
                 return
+            self.scene.hide_visitor()
+            self.dialogue_box.reset()
+            self.hud.set_dialogue_choices([])
             self._next_cue_timer = 0.25
         elif not self.inter_ctrl.current_visitor:
             self.hud.show_toast("Осмотрите стол [S] и вызовите свидетелей по телефону.")
@@ -410,6 +489,8 @@ class DutyView(arcade.View):
             self.inter_ctrl.apply_tactic(act)
 
     def on_key_press(self, key: int, modifiers: int) -> None:
+        if not self._built:
+            return
         if key == arcade.key.ESCAPE:
             self.active_overlay = None
             self.hud.clue_picker_open = False
@@ -441,6 +522,9 @@ class DutyView(arcade.View):
                 self.desk_ctrl.on_desk_prop_clicked("phone")
 
     def on_draw(self) -> None:
+        if not self._built:
+            self.clear()
+            return
         self.clear()
         self.world_camera.use()
         self.scene.draw()

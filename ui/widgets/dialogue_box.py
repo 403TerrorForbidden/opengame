@@ -1,31 +1,21 @@
-"""
-Окно диалоговой стенограммы, баннер достижений и эффект сургучного/мастичного штампа.
-"""
+"""Окно диалоговой стенограммы, баннер достижений и эффект сургучного/мастичного штампа."""
+
+import time
 
 try:
     import arcade
 except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
-from ui.crisp_text import CrispText, estimate_line_step, wrap_text_by_pixel_width
+from ui.crisp_text import CrispText, RevealText, estimate_line_step, wrap_text_by_pixel_width
 from ui.widgets.palette import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_POSTER, PALETTE
 from ui.widgets.primitives import draw_dossier_panel
 
 
 class TypewriterDialogueBox:
-    """
-    Протокол допроса на состаренной бумаге СССР 1986 г. с попиксельной пагинацией.
+    """Протокол допроса на состаренной бумаге СССР 1986 г. с постраничной пагинацией."""
 
-    Печать без дрожи: раскладка страницы замораживается до начала анимации —
-    страница заранее нарезается на строки, каждая строка рисуется отдельным
-    CrispText на фиксированной позиции (левый якорь). Завершённые строки
-    рендерятся один раз и кэшируются, на каждом шаге машинки обновляется
-    только текущая строка. Ни перенабора страницы, ни пересчёта якорей —
-    текст стоит как влитой. Печать идёт посимвольно каждый кадр, без
-    временного шлюза — каденция ровная, без рывков по 3–4 символа.
-    """
-
-    _BODY_FONT_SIZE = 14
+    _MIN_UPDATE_INTERVAL = 0.045
 
     def __init__(self, x: float, y: float, w: float, h: float, dark_mode: bool = False):
         self.x = round(x)
@@ -40,20 +30,12 @@ class TypewriterDialogueBox:
         self.shown_chars = 0.0
         self.speed = 78.0
         self._last_shown_int = -1
+        self._last_text_push = 0.0
 
         hdr_y = self.y + self.h - 17
         hdr_col = PALETTE["amber_dial"] if self.dark_mode else PALETTE["red_dim"]
         body_col = PALETTE["paper"] if self.dark_mode else PALETTE["ink"]
         hint_col = PALETTE["paper_dark"] if self.dark_mode else PALETTE["ink_soft"]
-
-        self._body_col = body_col
-        self._line_step = estimate_line_step(self._BODY_FONT_SIZE)
-        self._body_top_y = self.y + self.h - 42
-        self._body_x = self.x + 28
-        self._body_width = max(160, int(self.w - 56))
-        self._line_pool: list[CrispText] = []
-        self._page_line_texts: list[str] = [""]
-        self._page_display_len = 0
 
         self.stamp_text = CrispText(
             "ПРОТОКОЛ // ЗАРЯ-12",
@@ -77,6 +59,17 @@ class TypewriterDialogueBox:
             bold=True,
             font_name=FONT_HEADER,
         )
+        self.body_text = RevealText(
+            "",
+            self.x + 28,
+            self.y + self.h - 42,
+            body_col,
+            14,
+            width=max(160, int(self.w - 56)),
+            multiline=True,
+            anchor_y="top",
+            font_name=FONT_BODY,
+        )
         self.page_hint_text = CrispText(
             "",
             self.x + 28,
@@ -91,33 +84,9 @@ class TypewriterDialogueBox:
         )
         self.max_lines = self._compute_max_lines()
 
-    @property
-    def body_text(self) -> CrispText:
-        """Совместимость: первая строка тела (бывший единый текстовый блок)."""
-        return self._line_obj(0)
-
-    def _line_obj(self, idx: int) -> CrispText:
-        while len(self._line_pool) <= idx:
-            k = len(self._line_pool)
-            self._line_pool.append(
-                CrispText(
-                    "",
-                    self._body_x,
-                    self._body_top_y - k * self._line_step,
-                    self._body_col,
-                    self._BODY_FONT_SIZE,
-                    width=self._body_width,
-                    anchor_x="left",
-                    anchor_y="top",
-                    font_name=FONT_BODY,
-                    ephemeral=True,
-                )
-            )
-        return self._line_pool[idx]
-
     def _compute_max_lines(self) -> int:
         avail_h = max(48.0, self.h - 76.0)
-        step = estimate_line_step(self._BODY_FONT_SIZE)
+        step = estimate_line_step(self.body_text.font_size)
         return max(2, min(5, int(avail_h // step)))
 
     def _paginate_by_pixels(self, text: str) -> list[str]:
@@ -126,7 +95,7 @@ class TypewriterDialogueBox:
             text,
             max_width=self.body_text.width,
             font_name=FONT_BODY,
-            font_size=self._BODY_FONT_SIZE,
+            font_size=self.body_text.font_size,
         )
         if not lines:
             return [""]
@@ -136,24 +105,15 @@ class TypewriterDialogueBox:
             pages.append("\n".join(chunk))
         return pages or [""]
 
-    def _page_lines(self, page_text: str) -> list[str]:
-        lines = wrap_text_by_pixel_width(
-            page_text,
-            max_width=self._body_width,
-            font_name=FONT_BODY,
-            font_size=self._BODY_FONT_SIZE,
-        )
-        return lines or [""]
-
     def _start_page(self, idx: int) -> None:
         self.page_idx = max(0, min(idx, len(self.pages) - 1))
         self.full_text = self.pages[self.page_idx]
-        self._page_line_texts = self._page_lines(self.full_text)
-        self._page_display_len = sum(len(ln) for ln in self._page_line_texts)
         self._wrapped_full_text = self.full_text
         self.shown_chars = 0.0
         self._last_shown_int = -1
-        self._apply_reveal(0)
+        self._last_text_push = time.monotonic()
+        self.body_text.set_full(self._wrapped_full_text)
+        self.body_text.prepare()
         self._sync_page_hint()
 
     def _sync_page_hint(self) -> None:
@@ -166,6 +126,18 @@ class TypewriterDialogueBox:
                 self.page_hint_text.text = f"ЛИСТ {self.page_idx + 1}/{len(self.pages)}"
         else:
             self.page_hint_text.text = ""
+
+    def reset(self) -> None:
+        self.pages = [""]
+        self.page_idx = 0
+        self.full_text = ""
+        self._wrapped_full_text = ""
+        self.shown_chars = 0.0
+        self._last_shown_int = -1
+        self._last_text_push = time.monotonic()
+        self.body_text.set_full("")
+        self.speaker_text.text = ""
+        self.page_hint_text.text = ""
 
     def set_dialogue(self, speaker: str, text: str, mood: str = "neutral") -> None:
         mood_map = {
@@ -188,39 +160,33 @@ class TypewriterDialogueBox:
         return self.page_idx + 1 < len(self.pages)
 
     def skip_animation(self) -> bool:
-        if self.shown_chars < self._page_display_len:
-            self.shown_chars = float(self._page_display_len)
-            self._last_shown_int = self._page_display_len
-            self._apply_reveal(self._page_display_len)
+        target = self._wrapped_full_text or self.full_text
+        if self.shown_chars < len(target):
+            self.shown_chars = float(len(target))
+            self._last_shown_int = len(target)
+            self._last_text_push = time.monotonic()
+            self.body_text.reveal(len(target))
             return True
         if self.has_more_pages():
             self._start_page(self.page_idx + 1)
             return True
         return False
 
-    def _apply_reveal(self, n: int) -> None:
-        remaining = max(0, int(n))
-        for k, line in enumerate(self._page_line_texts):
-            txt = self._line_obj(k)
-            if remaining <= 0:
-                want = ""
-            elif remaining >= len(line):
-                want = line
-            else:
-                want = line[:remaining]
-            if txt.text != want:
-                txt.text = want
-            remaining -= len(line)
-
     def update(self, dt: float) -> None:
-        if self.shown_chars >= self._page_display_len:
+        target = self._wrapped_full_text or self.full_text
+        if self.shown_chars >= len(target):
             return
-        self.shown_chars = min(float(self._page_display_len), self.shown_chars + self.speed * dt)
+        self.shown_chars = min(float(len(target)), self.shown_chars + self.speed * dt)
         n = int(self.shown_chars)
         if n == self._last_shown_int:
             return
+        now = time.monotonic()
+        is_final = n >= len(target)
+        if not is_final and now - self._last_text_push < self._MIN_UPDATE_INTERVAL:
+            return
         self._last_shown_int = n
-        self._apply_reveal(n)
+        self._last_text_push = now
+        self.body_text.reveal(n)
 
     def draw(self) -> None:
         if self.dark_mode:
@@ -236,9 +202,8 @@ class TypewriterDialogueBox:
         if self.speaker_text.text:
             self.speaker_text.draw()
         self.stamp_text.draw()
-        for txt in self._line_pool[: len(self._page_line_texts)]:
-            if txt.text:
-                txt.draw()
+        if self.body_text.text:
+            self.body_text.draw()
         if self.page_hint_text.text:
             self.page_hint_text.draw()
 

@@ -1,4 +1,5 @@
-"""Предзагрузка и прогрев всех ресурсов до старта окна: байткод, импорты, шрифты, текст, БД.
+"""
+Предзагрузка и прогрев всех ресурсов до старта окна: байткод, импорты, шрифты, текст, БД.
 
 Запускается из main.py до создания окна (или вручную: ``python -m data.precache --force``).
 Маркер ``.precache.json`` хранит версию Python, свежайший mtime .py и список выполненных
@@ -164,7 +165,7 @@ def warm_fonts(root: Path) -> int:
 def warm_text_engine(root: Path) -> int:
     """Прогревает текстовый движок: FreeType-объекты шрифтов, измерения и рендер-конвейер.
 
-    Рендерит эталонные строки по всем семьям/размерам в кэш текстур CrispText.
+    Рендерит эталонные строки по всем семействам/размерам в кэш текстур CrispText.
     arcade.Texture собирается из PIL-образа без обращения к GPU, поэтому прогрев
     безопасен до создания окна и переносится в игру без перерендера.
     """
@@ -173,14 +174,15 @@ def warm_text_engine(root: Path) -> int:
         import ui.crisp_text as ct
 
         families = tuple(ct.FONT_FILE_MAP.keys())
-        sizes = list(range(10, 27, 2))
+        sizes = [10, 12, 13, 14, 15, 16, 18, 20, 22, 24, 26]
         for family in families:
             warmed += ct.prewarm_font((family,), font_sizes=sizes)
 
         pangram = "Съешь же ещё этих мягких французских булок, да выпей чаю. 0123456789 №«»—"
-        for family in ("PT Serif", "PT Sans", "PT Mono", "Oranienbaum", "Russo One"):
-            if ct.prewarm_text(pangram, font_name=(family,), font_size=13):
-                warmed += 1
+        for family in families:
+            for size in (12, 13, 14, 15):
+                if ct.prewarm_text(pangram, font_name=(family,), font_size=size):
+                    warmed += 1
             if ct.prewarm_text(pangram, font_name=(family,), font_size=14, multiline=True, width=520):
                 warmed += 1
     except Exception as exc:

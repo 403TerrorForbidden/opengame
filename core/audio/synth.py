@@ -25,7 +25,7 @@ class SoundSynthesizer:
     RATE = 22050
 
     def __init__(self):
-        self._tmp_dir = Path(tempfile.gettempdir()) / "kolobok_detective_sfx_v2"
+        self._tmp_dir = Path(tempfile.gettempdir()) / "kolobok_detective_sfx_v3"
         self._tmp_dir.mkdir(parents=True, exist_ok=True)
         self.intro_music: Any = None
         self.shot_sfx: Any = None
@@ -79,7 +79,7 @@ class SoundSynthesizer:
                 self._write_wav(path, samples)
             if arcade is None:
                 return None
-            return arcade.load_sound(str(path))
+            return arcade.load_sound(str(path), streaming=False)
         except Exception as exc:
             logger.warning("Не удалось подготовить звук %s: %s", filename, exc)
             return None
@@ -101,29 +101,36 @@ class SoundSynthesizer:
     @classmethod
     def _gen_sad_intro(cls) -> np.ndarray:
         dur = 16.0
-        t = np.linspace(0.0, dur, int(dur * cls.RATE), endpoint=False)
+        n = int(dur * cls.RATE)
         chords = [
             (110.0, 220.0, 261.63, 329.63),
             (87.31, 174.61, 220.0, 261.63),
             (73.42, 146.83, 174.61, 220.0),
             (82.41, 164.81, 207.65, 246.94),
         ]
-        n = len(t)
-        chord_len = n // len(chords)
         out = np.zeros(n, dtype=np.float64)
+        chord_len = n // len(chords)
+        overlap = int(1.2 * cls.RATE)
         for idx, freqs in enumerate(chords):
             s0 = idx * chord_len
-            s1 = n if idx == len(chords) - 1 else (idx + 1) * chord_len
-            lt = np.linspace(0.0, (s1 - s0) / cls.RATE, s1 - s0, endpoint=False)
-            env = np.minimum(1.0, lt / 0.7) * np.exp(-lt * 0.42)
-            seg = np.zeros_like(lt)
+            if s0 >= n:
+                break
+            s1 = min(n, s0 + chord_len + overlap)
+            seg_n = s1 - s0
+            u = np.linspace(0.0, seg_n / cls.RATE, seg_n, endpoint=False)
+            seg_dur = seg_n / cls.RATE
+            attack = np.sin(0.5 * np.pi * np.minimum(1.0, u / 0.9))
+            release = np.sin(0.5 * np.pi * np.clip((seg_dur - u) / 1.2, 0.0, 1.0))
+            env = attack * release
+            seg = np.zeros(seg_n, dtype=np.float64)
             for j, f in enumerate(freqs):
                 w = 0.32 if j == 0 else 0.18
-                seg += w * np.sin(2.0 * np.pi * f * lt) + (w * 0.25) * np.sin(
-                    2.0 * np.pi * (f * 2.0) * lt
+                seg += w * np.sin(2.0 * np.pi * f * u) + (w * 0.25) * np.sin(
+                    2.0 * np.pi * (f * 2.0) * u
                 )
-            out[s0:s1] = seg * env
+            out[s0:s1] += seg * env
         fade = cls.RATE
+        out[:fade] *= np.linspace(0.0, 1.0, fade)
         out[-fade:] *= np.linspace(1.0, 0.0, fade)
         return out * 0.42
 
@@ -141,16 +148,25 @@ class SoundSynthesizer:
         ]
         out = np.zeros(n, dtype=np.float64)
         chord_len = n // len(chords)
+        overlap = int(0.6 * cls.RATE)
         for idx, freqs in enumerate(chords):
             s0 = idx * chord_len
-            s1 = n if idx == len(chords) - 1 else (idx + 1) * chord_len
+            if s0 >= n:
+                break
+            s1 = min(n, s0 + chord_len + overlap)
+            seg_n = s1 - s0
+            seg_dur = seg_n / cls.RATE
+            u = np.linspace(0.0, seg_dur, seg_n, endpoint=False)
+            attack = np.sin(0.5 * np.pi * np.minimum(1.0, u / 0.45))
+            release = np.sin(0.5 * np.pi * np.clip((seg_dur - u) / 0.6, 0.0, 1.0))
+            env = attack * release
             seg_t = t[s0:s1]
             seg = sum(
                 (0.14 if j < 2 else 0.08) * np.sin(2.0 * np.pi * f * seg_t)
                 for j, f in enumerate(freqs)
             )
-            out[s0:s1] = seg
-        mod = 0.65 + 0.35 * np.sin(2.0 * np.pi * 0.08 * t)
+            out[s0:s1] += seg * env
+        mod = 0.75 + 0.25 * np.cos(2.0 * np.pi * t / dur)
         out *= mod
 
         # Мягкое тиканье ходиков каждые 0.8 с
@@ -165,9 +181,6 @@ class SoundSynthesizer:
             ) * np.exp(-tt * 140.0)
             out[pos : pos + tick_len] += tick * 0.14
 
-        fade = int(0.4 * cls.RATE)
-        out[:fade] *= np.linspace(0.35, 1.0, fade)
-        out[-fade:] *= np.linspace(1.0, 0.35, fade)
         return out * 0.30
 
     @classmethod
@@ -184,23 +197,32 @@ class SoundSynthesizer:
         ]
         out = np.zeros(n, dtype=np.float64)
         chord_len = n // len(chords)
+        overlap = int(0.6 * cls.RATE)
         for idx, freqs in enumerate(chords):
             s0 = idx * chord_len
-            s1 = n if idx == len(chords) - 1 else (idx + 1) * chord_len
+            if s0 >= n:
+                break
+            s1 = min(n, s0 + chord_len + overlap)
+            seg_n = s1 - s0
+            seg_dur = seg_n / cls.RATE
+            u = np.linspace(0.0, seg_dur, seg_n, endpoint=False)
+            attack = np.sin(0.5 * np.pi * np.minimum(1.0, u / 0.45))
+            release = np.sin(0.5 * np.pi * np.clip((seg_dur - u) / 0.6, 0.0, 1.0))
+            env = attack * release
             seg_t = t[s0:s1]
-            out[s0:s1] = sum(
+            seg = sum(
                 (0.15 if j < 2 else 0.09) * np.sin(2.0 * np.pi * f * seg_t)
                 for j, f in enumerate(freqs)
             )
+            out[s0:s1] += seg * env
+        mod = 0.75 + 0.25 * np.cos(2.0 * np.pi * t / dur)
         rng = np.random.default_rng(1934)
         raw_noise = rng.uniform(-1.0, 1.0, n)
         # Простой low-pass фильтр скользящим средним для шума дождя
         kernel = np.ones(14) / 14.0
         rain = np.convolve(raw_noise, kernel, mode="same")
-        out = out * (0.6 + 0.3 * np.sin(2.0 * np.pi * 0.06 * t)) + rain * 0.12
-        fade = int(0.5 * cls.RATE)
-        out[:fade] *= np.linspace(0.35, 1.0, fade)
-        out[-fade:] *= np.linspace(1.0, 0.35, fade)
+        rain_env = np.sin(np.pi * t / dur)
+        out = out * mod + rain * rain_env * 0.12
         return out * 0.32
 
     @classmethod

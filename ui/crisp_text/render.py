@@ -1,4 +1,5 @@
-"""Низкоуровневый рендер текста: 2x суперсэмплинг FreeType + Ланцош-даунсэмплинг."""
+"""
+Низкоуровневый рендер текста: 2x суперсэмплинг FreeType + Ланцош-даунсэмплинг."""
 
 from __future__ import annotations
 
@@ -14,6 +15,8 @@ except ImportError:  # pragma: no cover
 
 from .fonts import _load_pil_font
 from .measure import wrap_text_by_pixel_width
+
+SS = 2.0
 
 
 def _render_rgba_text_image(
@@ -34,7 +37,7 @@ def _render_rgba_text_image(
     if Image is None or ImageDraw is None or not hasattr(Image, "new"):
         return None, 0, 0
 
-    ss = 2.0
+    ss = SS
     hi_scale = scale * ss
     scaled_px = max(24, round(px_size * hi_scale))
     font = _load_pil_font(font_path, scaled_px)

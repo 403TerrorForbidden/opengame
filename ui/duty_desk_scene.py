@@ -1,4 +1,5 @@
 import arcade
+from collections.abc import Callable
 
 from data.asset_loader import AsyncAssetLoader
 from data.config_defaults import DEFAULT_DESK_LAYOUT
@@ -16,7 +17,13 @@ _HOVER_OUTLINE_WIDTH = 4
 class DutyDeskScene:
     """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола (с альфа-контурной подсветкой)."""
 
-    def __init__(self, repo: SceneRepository, loader: AsyncAssetLoader, initial_bullets: int = 3):
+    def __init__(
+        self,
+        repo: SceneRepository,
+        loader: AsyncAssetLoader,
+        initial_bullets: int = 3,
+        deferred: bool = False,
+    ):
         self.repo = repo
         self.loader = loader
         self.win_cfg = repo.get_window_layout()
@@ -76,9 +83,30 @@ class DutyDeskScene:
         self._hover_outline_sprite = arcade.Sprite(blank_tex)
         self._hover_outline_list.append(self._hover_outline_sprite)
 
-        self._setup_window()
-        self._setup_desk()
-        self._warm_hover_outlines()
+        self._ready = False
+        self._warm_steps: list[Callable[[], None]] = [
+            self._setup_window,
+            self._setup_desk,
+            self._warm_hover_outlines,
+        ]
+        if not deferred:
+            self._finish_warm()
+
+    @property
+    def is_ready(self) -> bool:
+        return self._ready
+
+    def _finish_warm(self) -> None:
+        while self._warm_steps:
+            self._warm_steps.pop(0)()
+        self._ready = True
+
+    def warm_step(self) -> bool:
+        if self._warm_steps:
+            self._warm_steps.pop(0)()
+        if not self._warm_steps:
+            self._ready = True
+        return self._ready
 
     def _setup_window(self) -> None:
         win_tex = self.loader.get_texture(
@@ -287,11 +315,15 @@ class DutyDeskScene:
         if safe_count == self._bullets_count and self._bullets_sprite is not None:
             return
         self._bullets_count = safe_count
+        if not self._ready:
+            return
         if self._bullets_sprite is not None:
             self._bullets_sprite.texture = self.loader.get_bullets_prop_texture(safe_count)
             self._warm_hover_outline("bullets", self._bullets_sprite)
 
     def show_visitor(self, char_id: str, emotion: str = "neutral") -> None:
+        if not self._ready:
+            return
         tex = self.loader.get_character_texture(char_id, emotion)
         if not tex:
             tex = self.loader.make_fallback_card_texture(
@@ -313,6 +345,8 @@ class DutyDeskScene:
         self.visitor_sprite.visible = True
 
     def set_emotion(self, char_id: str, emotion: str) -> None:
+        if not self._ready:
+            return
         tex = self.loader.get_character_texture(char_id, emotion)
         if tex:
             self.visitor_sprite.texture = tex
@@ -327,9 +361,13 @@ class DutyDeskScene:
         self.visitor_sprite.visible = True
 
     def hide_visitor(self) -> None:
+        if not self._ready:
+            return
         self.visitor_goal_y = self.char_hidden_y
 
     def update(self, dt: float) -> None:
+        if not self._ready:
+            return
         diff = self.visitor_goal_y - self.visitor_cur_y
         if abs(diff) > 0.5:
             self.visitor_cur_y += diff * min(1.0, dt * 7.5)
@@ -340,12 +378,16 @@ class DutyDeskScene:
             self.visitor_sprite.visible = False
 
     def hit_test_desk_prop(self, x: float, world_y: float) -> str | None:
+        if not self._ready:
+            return None
         for name, sp in reversed(self.interactive_props):
             if sp.collides_with_point((x, world_y)):
                 return name
         return None
 
     def update_hover(self, x: float, world_y: float) -> None:
+        if not self._ready:
+            return
         self.hovered_prop = None
         self.hovered_sprite = None
         for name, sp in reversed(self.interactive_props):
@@ -355,6 +397,8 @@ class DutyDeskScene:
                 break
 
     def draw(self) -> None:
+        if not self._ready:
+            return
         arcade.draw_lrbt_rectangle_filled(
             -60, SCREEN_WIDTH + 60, -1500, SCREEN_HEIGHT + 200, (24, 19, 15)
         )
@@ -380,55 +424,3 @@ class DutyDeskScene:
                 hl.scale_y = sp.scale_y
                 hl.angle = sp.angle
                 self._hover_outline_list.draw()
-def iter_desk_outline_warm_jobs(repo: SceneRepository, loader: AsyncAssetLoader):
-    """Пошаговый прогрев ареолов стола вне конструктора сцены (генератор).
-
-    Отдаёт 1 после каждого подготовленного предмета: экран загрузки вызывает
-    next() раз в кадр, чтобы не занимать DutyDeskScene.__init__ генерацией
-    MaxFilter-контуров. Ключи кэша полностью совпадают с _outline_cache_id.
-    """
-    try:
-        raw_desk = dict(repo.get_desk_layout() or DEFAULT_DESK_LAYOUT)
-    except Exception:
-        raw_desk = dict(DEFAULT_DESK_LAYOUT)
-
-    aliases = {"desk_bg": "desk", "notebook": "book", "revolver": "gun"}
-    for alias, canonical in aliases.items():
-        if canonical in raw_desk:
-            raw_desk.pop(alias, None)
-
-    for name, cfg in raw_desk.items():
-        if name.startswith("_") or not isinstance(cfg, dict):
-            continue
-        key_l = name.lower()
-        if "desk" in key_l:
-            continue
-
-        rel_file = cfg.get("file", f"desk_ready/{name}.png")
-        if "bullet" in key_l or "ammo" in key_l or "patr" in key_l:
-            tex = loader.get_bullets_prop_texture(3)
-        else:
-            tex = loader.get_texture(rel_file) if rel_file else None
-            if tex is None:
-                tex = loader.get_texture(f"desk_ready/{name}.png")
-            if tex is None:
-                resolved = resolve_desk_prop_path(loader.asset_dir, name, rel_file=rel_file)
-                if resolved is not None:
-                    try:
-                        tex = loader.get_texture(resolved.relative_to(loader.asset_dir).as_posix())
-                    except ValueError:
-                        tex = None
-        if tex is None:
-            continue
-
-        cache_id = f"desk:{name}:{id(tex)}"
-        try:
-            loader.get_contour_highlight_texture(
-                tex,
-                cache_id,
-                color=_HOVER_OUTLINE_COLOR,
-                width=_HOVER_OUTLINE_WIDTH,
-            )
-        except Exception:
-            continue
-        yield 1

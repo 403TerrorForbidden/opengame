@@ -5,7 +5,7 @@ from core.entities import GameState
 from core.rules import get_ritual_stage_info
 from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config, get_ui_layout_section
-from ui.crisp_text import CrispText, estimate_line_step, wrap_text_by_pixel_width
+from ui.crisp_text import CrispText, RevealText, wrap_text_by_pixel_width
 from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
@@ -68,10 +68,8 @@ def paginate_report_by_pixels(
 class MorningReportView(arcade.View):
     """Утренний отчёт перед Советом: состаренная бумага, засечковая типографика, без технических цифр обряда.
 
-    Печать без дрожи: страница заранее нарезается на строки той же функцией переноса,
-    которой сгенерированы страницы; каждая строка рисуется отдельным CrispText на
-    фиксированной позиции. Завершённые строки не перерендериваются никогда — на каждом
-    шаге машинки обновляется только текущая строка.
+    Печать без дрожи: страница рендерится PIL+TTF один раз, каждый шаг машинки
+    лишь проявляет готовый блок обрезкой (RevealText) — вёрстка не пересчитывается.
     """
 
     def __init__(
@@ -122,9 +120,17 @@ class MorningReportView(arcade.View):
 
         text_w = max(400, self.paper_rect[2] - 66)
         self.report_pos = (int(rp_pos[0]), int(rp_pos[1]))
-        self._report_line_step = estimate_line_step(_REPORT_FONT_SIZE)
-        self._report_lines: list[CrispText] = []
-        self._page_line_texts: list[str] = [""]
+        self.report_txt = RevealText(
+            "",
+            self.report_pos[0],
+            self.report_pos[1],
+            PALETTE["ink"],
+            _REPORT_FONT_SIZE,
+            width=text_w,
+            multiline=True,
+            anchor_y="top",
+            font_name=FONT_BODY,
+        )
         self._page_display_len = 0
         self._last_shown_int = -1
 
@@ -271,43 +277,15 @@ class MorningReportView(arcade.View):
         self._apply_reveal(0)
         self._sync_page_label()
 
-    def _report_line_obj(self, idx: int) -> CrispText:
-        while len(self._report_lines) <= idx:
-            k = len(self._report_lines)
-            self._report_lines.append(
-                CrispText(
-                    "",
-                    self.report_pos[0],
-                    self.report_pos[1] - k * self._report_line_step,
-                    PALETTE["ink"],
-                    _REPORT_FONT_SIZE,
-                    width=max(400, self.paper_rect[2] - 66),
-                    anchor_x="left",
-                    anchor_y="top",
-                    font_name=FONT_BODY,
-                )
-            )
-        return self._report_lines[idx]
-
     def _start_report_page(self, page_text: str) -> None:
-        self._page_line_texts = page_text.split("\n") if page_text else [""]
-        self._page_display_len = sum(len(ln) for ln in self._page_line_texts)
+        self._page_display_len = len(page_text)
         self.shown_chars = 0.0
         self._last_shown_int = -1
+        self.report_txt.set_full(page_text)
+        self.report_txt.prepare()
 
     def _apply_reveal(self, n: int) -> None:
-        remaining = max(0, int(n))
-        for k, line in enumerate(self._page_line_texts):
-            txt = self._report_line_obj(k)
-            if remaining <= 0:
-                want = ""
-            elif remaining >= len(line):
-                want = line
-            else:
-                want = line[:remaining]
-            if txt.text != want:
-                txt.text = want
-            remaining -= len(line)
+        self.report_txt.reveal(int(n))
 
     def _reveal_all(self) -> None:
         self.shown_chars = float(self._page_display_len)
@@ -418,9 +396,7 @@ class MorningReportView(arcade.View):
         draw_dossier_panel(nx, ny, nw, nh, title_bar=False, margin_line=True)
 
         self.sheet_header.draw()
-        for txt in self._report_lines[: len(self._page_line_texts)]:
-            if txt.text:
-                txt.draw()
+        self.report_txt.draw()
         if self.page_info.text:
             self.page_info.draw()
         self.findings_header.draw()

@@ -24,6 +24,8 @@ class AsyncAssetLoader:
         self._futures = {}
         self._raw_buffers: dict[str, bytes] = {}
         self._textures: dict[str, arcade.Texture] = {}
+        self._missing: set[str] = set()
+        self._gpu_done: set[str] = set()
 
     @staticmethod
     def _pil_to_texture(img) -> arcade.Texture:
@@ -186,7 +188,7 @@ class AsyncAssetLoader:
         return tex
 
     def get_baize_texture(self, width: int = 1280, height: int = 240) -> arcade.Texture:
-        """Классическое советское зелёное сукно столов заседаний и контор."""
+        """Классическое советское зелёное сукно столов заседаний и контур."""
         key = f"proc_baize:{width}x{height}"
         if key in self._textures:
             return self._textures[key]
@@ -311,23 +313,98 @@ class AsyncAssetLoader:
         return self._svg_to_texture(f"svg_div:{width}x{height}", svg, width, height)
 
     # --------------------------------------------------------------- public
+    def materialize_step(self, max_items: int = 6) -> tuple[int, int]:
+        """Пошагово декодирует готовые байты в arcade.Texture (CPU-этап прогрева)."""
+        keys = [
+            key
+            for key, raw in self._raw_buffers.items()
+            if raw and key not in self._textures and key not in self._missing
+        ]
+        done = len(self._textures)
+        total = done + len(keys)
+        for key in keys[:max_items]:
+            try:
+                tex = arcade.load_texture(io.BytesIO(self._raw_buffers[key]))
+                self._textures[key] = tex
+                done += 1
+            except Exception as exc:
+                logger.warning("materialize '%s': %s", key, exc)
+                self._missing.add(key)
+                total -= 1
+        return done, max(total, done)
+
+    def gpu_warm_step(self, max_items: int = 6) -> tuple[int, int]:
+        """Пошагово заливает готовые текстуры в GPU-атлас (устраняет фризы первого показа)."""
+        ctx = getattr(arcade, "ctx", None)
+        if ctx is None:
+            return 0, 0
+        try:
+            atlas = ctx.default_atlas
+        except Exception:
+            return 0, 0
+        keys = [key for key, tex in self._textures.items() if key not in self._gpu_done]
+        total = len(self._gpu_done) + len(keys)
+        done = 0
+        for key in keys[:max_items]:
+            tex = self._textures.get(key)
+            if tex is None:
+                self._gpu_done.add(key)
+                continue
+            try:
+                if not atlas.has_texture(tex):
+                    atlas.add(tex)
+                self._gpu_done.add(key)
+                done += 1
+            except Exception as exc:
+                logger.warning("gpu warm '%s': %s", key, exc)
+                self._gpu_done.add(key)
+        return len(self._gpu_done), total
+
+    def gpu_warm_textures(self, textures: list[arcade.Texture]) -> int:
+        """Прогревает конкретный список текстур в GPU-атласе (ауры, пропсы, процедурные)."""
+        ctx = getattr(arcade, "ctx", None)
+        if ctx is None:
+            return 0
+        try:
+            atlas = ctx.default_atlas
+        except Exception:
+            return 0
+        warmed = 0
+        for tex in textures:
+            try:
+                if tex is not None and not atlas.has_texture(tex):
+                    atlas.add(tex)
+                    warmed += 1
+            except Exception as exc:
+                logger.warning("gpu warm tex: %s", exc)
+        return warmed
+
     def get_texture(self, rel_path: str) -> arcade.Texture | None:
         norm_key = rel_path.replace("\\", "/")
         if norm_key in self._textures:
             return self._textures[norm_key]
+        if norm_key in self._missing:
+            return None
 
         raw = self._raw_buffers.get(norm_key)
         if raw is None:
             full_path = self.asset_dir / norm_key
             if not full_path.exists():
+                self._missing.add(norm_key)
                 return None
             raw = self._read_png_bytes(full_path)
             self._raw_buffers[norm_key] = raw
 
         if not raw:
+            self._missing.add(norm_key)
             return None
 
-        tex = arcade.load_texture(io.BytesIO(raw))
+        try:
+            tex = arcade.load_texture(io.BytesIO(raw))
+        except Exception as exc:
+            logger.warning("decode '%s': %s", norm_key, exc)
+            self._missing.add(norm_key)
+            return None
         self._textures[norm_key] = tex
         return tex
 

@@ -145,7 +145,6 @@ def _build_warm_specs() -> list[dict]:
         },
     ]
 
-
 class LoadingView(arcade.View):
     """Экран загрузки: держит окно живым, пока ассеты, тексты и звук греются."""
 
@@ -180,6 +179,11 @@ class LoadingView(arcade.View):
         self._warm_idx = 0
         self._warmed_count = 0
         self._warm_per_frame = 4
+
+        self._mat_done = 0
+        self._mat_total = 0
+        self._gpu_done = 0
+        self._gpu_total = 0
 
         self._audio_names: list[str] = []
         if audio is not None:
@@ -272,6 +276,22 @@ class LoadingView(arcade.View):
         except Exception:
             return 0, 0
 
+    def _materialize_step(self) -> None:
+        """Пошагово декодирует готовые PNG-байты в текстуры (CPU), чтобы не блокировать кадр."""
+        try:
+            self._mat_done, self._mat_total = self.loader.materialize_step(6)
+        except Exception as exc:
+            logger.warning("materialize_step: %s", exc)
+            self._mat_done, self._mat_total = 1, 1
+
+    def _gpu_step(self) -> None:
+        """Пошагово заливает готовые текстуры в GPU-атлас, убирая фризы первого показа."""
+        try:
+            self._gpu_done, self._gpu_total = self.loader.gpu_warm_step(8)
+        except Exception as exc:
+            logger.warning("gpu_warm_step: %s", exc)
+            self._gpu_done, self._gpu_total = 1, 1
+
     def _warm_step(self) -> None:
         """Допечатывает по _warm_per_frame текстов за кадр, пока идёт загрузка."""
         while self._warm_idx < len(self._warm_specs) and self._warm_per_frame > 0:
@@ -306,18 +326,24 @@ class LoadingView(arcade.View):
             self._audio_primed = True
 
     def _combined_fraction(self) -> tuple[float, str]:
-        """Общая готовность: ассеты + тексты + звук (один честный процент)."""
+        """Общая готовность: байты + декод + GPU + тексты + звук (один честный процент)."""
         done, total = self._progress()
         if total <= 0:
             assets_frac = 1.0
         else:
             assets_frac = done / total
+        mat_frac = 1.0 if self._mat_total <= 0 else self._mat_done / self._mat_total
+        gpu_frac = 1.0 if self._gpu_total <= 0 else self._gpu_done / self._gpu_total
         text_total = len(self._warm_specs)
         text_frac = (self._warm_idx / text_total) if text_total else 1.0
         audio_total = self._audio_total + 1  # +1 за prime драйвера
         audio_frac = ((self._audio_done + (1 if self._audio_primed else 0)) / audio_total) if audio_total else 1.0
-        frac = (assets_frac + text_frac + audio_frac) / 3.0
+        frac = (assets_frac + mat_frac + gpu_frac + text_frac + audio_frac) / 5.0
         status = f"картотеки: {done}/{total}"
+        if mat_frac < 1.0:
+            status = f"подготовка текстур: {self._mat_done}/{self._mat_total}"
+        if gpu_frac < 1.0:
+            status = f"загрузка в видеопамять: {self._gpu_done}/{self._gpu_total}"
         if self._warm_idx < text_total:
             status = f"тексты отпечатаны: {self._warmed_count}/{text_total}"
         if self._audio_names:
@@ -353,6 +379,8 @@ class LoadingView(arcade.View):
         self._t_show += delta_time
 
         self._warm_per_frame = 4
+        self._materialize_step()
+        self._gpu_step()
         self._warm_step()
         self._audio_step()
 
@@ -372,7 +400,9 @@ class LoadingView(arcade.View):
         )
         assets_done, assets_total = self._progress()
         assets_ready = assets_total <= 0 or assets_done >= assets_total
-        percent_done = all_done and assets_ready
+        mat_ready = self._mat_total <= 0 or self._mat_done >= self._mat_total
+        gpu_ready = self._gpu_total <= 0 or self._gpu_done >= self._gpu_total
+        percent_done = all_done and assets_ready and mat_ready and gpu_ready
 
         stalled = (self._t_show - self._last_progress_t) >= self._stall
         expired = self._t_show >= self._max_wait

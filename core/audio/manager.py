@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import arcade
 
@@ -31,6 +32,11 @@ WARM_SOUND_NAMES: tuple[str, ...] = (
     "cell_bell",
 )
 
+# Одновременных one-shot плееров держим не больше этого числа, остальные гасим.
+_MAX_ACTIVE_PLAYERS = 10
+# Чистка отработавших плееров раз в полсекунды (самостоятельно, без участия view).
+_PRUNE_INTERVAL = 0.5
+
 
 class AudioManager:
     """Одноразовые SFX + фоновые лупы. Fallback — процедурный синтез SoundSynthesizer."""
@@ -38,15 +44,61 @@ class AudioManager:
     def __init__(self, asset_dir: Path):
         self.audio_dir = asset_dir / "audio"
         self._cache: dict[str, arcade.Sound | None] = {}
-        self._active_player = None
-        self._active_music_player = None
+        self._active_player: Any = None
+        self._active_music_player: Any = None
         self._active_music_name: str | None = None
-        self._synth = None
+        self._synth: Any = None
         self._primed = False
-        self._user_cue = None
+        self._user_cue: Any = None
         self._user_cue_mtime: float = -1.0
+        self._players: list[Any] = []
+        self._prune_scheduled = False
 
-    def _get_synth(self):
+    # ---- учёт pyglet-плееров: сильные ссылки + своевременная чистка ----------
+
+    def _track(self, player: Any) -> None:
+        if player is None:
+            return
+        self._players.append(player)
+        while len(self._players) > _MAX_ACTIVE_PLAYERS:
+            old = self._players.pop(0)
+            try:
+                if old.playing:
+                    arcade.stop_sound(old)
+            except Exception:
+                pass
+        self._ensure_prune_scheduled()
+
+    def _prune(self) -> None:
+        alive: list[Any] = []
+        for p in self._players:
+            try:
+                if p.playing:
+                    alive.append(p)
+            except Exception:
+                pass
+        self._players = alive
+        if self._active_player is not None:
+            try:
+                if not self._active_player.playing:
+                    self._active_player = None
+            except Exception:
+                self._active_player = None
+
+    def _prune_tick(self, _dt: float) -> None:
+        self._prune()
+
+    def _ensure_prune_scheduled(self) -> None:
+        if self._prune_scheduled:
+            return
+        self._prune_scheduled = True
+        try:
+            arcade.schedule(self._prune_tick, _PRUNE_INTERVAL)
+        except Exception as exc:
+            self._prune_scheduled = False
+            logger.warning("Не удалось запланировать чистку плееров: %s", exc)
+
+    def _get_synth(self) -> Any:
         if self._synth is None:
             try:
                 from .synth import SoundSynthesizer
@@ -71,7 +123,6 @@ class AudioManager:
                         return snd
                     except Exception as exc:
                         logger.warning("Не удалось загрузить %s: %s", cand, exc)
-                        break
 
         synth = self._get_synth()
         if synth:
@@ -106,12 +157,7 @@ class AudioManager:
         return [name for name in WARM_SOUND_NAMES if name not in self._cache]
 
     def warm_all(self, only: str | None = None) -> int:
-        """Прогревает один звук (only) или все сразу; возвращает число готовых.
-
-        Первый вызов единомоментно создаёт SoundSynthesizer и синтезирует все
-        WAV-треки (тяжёлая операция) — поэтому его нужно делать на экране
-        загрузки, а не при первом звуке в геймплее.
-        """
+        """Прогревает один звук (only) или все сразу; возвращает число готовых."""
         names = (only,) if only else WARM_SOUND_NAMES
         warmed = 0
         for name in names:
@@ -120,12 +166,7 @@ class AudioManager:
         return warmed
 
     def prime_audio_driver(self) -> None:
-        """Инициализирует аудио-движок pyglet до геймплея (на экране загрузки).
-
-        Прогреваются ВСЕ звуки: для каждого создаётся и останавливается плеер
-        с volume=0.0 — иначе первый реальный проигрывание каждого SFX создаёт
-        воркеров и буферы драйвера на лету и слышно как заикание.
-        """
+        """Инициализирует аудио-движок pyglet до геймплея (на экране загрузки)."""
         if getattr(self, "_primed", False):
             return
         for name in WARM_SOUND_NAMES:
@@ -136,8 +177,10 @@ class AudioManager:
                 player = arcade.play_sound(snd, volume=0.0, loop=False)
                 if player is not None:
                     arcade.stop_sound(player)
+                    self._track(player)
             except Exception as exc:
                 logger.warning("prime_audio_driver(%s): %s", name, exc)
+        self._prune()
         self._primed = True
 
     def play_once(self, name: str, volume: float = 0.55) -> None:
@@ -147,11 +190,12 @@ class AudioManager:
         self._stop_active_player()
         try:
             self._active_player = arcade.play_sound(snd, volume=volume, loop=False)
+            self._track(self._active_player)
         except Exception as exc:
             logger.warning("play_once(%s): %s", name, exc)
 
     def play_next_visitor_cue(self) -> float:
-        """Сигнал вызова следующего: голос игрока, иначе синт-дзынь. Возвращает длительность в секундах."""
+        """Сигнал вызова следующего: голос игрока, иначе синт-дзынь. Возвращает длительность."""
         path, mtime = None, -1.0
         if user_voice_state is not None:
             try:
@@ -170,7 +214,8 @@ class AudioManager:
                     self._user_cue_mtime = -1.0
             if self._user_cue is not None:
                 try:
-                    arcade.play_sound(self._user_cue, volume=1.0, loop=False)
+                    p = arcade.play_sound(self._user_cue, volume=1.0, loop=False)
+                    self._track(p)
                 except Exception as exc:
                     logger.warning("play_next_visitor_cue: %s", exc)
                 try:
@@ -190,13 +235,18 @@ class AudioManager:
         snd = self._get_sound(sfx_name)
         if snd:
             try:
-                arcade.play_sound(snd, volume=volume, loop=False)
+                p = arcade.play_sound(snd, volume=volume, loop=False)
+                self._track(p)
             except Exception as exc:
                 logger.warning("play_sfx(%s): %s", sfx_name, exc)
 
     def play_music(self, track_name: str, volume: float = 0.45) -> None:
         if self._active_music_name == track_name and self._active_music_player is not None:
-            return
+            try:
+                if self._active_music_player.playing:
+                    return
+            except Exception:
+                pass
         self.stop_music()
         snd = self._get_sound(track_name)
         if not snd:
@@ -232,9 +282,16 @@ class AudioManager:
             self._active_player = None
 
     def poll(self) -> None:
-        pass
+        """Чистит отработавшие плееры; можно дергать из view, но не обязательно."""
+        self._prune()
 
     def shutdown(self) -> None:
         self.stop_current()
+        self._players.clear()
+        if self._prune_scheduled:
+            self._prune_scheduled = False
+            try:
+                arcade.unschedule(self._prune_tick)
+            except Exception:
+                pass
         self._cache.clear()
-        self._synth = None

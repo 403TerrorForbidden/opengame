@@ -67,7 +67,7 @@ class DutyFolderPanel:
         self.tab_rects: list[tuple[str, int, int, int, int]] = [
             (aid, tx, f_top, tw, self._tab_h) for aid, tx, tw, _ in self._tab_specs
         ]
-        self._tab_labels: list[tuple[str, CrispText]] = [
+        self._tab_labels = [
             (
                 aid,
                 CrispText(

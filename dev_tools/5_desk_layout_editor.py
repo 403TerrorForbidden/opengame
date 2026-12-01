@@ -10,16 +10,20 @@ from typing import Any, Dict, List, Optional
 
 try:
     from dev_tools._common import (
+        load_json_file,
         make_fallback_desk_bg,
         make_fallback_prop,
         save_json_file_atomic,
     )
 except ImportError:
     from _common import (
+        load_json_file,
         make_fallback_desk_bg,
         make_fallback_prop,
         save_json_file_atomic,
     )
+
+from data.config_defaults import DEFAULT_DESK_LAYOUT
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
@@ -43,11 +47,7 @@ class DeskLayoutDocument:
     def __init__(self, data: Optional[Dict[str, Any]] = None, path: Optional[Path] = None):
         self.path = path or (get_project_asset_root() / "desk_layout.json")
         if data is None:
-            if self.path.exists():
-                loaded = json.loads(self.path.read_text(encoding="utf-8"))
-            else:
-                loaded = {}
-            self.data = _normalize_desk_data(loaded)
+            self.data = _normalize_desk_data(load_json_file(self.path, DEFAULT_DESK_LAYOUT))
         else:
             self.data = _normalize_desk_data(data)
         self._undo_stack: List[Dict[str, Any]] = []
@@ -72,10 +72,7 @@ class DeskLayoutDocument:
 
     def reset(self) -> None:
         self.push_undo()
-        if self.path.exists():
-            self.data = _normalize_desk_data(json.loads(self.path.read_text(encoding="utf-8")))
-        else:
-            self.data = {}
+        self.data = _normalize_desk_data(load_json_file(self.path, DEFAULT_DESK_LAYOUT))
 
     def ensure_prop(self, name: str, x: float = 640.0, y: float = 360.0, is_desk: bool = False) -> Dict[str, Any]:
         if name not in self.data or not isinstance(self.data[name], dict):

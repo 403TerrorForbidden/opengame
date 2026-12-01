@@ -25,6 +25,20 @@ except ImportError:  # pragma: no cover
     Image = None  # type: ignore
     ImageDraw = None  # type: ignore
 
+_GROUP_SYMBOLS = {
+    "intelligentsia": "intel",
+    "moonshiners": "moonshine",
+    "cult": "cult",
+}
+
+
+def resolve_map_symbol(obj: dict) -> str:
+    """Приводит объект карты к символу отрисовки: legacy-тип или фракция из group."""
+    otype = obj.get("type", "house")
+    if otype in ("house", "station", "intel", "moonshine", "cult"):
+        return otype
+    return _GROUP_SYMBOLS.get(obj.get("group", ""), otype)
+
 
 class MapOverlay:
     """Топографическая карта совхоза «Заря-12» со всеми объектами и точными маршрутами."""
@@ -157,6 +171,9 @@ class MapOverlay:
             oray = o.get("ray")
             if otype and oray in (1, 2, 3):
                 self._type_ray_points[(otype, int(oray))] = (ox, oy)
+                symbol = resolve_map_symbol(o)
+                if symbol != otype:
+                    self._type_ray_points[(symbol, int(oray))] = (ox, oy)
 
         self._obj_labels: list[CrispText] = []
         for o in self.objects:
@@ -344,7 +361,7 @@ class MapOverlay:
 
             for o in self.objects:
                 ox, oy = round(float(o.get("x", 0))) - 40, round(float(o.get("y", 0))) - 40
-                otype = o.get("type", "house")
+                otype = resolve_map_symbol(o)
                 if otype == "house":
                     res = self.house_resident_map.get(id(o))
                     col = PALETTE["ink"]
@@ -359,6 +376,14 @@ class MapOverlay:
                         outline=(220, 210, 180, 255),
                         width=1,
                     )
+                elif otype == "station":
+                    draw.rectangle(
+                        [ox - 12, oy - 12, ox + 12, oy + 12],
+                        fill=(42, 68, 105, 255),
+                        outline=(20, 20, 20, 255),
+                        width=2,
+                    )
+                    draw.ellipse([ox - 4, oy - 4, ox + 4, oy + 4], fill=(235, 200, 110, 255))
                 elif otype == "intel":
                     pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
                     draw.polygon(pts, fill=(46, 98, 122), outline=(20, 20, 20, 255))
@@ -433,7 +458,7 @@ class MapOverlay:
             arcade.draw_circle_outline(hq_x, hq_y, 16, PALETTE["ink"], 1)
             for o in self.objects:
                 ox, oy = round(float(o.get("x", 0))), round(float(o.get("y", 0)))
-                otype = o.get("type", "house")
+                otype = resolve_map_symbol(o)
                 if otype == "house":
                     res = self.house_resident_map.get(id(o))
                     col = PALETTE["ink"]
@@ -446,6 +471,14 @@ class MapOverlay:
                     arcade.draw_lrbt_rectangle_outline(
                         ox - 8, ox + 8, oy - 8, oy + 8, PALETTE["paper"], 1
                     )
+                elif otype == "station":
+                    arcade.draw_lrbt_rectangle_filled(
+                        ox - 12, ox + 12, oy - 12, oy + 12, (42, 68, 105)
+                    )
+                    arcade.draw_lrbt_rectangle_outline(
+                        ox - 12, ox + 12, oy - 12, oy + 12, PALETTE["ink"], 2
+                    )
+                    arcade.draw_circle_filled(ox, oy, 4, (235, 200, 110))
                 elif otype == "intel":
                     pts = [(ox, oy + 10), (ox + 10, oy), (ox, oy - 10), (ox - 10, oy)]
                     arcade.draw_polygon_filled(pts, (46, 98, 122))
@@ -511,8 +544,9 @@ class MapOverlay:
                     "intel": "Объект интеллигенции",
                     "moonshine": "Точка самогонщиков",
                     "cult": "Подозрительный сектор",
+                    "station": "Участок / Дежурка",
                 }
-                otype_lbl = type_names.get(self.hovered_obj.get("type", ""), "Объект")
+                otype_lbl = type_names.get(resolve_map_symbol(self.hovered_obj), "Объект")
                 title_str = f"{self.hovered_obj.get('label', 'Объект')} ({otype_lbl})"
                 desc_str = self.hovered_obj.get(
                     "desc",

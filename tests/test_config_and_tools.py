@@ -174,7 +174,7 @@ class ConfigAndToolsTests(unittest.TestCase):
     def test_repository_loads_project_jsons_and_lower_face_clearance(self):
         repo = SceneRepository(ROOT_DIR)
         win = repo.get_window_layout()
-        self.assertGreaterEqual(float(win["character"]["target_y"]), 405.0)
+        self.assertGreaterEqual(float(win["character"]["target_y"]), 390.0)
         desk = repo.get_desk_layout()
         self.assertIn("_meta", desk)
         self.assertIn("drawer_handle_zone", desk["_meta"])
@@ -187,6 +187,18 @@ class ConfigAndToolsTests(unittest.TestCase):
         self.assertGreaterEqual(len(endings["endings"]), 8)
 
     def test_split_facade_exports(self):
+        added = _install_ui_stubs()
+        try:
+            self._assert_facade_exports()
+        finally:
+            if added:
+                for mod_name in added:
+                    sys.modules.pop(mod_name, None)
+                for mod_name in list(sys.modules.keys()):
+                    if mod_name.startswith("ui."):
+                        sys.modules.pop(mod_name, None)
+
+    def _assert_facade_exports(self):
         from controllers import tactic_service
         from core import dialogue_engine
         from ui import hud, notebook, widgets

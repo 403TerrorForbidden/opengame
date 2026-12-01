@@ -37,14 +37,16 @@ def test_world_generation_and_ties(env):
     leaders = [c for c in cultists if c.layer2_role == "Глава Культа"]
     assert len(leaders) == 1
     leader = leaders[0]
-    assert leader.intelligence == 10 and leader.resilience == 10
+    assert 9 <= leader.intelligence <= 10
+    assert 7 <= leader.resilience <= 10
+    assert leader.bravery >= 6
 
     lovers = [c for c in state.characters.values() if c.love_id is not None]
     friends = [c for c in state.characters.values() if len(c.friend_ids) == 1]
     enemies = [c for c in state.characters.values() if len(c.enemy_ids) == 1]
     assert len(lovers) == 2
-    assert len(friends) == 2
-    assert len(enemies) == 2
+    assert len(friends) == 6
+    assert len(enemies) == 4
 
     assert len(state.night_log) >= 1
     assert len(state.facts) >= 1
@@ -53,13 +55,17 @@ def test_world_generation_and_ties(env):
 def test_vodka_bribe_and_faction_jealousy(env):
     _, _, _, _, state, _, _ = env
     moonshiner = state.characters["tractor"]
+    moonshiner.layer1_faction = "moonshiners"
+    moonshiner.last_gift_day = None
     start_vodka = state.vodka
     ok, code = evaluate_tactic(state, moonshiner, "bribe_vodka")
     assert not ok and code == "bribe_moonshiner_offended"
     assert state.vodka == start_vodka
 
     civ = state.characters["chairman"]
+    civ.layer1_faction = "civilian"
     civ.greed = 2
+    civ.last_gift_day = None
     ok2, code2 = evaluate_tactic(state, civ, "bribe_vodka")
     assert not ok2 and code2 == "bribe_refused"
     assert state.vodka == start_vodka

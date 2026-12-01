@@ -349,79 +349,14 @@ class DutyView(arcade.View):
         if not self._built:
             return
         if self.active_overlay:
-            res = self.active_overlay.on_mouse_press(x, y)
-            if res in (True, "close", "close_and_raise"):
-                self.active_overlay = None
-                self.hud.tooltip.clear()
+            self._handle_overlay_press(x, y)
             return
 
         if self.hud.clue_picker_open:
-            for b in self.hud.clue_picker_btns:
-                if b.contains(x, y):
-                    if b.action_id == "page_prev":
-                        if self.hud.clue_picker_mode == "confront":
-                            self.hud.open_confront_picker(self.hud.clue_picker_page - 1)
-                        elif self.hud.clue_picker_mode == "lead":
-                            self.hud.open_lead_picker(self.hud.clue_picker_page - 1)
-                        else:
-                            self.hud.open_clue_picker(
-                                self.hud.clue_picker_mode, self.hud.clue_picker_page - 1
-                            )
-                        return
-                    if b.action_id == "page_next":
-                        if self.hud.clue_picker_mode == "confront":
-                            self.hud.open_confront_picker(self.hud.clue_picker_page + 1)
-                        elif self.hud.clue_picker_mode == "lead":
-                            self.hud.open_lead_picker(self.hud.clue_picker_page + 1)
-                        else:
-                            self.hud.open_clue_picker(
-                                self.hud.clue_picker_mode, self.hud.clue_picker_page + 1
-                            )
-                        return
-                    self.hud.clue_picker_open = False
-                    if b.action_id != "cancel":
-                        mode, item_id = b.action_id.split(":", 1)
-                        if mode == "confront":
-                            if self.inter_ctrl.confront_with_fact(item_id):
-                                self.audio.play_sfx("stamp", volume=0.5)
-                        elif mode == "lead":
-                            self.inter_ctrl.present_lead(item_id)
-                            self.audio.play_sfx("paper", volume=0.45)
-                        elif mode == "blackmail":
-                            self.inter_ctrl.apply_tactic("blackmail", extra=item_id)
-                        else:
-                            self.inter_ctrl.show_or_give_clue(item_id, transfer=(mode == "give"))
-                        self.drawer.rebuild_clues()
-                    return
+            self._handle_clue_picker_press(x, y)
             return
 
-        if self.hud.toggle_cam_btn.contains(x, y):
-            self._set_camera_to_desk(not self.looking_at_desk)
-            return
-
-        if self.hud.end_day_btn.contains(x, y):
-            self.audio.play_sfx("paper", volume=0.45)
-            self.flow_ctrl.proceed_to_evening()
-            return
-
-        if not self.looking_at_desk and self.hud.choice_buttons:
-            for b in self.hud.choice_buttons:
-                if b.contains(x, y):
-                    _, choice_id = b.action_id.split(":", 1)
-                    self.audio.play_sfx("paper", volume=0.35)
-                    self.inter_ctrl.choose_dialogue_branch(choice_id)
-                    return
-
-        if not self.looking_at_desk and self.hud.active_incident:
-            if self.hud.inc_accept_btn.contains(x, y):
-                self.inter_ctrl.resolve_current_incident(True)
-                return
-            if self.hud.inc_reject_btn.contains(x, y):
-                self.inter_ctrl.resolve_current_incident(False)
-                return
-
-        if self.hud.handle_mouse_press(x, y, self.looking_at_desk):
-            self.audio.play_sfx("paper", volume=0.25)
+        if self._handle_hud_buttons_press(x, y):
             return
 
         if not self.looking_at_desk and (
@@ -449,6 +384,83 @@ class DutyView(arcade.View):
                     self._dispatch_tactic(b.action_id)
                     break
 
+    def _handle_overlay_press(self, x: float, y: float) -> None:
+        res = self.active_overlay.on_mouse_press(x, y)
+        if res in (True, "close", "close_and_raise"):
+            self.active_overlay = None
+            self.hud.tooltip.clear()
+
+    def _handle_clue_picker_press(self, x: float, y: float) -> None:
+        for b in self.hud.clue_picker_btns:
+            if not b.contains(x, y):
+                continue
+            if b.action_id == "page_prev":
+                if self.hud.clue_picker_mode == "confront":
+                    self.hud.open_confront_picker(self.hud.clue_picker_page - 1)
+                elif self.hud.clue_picker_mode == "lead":
+                    self.hud.open_lead_picker(self.hud.clue_picker_page - 1)
+                else:
+                    self.hud.open_clue_picker(
+                        self.hud.clue_picker_mode, self.hud.clue_picker_page - 1
+                    )
+                return
+            if b.action_id == "page_next":
+                if self.hud.clue_picker_mode == "confront":
+                    self.hud.open_confront_picker(self.hud.clue_picker_page + 1)
+                elif self.hud.clue_picker_mode == "lead":
+                    self.hud.open_lead_picker(self.hud.clue_picker_page + 1)
+                else:
+                    self.hud.open_clue_picker(
+                        self.hud.clue_picker_mode, self.hud.clue_picker_page + 1
+                    )
+                return
+            self.hud.clue_picker_open = False
+            if b.action_id != "cancel":
+                mode, item_id = b.action_id.split(":", 1)
+                if mode == "confront":
+                    if self.inter_ctrl.confront_with_fact(item_id):
+                        self.audio.play_sfx("stamp", volume=0.5)
+                elif mode == "lead":
+                    self.inter_ctrl.present_lead(item_id)
+                    self.audio.play_sfx("paper", volume=0.45)
+                elif mode == "blackmail":
+                    self.inter_ctrl.apply_tactic("blackmail", extra=item_id)
+                else:
+                    self.inter_ctrl.show_or_give_clue(item_id, transfer=(mode == "give"))
+                self.drawer.rebuild_clues()
+            return
+
+    def _handle_hud_buttons_press(self, x: float, y: float) -> bool:
+        if self.hud.toggle_cam_btn.contains(x, y):
+            self._set_camera_to_desk(not self.looking_at_desk)
+            return True
+
+        if self.hud.end_day_btn.contains(x, y):
+            self.audio.play_sfx("paper", volume=0.45)
+            self.flow_ctrl.proceed_to_evening()
+            return True
+
+        if not self.looking_at_desk and self.hud.choice_buttons:
+            for b in self.hud.choice_buttons:
+                if b.contains(x, y):
+                    _, choice_id = b.action_id.split(":", 1)
+                    self.audio.play_sfx("paper", volume=0.35)
+                    self.inter_ctrl.choose_dialogue_branch(choice_id)
+                    return True
+
+        if not self.looking_at_desk and self.hud.active_incident:
+            if self.hud.inc_accept_btn.contains(x, y):
+                self.inter_ctrl.resolve_current_incident(True)
+                return True
+            if self.hud.inc_reject_btn.contains(x, y):
+                self.inter_ctrl.resolve_current_incident(False)
+                return True
+
+        if self.hud.handle_mouse_press(x, y, self.looking_at_desk):
+            self.audio.play_sfx("paper", volume=0.25)
+            return True
+
+        return False
     def _dispatch_tactic(self, act: str) -> None:
         if act == "next_visitor":
             if self._next_cue_timer is not None or self._spawn_delay is not None:

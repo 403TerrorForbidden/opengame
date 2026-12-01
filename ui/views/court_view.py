@@ -5,19 +5,12 @@ from core.audio_manager import AudioManager
 from core.entities import Clue, GameState
 from core.event_bus import EventBus
 from core.rules import check_council_standing, get_council_balance, get_trust_tier_label
-from ui.texture_loader import TextureLoader
-from data.config_loader import get_game_config, get_ui_layout_section
 from data.repositories import SceneRepository
+from ui.texture_loader import TextureLoader
+from ui.views.court_view_build import build_court_widgets
 from ui.widgets import (
-    FONT_BODY,
     FONT_BOOK,
-    FONT_HEADER,
-    FONT_MONO,
-    FONT_POSTER,
     PALETTE,
-    CrispText,
-    HoverTooltip,
-    InkStampEffect,
     UIButton,
     draw_dossier_panel,
     draw_ledger_panel,
@@ -47,174 +40,7 @@ class CourtView(arcade.View):
         self.flow_ctrl = flow_ctrl
         self.bus = bus or flow_ctrl.bus
         self.audio = audio
-
-        scr = get_game_config().get("screen", {})
-        self.screen_w = int(scr.get("width", SCREEN_WIDTH))
-        self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
-        lay = get_ui_layout_section("court")
-
-        h_pos = lay.get("header_pos", [24, self.screen_h - 24])
-        st_pos = lay.get("standing_pos", [24, self.screen_h - 51])
-        fb_pos = lay.get("feedback_pos", [self.screen_w // 2, self.screen_h - 108])
-        cal_pos = lay.get("calendar_pos", [self.screen_w - 108, self.screen_h - 172])
-        con_rect = lay.get("console_rect", [0, 0, self.screen_w, 196])
-        dos_rect = lay.get("dossier_panel", [14, 14, 800, 172])
-        sel_p = lay.get("sel_pos", [32, 166])
-        log_p = lay.get("log_pos", [32, 136])
-        ex_btn = lay.get("exile_btn", [830, 134, 424, 40])
-        pr_btn = lay.get("present_clue_btn", [830, 82, 424, 40])
-        td_btn = lay.get("to_duty_btn", [830, 24, 424, 44])
-        pk_pos = lay.get("picker_title_pos", [self.screen_w // 2, self.screen_h - 196])
-
-        self.calendar_pos = (int(cal_pos[0]), int(cal_pos[1]))
-        self.console_rect = (int(con_rect[0]), int(con_rect[1]), int(con_rect[2]), int(con_rect[3]))
-        self.dossier_panel = (
-            int(dos_rect[0]),
-            int(dos_rect[1]),
-            int(dos_rect[2]),
-            int(dos_rect[3]),
-        )
-        self.feedback_pos = (int(fb_pos[0]), int(fb_pos[1]))
-
-        self.ink_stamp = InkStampEffect(self.screen_w, self.screen_h)
-        self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
-
-        self.bg_list = arcade.SpriteList()
-        bg_tex = self.loader.get_texture("desk_ready/court_bg.png")
-        if bg_tex:
-            bg = arcade.Sprite(bg_tex)
-            bg.scale_x = self.screen_w / bg.width
-            bg.scale_y = self.screen_h / bg.height
-            bg.center_x = self.screen_w // 2
-            bg.center_y = self.screen_h // 2
-            self.bg_list.append(bg)
-
-        self.char_sprites = arcade.SpriteList()
-        self.resident_slots: list[tuple[str, arcade.Sprite]] = []
-        self._build_court_residents()
-
-        self._sel_outline_list = arcade.SpriteList()
-        self._sel_outline_sprite = arcade.Sprite(
-            arcade.make_soft_square_texture(4, (0, 0, 0, 0), outer_alpha=0)
-        )
-        self._sel_outline_list.append(self._sel_outline_sprite)
-
-        self.selected_char_id: str | None = None
-        self.clue_picker_open = False
-        self.clue_picker_btns: list[UIButton] = []
-        self._hud_refresh_acc = 0.0
-
-        self.header_text = CrispText(
-            "",
-            int(h_pos[0]),
-            int(h_pos[1]),
-            PALETTE["paper"],
-            15,
-            width=max(400, self.screen_w - 50),
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.standing_text = CrispText(
-            "",
-            int(st_pos[0]),
-            int(st_pos[1]),
-            PALETTE["paper_dark"],
-            13,
-            width=max(400, self.screen_w - 50),
-            font_name=FONT_MONO,
-        )
-        dos_text_w = max(300, self.dossier_panel[2] - 30)
-        self.sel_text = CrispText(
-            "Кликните по жителю на трибуне для выбора цели",
-            int(sel_p[0]),
-            int(sel_p[1]),
-            PALETTE["red_dim"],
-            13,
-            width=dos_text_w,
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.log_text = CrispText(
-            "",
-            int(log_p[0]),
-            int(log_p[1]),
-            PALETTE["ink"],
-            13,
-            width=dos_text_w,
-            multiline=True,
-            max_lines=4,
-            anchor_y="top",
-            font_name=FONT_BODY,
-        )
-        self.feedback_text = CrispText(
-            state.council_feedback or "",
-            int(fb_pos[0]),
-            int(fb_pos[1]),
-            PALETTE["amber_dial"],
-            13,
-            width=980,
-            anchor_x="center",
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.picker_title = CrispText(
-            "ПРЕДЪЯВИТЬ ПРЯМУЮ УЛИКУ СОВЕТУ",
-            int(pk_pos[0]),
-            int(pk_pos[1]),
-            PALETTE["red_dim"],
-            14,
-            anchor_x="center",
-            bold=True,
-            font_name=FONT_POSTER,
-        )
-
-        self.exile_btn = UIButton(
-            int(ex_btn[0]),
-            int(ex_btn[1]),
-            int(ex_btn[2]),
-            int(ex_btn[3]),
-            "Изгнать решением Совета (2/3, 1 раз за игру)",
-            "exile",
-            bg_color=PALETTE["red_dim"],
-            hover_color=PALETTE["stamp_red"],
-            border_color=PALETTE["gold"],
-            text_color=PALETTE["paper"],
-            font_size=12,
-            font_name=FONT_BOOK,
-            tooltip_text="Постановление Совета об изгнании можно вынести только один раз за всё расследование (нужно 2/3 голосов).",
-        )
-        self.present_clue_btn = UIButton(
-            int(pr_btn[0]),
-            int(pr_btn[1]),
-            int(pr_btn[2]),
-            int(pr_btn[3]),
-            "Предъявить прямую улику (лишить голоса)",
-            "clue",
-            bg_color=PALETTE["paper"],
-            hover_color=(244, 236, 200),
-            border_color=PALETTE["ink_soft"],
-            text_color=PALETTE["ink"],
-            font_size=12,
-            font_name=FONT_BOOK,
-            tooltip_text="Уличить выбранного жителя в культе перед Советом и лишить сектанта права голоса.",
-        )
-        self.to_duty_btn = UIButton(
-            int(td_btn[0]),
-            int(td_btn[1]),
-            int(td_btn[2]),
-            int(td_btn[3]),
-            "Открыть дежурное окошко (День) >>",
-            "start_day",
-            bg_color=PALETTE["baize"],
-            hover_color=PALETTE["baize_hover"],
-            border_color=PALETTE["gold"],
-            text_color=PALETTE["paper"],
-            font_size=13,
-            font_name=FONT_HEADER,
-        )
-        self._bindings: list[tuple[str, callable]] = []
-        self._refresh_header()
+        build_court_widgets(self)
 
     def on_show_view(self) -> None:
         self._bindings = [

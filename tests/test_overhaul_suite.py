@@ -28,7 +28,7 @@ from core.rules import (
 )
 from core.world.generator import create_new_game
 from data.db_manager import DatabaseManager
-from data.dialogues import (
+from core.content.dialogues import (
     GROMOV_CHAPTERS,
     PERSONAL_ARCS,
     STORY_LEADS,
@@ -982,7 +982,7 @@ class OverhaulGameTests(unittest.TestCase):
         from core.night.detectives import run_detective_actions
         from core.night.gromov_story import advance_gromov_story
         from core.rules import find_contradiction_pairs_for_char
-        from data.dialogues import BASE_TOPICS_BY_CHAR
+        from core.content.dialogues import BASE_TOPICS_BY_CHAR
 
         # 1) Обыск пустой избы по ключу НЕ знает, куда и зачем ушёл жилец, но даёт факт 'away' для сверки лжи
         target = self.state.characters["groom"]
@@ -1035,9 +1035,9 @@ class OverhaulGameTests(unittest.TestCase):
         # 4) Никакого «дышащего хлеба / тёплых половиц / самоподнимающегося теста»
         trope_rx = re.compile(r"дышащ|половиц\w*\s+тёпл|тёпл\w*\s+половиц|тесто\s+сам|самоподнимающ|парн(ое|ым)\s+молок", re.IGNORECASE)
         for rel in (
-            "data/dialogues/stories.py",
-            "data/dialogues/voices.py",
-            "data/dialogues/topics.py",
+            "core/content/dialogues/stories.py",
+            "core/content/dialogues/voices.py",
+            "core/content/dialogues/topics.py",
             "ui/views/morning_report_view.py",
             "ui/views/ending_view.py",
             "core/dialogue_engine.py",

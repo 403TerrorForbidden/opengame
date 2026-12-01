@@ -1,12 +1,12 @@
-"""Совместимый фасад над пакетом ``data.dialogues``.
+"""Совместимый фасад над пакетом ``core.content.dialogues``.
 
 Исторически все диалоговые данные лежали в этом модуле. Теперь они разделены
-по смыслу (реакции, истории, голоса), а этот файл оставлен только как стабильная
-точка входа для существующих импортов. Новый код должен импортировать напрямую
-из ``data.dialogues``.
+по смыслу (реакции, истории, голоса) и живут в ``core.content.dialogues`` —
+это игровой контент, а не хранилище. Файл оставлен только как стабильная
+точка входа для существующих импортов контроллеров и тестов.
 """
 
-from data.dialogues import *  # noqa: F401,F403
-from data.dialogues import __all__ as _dialogues_all
+from core.content.dialogues import *  # noqa: F401,F403
+from core.content.dialogues import __all__ as _dialogues_all
 
 __all__ = list(_dialogues_all)

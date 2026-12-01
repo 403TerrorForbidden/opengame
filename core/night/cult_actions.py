@@ -8,7 +8,7 @@
 
 import random
 
-from data.dialogue_db import PLANTED_CLUE_DETAILS
+from core.content.dialogues import PLANTED_CLUE_DETAILS
 
 from ..models.entities import Character, Clue, GameState, Sighting
 from .world import CULT_LOCATIONS

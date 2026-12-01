@@ -15,8 +15,8 @@ import random
 
 from core.models.entities import Character, GameState, StatementFact
 from core.rules import shift_composure, update_nerve_state, will_cover_for
-from data.dialogues import NERVE_MODIFIER_LINES
-from data.dialogues.topics import pick_silence_line
+from core.content.dialogues import NERVE_MODIFIER_LINES
+from core.content.dialogues.topics import pick_silence_line
 
 GENIUS_ROLE = "Глава Культа"
 _DIRECTIONS = {1: "на запад", 2: "на север", 3: "на восток"}

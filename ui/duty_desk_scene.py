@@ -2,7 +2,7 @@ import arcade
 from collections.abc import Callable
 
 from data.asset_loader import AsyncAssetLoader
-from data.config_defaults import DEFAULT_DESK_LAYOUT
+from core.content.config_defaults import DEFAULT_DESK_LAYOUT
 from data.config_loader import get_game_config, resolve_desk_prop_path
 from data.repositories import SceneRepository
 

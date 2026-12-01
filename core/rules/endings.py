@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
-from data.config_defaults import DEFAULT_ENDINGS_CONFIG
-from data.config_loader import get_endings_config
+from core.content.config_defaults import DEFAULT_ENDINGS_CONFIG
+from core.config_access import get_endings_config
 
 from ..models.entities import GameState
 from .relations import get_living_residents
@@ -175,7 +175,7 @@ def evaluate_raid_outcome(
 
 def compute_character_epilogues(state: GameState) -> list[str]:
     """Собирает персональные эпилоги для всех 11 жителей по итогам их личных арок и финала."""
-    from data.dialogues import PERSONAL_ARCS
+    from core.content.dialogues import PERSONAL_ARCS
 
     lines: list[str] = []
     for cid, ch in state.characters.items():

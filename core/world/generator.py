@@ -1,7 +1,7 @@
 import random
 
-from data.dialogues import CULT_TRAIT_CATALOG, GROMOV_CHAPTERS
-from data.roster_db import ROSTER_BLUEPRINTS
+from core.content.dialogues import CULT_TRAIT_CATALOG, GROMOV_CHAPTERS
+from core.content.roster_db import ROSTER_BLUEPRINTS
 
 from ..models.entities import Character, DetectiveAgent, GameState, Sighting, StatementFact
 from ..night_sim import generate_daily_incidents

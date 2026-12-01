@@ -2,7 +2,7 @@
 
 from core.entities import GameState
 from core.rules import get_council_balance, is_raid_ready
-from data.dialogues import FACTION_MOTIVES
+from core.content.dialogues import FACTION_MOTIVES
 from ui.widgets import FONT_BODY, FONT_BOOK, FONT_HEADER, PALETTE, CrispText
 
 

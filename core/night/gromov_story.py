@@ -1,6 +1,6 @@
 """Продвижение сюжетной линии пропавшего лейтенанта Громова (8 глав по 3 актам)."""
 
-from data.dialogue_db import GROMOV_CHAPTERS
+from core.content.dialogues import GROMOV_CHAPTERS
 
 from ..models.entities import GameState
 

@@ -21,7 +21,7 @@ except ImportError:
         save_json_file_atomic,
     )
 
-from data.config_defaults import DEFAULT_COURT_RESIDENTS, DEFAULT_UI_LAYOUT
+from core.content.config_defaults import DEFAULT_COURT_RESIDENTS, DEFAULT_UI_LAYOUT
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720

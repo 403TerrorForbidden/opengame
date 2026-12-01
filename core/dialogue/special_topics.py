@@ -15,7 +15,7 @@ from core.rules import (
     is_faction_hostile,
     shift_composure,
 )
-from data.dialogues import CULT_TRAIT_CATALOG, format_line, get_contextual_quip
+from core.content.dialogues import CULT_TRAIT_CATALOG, format_line, get_contextual_quip
 
 
 def handle_reassure_topic(

@@ -5,7 +5,7 @@ from collections.abc import Callable
 from core.models.entities import Character, DialogueChoice, DialogueTurn, GameState
 from core.night.story_director import discover_lead
 from core.rules import clamp, shift_composure
-from data.dialogues import PERSONAL_ARCS, PERSONAL_STORIES
+from core.content.dialogues import PERSONAL_ARCS, PERSONAL_STORIES
 
 
 def can_advance_arc(state: GameState, v: Character) -> tuple[bool, str]:

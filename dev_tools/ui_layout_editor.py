@@ -11,7 +11,7 @@ try:
 except ImportError:
     from _common import find_asset_root, load_json_file, save_json_file_atomic
 
-from data.config_defaults import DEFAULT_UI_LAYOUT
+from core.content.config_defaults import DEFAULT_UI_LAYOUT
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720

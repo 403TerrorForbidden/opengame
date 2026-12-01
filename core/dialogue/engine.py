@@ -35,7 +35,7 @@ from core.models.entities import (
 )
 from core.night.story_director import seed_story_leads
 from core.rules import clamp, shift_composure, update_nerve_state
-from data.dialogues import BASE_TOPICS_BY_CHAR
+from core.content.dialogues import BASE_TOPICS_BY_CHAR
 
 
 class DialogueEngine:

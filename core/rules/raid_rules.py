@@ -1,6 +1,6 @@
 """Готовность к ночному рейду, состав союзников и 3-этапное разрешение штурма."""
 
-from data.config_loader import get_game_config
+from core.config_access import get_game_config
 
 from ..models.entities import GameState
 from .relations import get_living_residents

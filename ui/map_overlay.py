@@ -4,7 +4,7 @@ import math
 import arcade
 
 from core.entities import GameState
-from data.config_defaults import DEFAULT_VILLAGE_OBJECTS
+from core.content.config_defaults import DEFAULT_VILLAGE_OBJECTS
 from data.config_loader import get_ui_layout_section
 from ui.widgets import (
     FONT_BODY,

@@ -28,11 +28,17 @@ kolobok_detective/
 │   ├── night_sim.py                 # Фасад → core.night.phase + core.night.world + core.night.incidents
 │   ├── audio_manager.py             # Фасад → core.audio.manager
 │   ├── sound_synth.py               # Фасад → core.audio.synth
+│   ├── config_access.py             # Реестр провайдеров: ядро читает конфиги, IO регистрируется из data.config_loader
 │   ├── generator.py                 # Фасад → core.world.generator
 │   ├── text_utils.py                # Фасад → core.world.text_utils
 │   │
 │   ├── models/                      # Модели данных
 │   │   └── entities.py              # Character, Clue, Fact, Sighting, Detective, GameState
+│   │
+│   ├── content/                     # Игровой контент (чистые константы, без IO)
+│   │   ├── roster_db.py             # Канонический ростер персонажей (роли, фракции, can_verify_clues, home_clue_kind)
+│   │   ├── config_defaults.py       # Дефолтные game_config/endings_config (IO-оверрайды через core.config_access)
+│   │   └── dialogues/               # Фактические тексты диалогов: reactions.py, stories.py, voices.py
 │   │
 │   ├── logging/                     # Логирование
 │   │   └── config.py                # configure_logging, get_logger
@@ -76,9 +82,8 @@ kolobok_detective/
 │   ├── repositories.py              # Чтение JSON-конфигов сцен (окно, стол, суд, карта)
 │   ├── asset_loader.py              # Асинхронная предзагрузка текстур в пуле потоков (ThreadPoolExecutor)
 │   ├── procedural_assets.py        # Процедурная генерация SVG-антуражей (бумага, герб)
-│   ├── roster_db.py                 # Канонический ростер персонажей (роли, фракции, can_verify_clues, home_clue_kind)
-│   └── dialogues/                   # Фактические тексты диалогов: reactions.py, stories.py, voices.py
-│   └── dialogue_db.py               # Тонкий фасад над data.dialogues (совместимый API)
+│   ├── config_loader.py             # Загрузка/мерж game_config и endings_config; регистрирует провайдеры в core.config_access
+│   └── dialogue_db.py               # Тонкий фасад над core.content.dialogues (совместимый API)
 │
 ├── controllers/                     # СЛОЙ 3: Контроллеры (Координаторы сценариев)
 │   ├── game_flow_ctrl.py            # Управление циклом суток: Утро -> День -> Вечер -> Ночь -> Финал

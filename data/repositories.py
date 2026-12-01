@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from core.entities import Clue
-from data.config_defaults import (
+from core.content.config_defaults import (
     DEFAULT_COURT_RESIDENTS,
     DEFAULT_DESK_LAYOUT,
     DEFAULT_DRAWER_LAYOUT,

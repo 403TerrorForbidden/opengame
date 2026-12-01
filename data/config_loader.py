@@ -6,7 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from data.config_defaults import (
+from core.content.config_defaults import (
     DEFAULT_COURT_RESIDENTS,
     DEFAULT_DESK_LAYOUT,
     DEFAULT_DRAWER_LAYOUT,
@@ -345,3 +345,12 @@ def ensure_default_configs(
         if overwrite or not p.exists():
             written[fname] = save_json_atomic(fname, payload, asset_dir=target_dir)
     return written
+
+
+from core import config_access
+
+config_access.register_providers(
+    game_config=get_game_config,
+    endings_config=get_endings_config,
+    project_root=get_project_root,
+)

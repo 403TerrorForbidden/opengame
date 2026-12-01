@@ -1,6 +1,6 @@
 """Режиссёр 3 актов кампании, кризисных событий и предметных зацепок."""
 
-from data.dialogues import ACT_EVENTS, STORY_LEADS
+from core.content.dialogues import ACT_EVENTS, STORY_LEADS
 
 from ..models.entities import GameState, Lead
 

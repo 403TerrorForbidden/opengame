@@ -5,7 +5,7 @@ from core.audio_manager import AudioManager
 from core.entities import Clue, GameState
 from core.event_bus import EventBus
 from core.rules import check_council_standing, get_council_balance, get_trust_tier_label
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from data.repositories import SceneRepository
 from ui.widgets import (
@@ -35,7 +35,7 @@ class CourtView(arcade.View):
         self,
         state: GameState,
         repo: SceneRepository,
-        loader: AsyncAssetLoader,
+        loader: TextureLoader,
         flow_ctrl: GameFlowController,
         bus: EventBus | None = None,
         audio: AudioManager | None = None,

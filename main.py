@@ -15,6 +15,8 @@ from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config
 from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
+from ui.audio_backend import use_arcade_audio
+from ui.texture_loader import TextureLoader
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView
 from ui.views.evening_view import EveningView
@@ -47,9 +49,11 @@ class DetectiveGameWindow(arcade.Window):
         register_soviet_fonts(self.repo.get_font_dir())
 
         self.db = DatabaseManager(self.root_dir / "data" / "game.db")
-        self.loader = AsyncAssetLoader(self.repo.asset_dir)
+        self.asset_source = AsyncAssetLoader(self.repo.asset_dir)
+        self.loader = TextureLoader(self.asset_source)
         self.loader.queue_all_assets()
         self.loader.warm_procedural_textures()
+        use_arcade_audio()
         self.audio = AudioManager(self.repo.asset_dir)
 
         self.flow_ctrl = GameFlowController(self.bus, self.repo, self.db)

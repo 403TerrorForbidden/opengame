@@ -46,6 +46,7 @@ from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config
 from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
+from ui.texture_loader import TextureLoader
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView
 from ui.views.evening_view import EveningView
@@ -101,7 +102,7 @@ class FullCycleBench:
 
         self.window: arcade.Window | None = None
         self.audio = None
-        self.loader: AsyncAssetLoader | None = None
+        self.loader: TextureLoader | None = None
 
     # ------------------------------------------------------------------ setup
 
@@ -111,7 +112,7 @@ class FullCycleBench:
         register_soviet_fonts(self.repo.get_font_dir())
 
         self.db = DatabaseManager(PROJECT_ROOT / "data" / "bench_game.db")
-        self.loader = AsyncAssetLoader(self.repo.asset_dir)
+        self.loader = TextureLoader(AsyncAssetLoader(self.repo.asset_dir))
         try:
             self.audio = AudioManager(self.repo.asset_dir)
         except Exception as exc:

@@ -3,7 +3,7 @@ import arcade
 from core.entities import GameState
 from core.rules import compute_character_epilogues
 from core.rules.endings import get_ending_definition, get_ending_image_candidates
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import (
     FONT_BODY,
@@ -23,8 +23,8 @@ SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
 
 
-def resolve_ending_texture(loader: AsyncAssetLoader | None, ending_code: str | None):
-    """Ищет первую доступную кастомную или запасную текстуру концовки через AsyncAssetLoader."""
+def resolve_ending_texture(loader: TextureLoader | None, ending_code: str | None):
+    """Ищет первую доступную кастомную или запасную текстуру концовки через TextureLoader."""
     if loader is None:
         return None
     for rel_path in get_ending_image_candidates(ending_code):
@@ -37,7 +37,7 @@ def resolve_ending_texture(loader: AsyncAssetLoader | None, ending_code: str | N
 class EndingView(arcade.View):
     """Финальное постановление с архивной фотографией финала, эпилогом посёлка, двумя листами судеб и сургучом."""
 
-    def __init__(self, state: GameState, on_return_menu, loader: AsyncAssetLoader | None = None):
+    def __init__(self, state: GameState, on_return_menu, loader: TextureLoader | None = None):
         super().__init__()
         self.state = state
         self.on_return_menu = on_return_menu

@@ -1,9 +1,9 @@
 from pathlib import Path
 from typing import Any
 
-import arcade
 
 from ..logging.config import get_logger
+from .backend import get_backend
 
 try:
     from ..voice_recorder import user_voice_state
@@ -43,7 +43,8 @@ class AudioManager:
 
     def __init__(self, asset_dir: Path):
         self.audio_dir = asset_dir / "audio"
-        self._cache: dict[str, arcade.Sound | None] = {}
+        self._backend = get_backend()
+        self._cache: dict[str, Any] = {}
         self._active_player: Any = None
         self._active_music_player: Any = None
         self._active_music_name: str | None = None
@@ -64,7 +65,7 @@ class AudioManager:
             old = self._players.pop(0)
             try:
                 if old.playing:
-                    arcade.stop_sound(old)
+                    self._backend.stop(old)
             except Exception:
                 pass
         self._ensure_prune_scheduled()
@@ -93,7 +94,7 @@ class AudioManager:
             return
         self._prune_scheduled = True
         try:
-            arcade.schedule(self._prune_tick, _PRUNE_INTERVAL)
+            self._backend.schedule(_PRUNE_INTERVAL, self._prune_tick)
         except Exception as exc:
             self._prune_scheduled = False
             logger.warning("Не удалось запланировать чистку плееров: %s", exc)
@@ -109,7 +110,7 @@ class AudioManager:
                 self._synth = False
         return self._synth if self._synth else None
 
-    def _get_sound(self, name: str) -> arcade.Sound | None:
+    def _get_sound(self, name: str) -> Any | None:
         if name in self._cache:
             return self._cache[name]
 
@@ -118,7 +119,7 @@ class AudioManager:
                 cand = self.audio_dir / f"{name}{ext}"
                 if cand.exists():
                     try:
-                        snd = arcade.load_sound(str(cand), streaming=False)
+                        snd = self._backend.load_sound(str(cand))
                         self._cache[name] = snd
                         return snd
                     except Exception as exc:
@@ -174,9 +175,9 @@ class AudioManager:
             if snd is None:
                 continue
             try:
-                player = arcade.play_sound(snd, volume=0.0, loop=False)
+                player = self._backend.play(snd, volume=0.0, loop=False)
                 if player is not None:
-                    arcade.stop_sound(player)
+                    self._backend.stop(player)
                     self._track(player)
             except Exception as exc:
                 logger.warning("prime_audio_driver(%s): %s", name, exc)
@@ -189,7 +190,7 @@ class AudioManager:
             return
         self._stop_active_player()
         try:
-            self._active_player = arcade.play_sound(snd, volume=volume, loop=False)
+            self._active_player = self._backend.play(snd, volume=volume, loop=False)
             self._track(self._active_player)
         except Exception as exc:
             logger.warning("play_once(%s): %s", name, exc)
@@ -206,7 +207,7 @@ class AudioManager:
         if path is not None:
             if self._user_cue is None or self._user_cue_mtime != mtime:
                 try:
-                    self._user_cue = arcade.load_sound(str(path), streaming=False)
+                    self._user_cue = self._backend.load_sound(str(path))
                     self._user_cue_mtime = mtime
                 except Exception as exc:
                     logger.warning("Не удалось загрузить голос игрока: %s", exc)
@@ -214,7 +215,7 @@ class AudioManager:
                     self._user_cue_mtime = -1.0
             if self._user_cue is not None:
                 try:
-                    p = arcade.play_sound(self._user_cue, volume=1.0, loop=False)
+                    p = self._backend.play(self._user_cue, volume=1.0, loop=False)
                     self._track(p)
                 except Exception as exc:
                     logger.warning("play_next_visitor_cue: %s", exc)
@@ -235,7 +236,7 @@ class AudioManager:
         snd = self._get_sound(sfx_name)
         if snd:
             try:
-                p = arcade.play_sound(snd, volume=volume, loop=False)
+                p = self._backend.play(snd, volume=volume, loop=False)
                 self._track(p)
             except Exception as exc:
                 logger.warning("play_sfx(%s): %s", sfx_name, exc)
@@ -253,7 +254,7 @@ class AudioManager:
             return
         is_loop = track_name in ("day_ambient", "night_ambient")
         try:
-            self._active_music_player = arcade.play_sound(snd, volume=volume, loop=is_loop)
+            self._active_music_player = self._backend.play(snd, volume=volume, loop=is_loop)
             self._active_music_name = track_name
         except Exception as exc:
             logger.warning("play_music(%s): %s", track_name, exc)
@@ -267,7 +268,7 @@ class AudioManager:
     def stop_music(self) -> None:
         if self._active_music_player is not None:
             try:
-                arcade.stop_sound(self._active_music_player)
+                self._backend.stop(self._active_music_player)
             except Exception:
                 pass
             self._active_music_player = None
@@ -276,7 +277,7 @@ class AudioManager:
     def _stop_active_player(self) -> None:
         if self._active_player is not None:
             try:
-                arcade.stop_sound(self._active_player)
+                self._backend.stop(self._active_player)
             except Exception:
                 pass
             self._active_player = None
@@ -291,7 +292,7 @@ class AudioManager:
         if self._prune_scheduled:
             self._prune_scheduled = False
             try:
-                arcade.unschedule(self._prune_tick)
+                self._backend.unschedule(self._prune_tick)
             except Exception:
                 pass
         self._cache.clear()

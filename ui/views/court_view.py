@@ -6,6 +6,7 @@ from core.entities import Clue, GameState
 from core.event_bus import EventBus
 from core.rules import check_council_standing, get_council_balance, get_trust_tier_label
 from data.repositories import SceneRepository
+from ui.crisp_text import warm_objects
 from ui.texture_loader import TextureLoader
 from ui.views.court_view_build import build_court_widgets
 from ui.widgets import (
@@ -50,6 +51,7 @@ class CourtView(arcade.View):
         ]
         for ev_name, fn in self._bindings:
             self.bus.subscribe(ev_name, fn)
+        self._texts_warm = False
         self._refresh_header()
 
     def on_hide_view(self) -> None:
@@ -227,6 +229,8 @@ class CourtView(arcade.View):
         )
 
     def on_update(self, delta_time: float) -> None:
+        if not self._texts_warm:
+            self._texts_warm = warm_objects(self, budget_ms=5.0)
         self.ink_stamp.update(delta_time)
         self._hud_refresh_acc += delta_time
         if self._hud_refresh_acc >= 0.5:

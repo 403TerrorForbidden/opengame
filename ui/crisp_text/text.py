@@ -264,6 +264,10 @@ class CrispTextGpu:
         self._height_val = height
         return height
 
+    def warm(self) -> bool:
+        """Совместимость с warm_objects: GPU-текст создаётся заранее, греть нечего."""
+        return False
+
     def draw(self) -> None:
         if not self._display_text or self._arc is None:
             return

@@ -5,6 +5,7 @@ import arcade
 from controllers.game_flow_ctrl import GameFlowController
 from data.config_loader import get_game_config
 from data.db_manager import DatabaseManager
+from ui.crisp_text import warm_objects
 from ui.texture_loader import TextureLoader
 from ui.views.start_menu_view_build import build_start_menu_widgets
 from ui.widgets import (
@@ -49,6 +50,7 @@ class StartMenuView(arcade.View):
         self.db = db
         self.on_game_started = on_game_started
         self.loader = loader
+        self._texts_warm = False
 
         scr = get_game_config().get("screen", {})
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
@@ -103,6 +105,8 @@ class StartMenuView(arcade.View):
         self._voice_result = voice_recorder.finalize_voice(raw)
 
     def on_update(self, dt: float) -> None:
+        if not self._texts_warm:
+            self._texts_warm = warm_objects(self, budget_ms=5.0)
         if self._voice_thread is None or self._voice_thread.is_alive():
             return
         self._voice_thread = None

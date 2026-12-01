@@ -289,16 +289,31 @@ class CrispTextPil:
             return self.measure_rendered_height()
         return int(lh)
 
-    def _get_cached_texture(self) -> tuple[Any, int, int]:
-        if not self._display_text or arcade is None or Image is None:
-            return None, 0, 0
+    def _anchor_left_bottom(self, lw: int, lh: int) -> tuple[int, int]:
+        if self.anchor_x == "center":
+            left = round(self.x - lw / 2.0)
+        elif self.anchor_x == "right":
+            left = round(self.x - lw)
+        else:
+            left = round(self.x)
 
+        if self.anchor_y == "center":
+            bottom = round(self.y - lh / 2.0)
+        elif self.anchor_y == "top":
+            bottom = round(self.y - lh)
+        elif self.anchor_y == "bottom":
+            bottom = round(self.y)
+        else:
+            bottom = round(self.y - max(3, round(self.font_size * 0.25)))
+        return left, bottom
+
+    def _build_texture_sig(self) -> tuple[tuple, tuple]:
+        """Сигнатура текстуры + контекст рендера (font_path, px_size, scale, wrap_w)."""
         rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
         px_size = _pt_to_px(self.font_size)
         scale = _get_pixel_ratio()
         font_path = resolve_font_path(self.font_name, bold=self.bold, italic=self.italic)
         wrap_w = self._width if (self.multiline and self._width > 0) else 0
-
         sig = (
             self._display_text,
             font_path,
@@ -309,6 +324,55 @@ class CrispTextPil:
             self.multiline,
             round(scale, 2),
         )
+        return sig, (font_path, px_size, scale, wrap_w)
+
+    def _render_texture_entry(self) -> tuple[tuple[Any, int, int], Any, list[tuple[int, int]]]:
+        """Рендерит текущий display-текст в RGBA + arcade.Texture (мимо кэшей)."""
+        _sig, (font_path, px_size, scale, wrap_w) = self._build_texture_sig()
+        img, lw, lh, rows = _render_rgba_text_image(
+            text=self._display_text,
+            font_path=font_path,
+            font_size=self.font_size,
+            px_size=px_size,
+            rgb=(int(self.color[0]), int(self.color[1]), int(self.color[2])),
+            wrap_width=wrap_w if wrap_w > 0 else None,
+            align=self.align,
+            multiline=self.multiline,
+            scale=scale,
+            font_name=self.font_name,
+            bold=self.bold,
+            italic=self.italic,
+        )
+        if img is None:
+            return (None, 0, 0), None, []
+        tex = None
+        try:
+            tex = arcade.Texture(img)
+        except Exception:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            tex = arcade.load_texture(buf)
+        return (tex, lw, lh), img, rows
+
+    def warm(self) -> bool:
+        """Заранее рендерит текстуру текущего текста. True — текстура была холодной."""
+        if not self._display_text or arcade is None or Image is None:
+            return False
+        sig, _ctx = self._build_texture_sig()
+        if self._cached_sig == sig and self._cached_entry is not None:
+            return False
+        cache = _EPHEMERAL_TEXTURE_CACHE if self.ephemeral else _TEXTURE_CACHE
+        if cache.get(sig) is not None:
+            return False
+        self._get_cached_texture()
+        return True
+
+    def _get_cached_texture(self) -> tuple[Any, int, int]:
+        if not self._display_text or arcade is None or Image is None:
+            return None, 0, 0
+
+        sig, _ctx = self._build_texture_sig()
         if self._cached_sig == sig and self._cached_entry is not None:
             return self._cached_entry
 
@@ -319,33 +383,10 @@ class CrispTextPil:
             self._cached_entry = cached
             return cached
 
-        img, lw, lh = _render_rgba_text_image(
-            text=self._display_text,
-            font_path=font_path,
-            font_size=self.font_size,
-            px_size=px_size,
-            rgb=rgb,
-            wrap_width=wrap_w if wrap_w > 0 else None,
-            align=self.align,
-            multiline=self.multiline,
-            scale=scale,
-            font_name=self.font_name,
-            bold=self.bold,
-            italic=self.italic,
-        )
-        if img is None:
+        entry, _img, _rows = self._render_texture_entry()
+        if entry[0] is None:
             return None, 0, 0
 
-        tex = None
-        try:
-            tex = arcade.Texture(img)
-        except Exception:
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            buf.seek(0)
-            tex = arcade.load_texture(buf)
-
-        entry = (tex, lw, lh)
         cache.put(sig, entry)
         self._cached_sig = sig
         self._cached_entry = entry
@@ -362,22 +403,7 @@ class CrispTextPil:
         if tex is None or lw <= 0 or lh <= 0:
             return
 
-        if self.anchor_x == "center":
-            left = round(self.x - lw / 2.0)
-        elif self.anchor_x == "right":
-            left = round(self.x - lw)
-        else:
-            left = round(self.x)
-
-        if self.anchor_y == "center":
-            bottom = round(self.y - lh / 2.0)
-        elif self.anchor_y == "top":
-            bottom = round(self.y - lh)
-        elif self.anchor_y == "bottom":
-            bottom = round(self.y)
-        else:
-            bottom = round(self.y - max(3, round(self.font_size * 0.25)))
-
+        left, bottom = self._anchor_left_bottom(lw, lh)
         rect = arcade.XYWH(left + lw / 2.0, bottom + lh / 2.0, lw, lh)
         params = _get_draw_rect_params()
         kwargs: dict[str, Any] = {}

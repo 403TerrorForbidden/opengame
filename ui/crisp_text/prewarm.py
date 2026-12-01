@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import io
+import time
 
 try:
     import arcade
@@ -33,6 +34,8 @@ from .fonts import (
 )
 from .measure import measure_text_width
 from .render import _render_rgba_text_image
+from .text import CrispTextGpu
+from .text_pil import CrispTextPil
 
 
 def clear_text_cache() -> None:
@@ -87,7 +90,7 @@ def prewarm_text(
     if _TEXTURE_CACHE.get(sig) is not None:
         return False
 
-    img, lw, lh = _render_rgba_text_image(
+    img, lw, lh, _rows = _render_rgba_text_image(
         text=display,
         font_path=font_path,
         font_size=font_size,
@@ -162,3 +165,52 @@ def prewarm_font(
             "ЁЖШЗъь0123 ", font_name=font_name, font_size=size, bold=bold, italic=italic
         )
     return warmed
+
+
+def _iter_crisp_texts(node: Any, seen: set[int], depth: int, out: list[Any]) -> None:
+    if depth > 8 or len(out) >= 512 or node is None:
+        return
+    if isinstance(node, (CrispTextPil, CrispTextGpu)):
+        out.append(node)
+        return
+    if isinstance(node, (str, bytes, bytearray, int, float, bool)):
+        return
+    t = type(node)
+    if getattr(t, "__module__", "").startswith(("arcade", "pyglet")):
+        return
+    if isinstance(node, dict):
+        children = node.values()
+    elif isinstance(node, (list, tuple, set, frozenset)):
+        children = node
+    else:
+        node_dict = getattr(node, "__dict__", None)
+        if not isinstance(node_dict, dict):
+            return
+        if id(node) in seen:
+            return
+        seen.add(id(node))
+        children = node_dict.values()
+    for child in children:
+        _iter_crisp_texts(child, seen, depth + 1, out)
+
+
+def warm_objects(root: Any, budget_ms: float = 6.0) -> bool:
+    """Прогревает все CrispText-тексты, доступные по ссылкам от root, с бюджетом времени.
+
+    Возвращает True, когда холодных текстов не осталось. Вызывайте из on_update или
+    конвейеров прогрева: за кадр рендерится столько текстов, сколько влезает в бюджет,
+    вместо разового шторма PIL-рендеров в первом кадре (фризы на кликах/переходах).
+    """
+    texts: list[Any] = []
+    _iter_crisp_texts(root, set(), 0, texts)
+    if not texts:
+        return True
+    deadline = time.perf_counter() + max(0.0, budget_ms) / 1000.0
+    for t in texts:
+        try:
+            cold = t.warm()
+        except Exception:
+            cold = False
+        if cold and time.perf_counter() > deadline:
+            return False
+    return True

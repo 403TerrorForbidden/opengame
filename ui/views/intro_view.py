@@ -1,6 +1,7 @@
 import arcade
 
 from core.audio_manager import AudioManager
+from ui.crisp_text import warm_objects
 from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
@@ -47,6 +48,7 @@ class IntroCutsceneView(arcade.View):
         self.slide_idx = 0
         self.alpha = 0.0
         self.tex_loaded_for_slide = False
+        self._texts_warm = False
 
         scr = get_game_config().get("screen", {})
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
@@ -145,6 +147,8 @@ class IntroCutsceneView(arcade.View):
         self.on_finish()
 
     def on_update(self, delta_time: float) -> None:
+        if not self._texts_warm:
+            self._texts_warm = warm_objects(self, budget_ms=5.0)
         self.loader.poll_ready()
         self._try_bind_slide_texture()
         if self.alpha < 255.0:

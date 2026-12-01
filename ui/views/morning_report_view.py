@@ -5,7 +5,7 @@ from core.entities import GameState
 from core.rules import get_ritual_stage_info
 from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
-from ui.crisp_text import CrispText, RevealText, wrap_text_by_pixel_width
+from ui.crisp_text import CrispText, RevealText, warm_objects, wrap_text_by_pixel_width
 from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
@@ -133,6 +133,7 @@ class MorningReportView(arcade.View):
         )
         self._page_display_len = 0
         self._last_shown_int = -1
+        self._texts_warm = False
 
         lines = state.night_log if state.night_log else ["Ночь прошла без происшествий."]
         joined = "\n".join(f"• {ln}" for ln in lines)
@@ -313,6 +314,8 @@ class MorningReportView(arcade.View):
         self._sync_page_label()
 
     def on_update(self, delta_time: float) -> None:
+        if not self._texts_warm:
+            self._texts_warm = warm_objects(self, budget_ms=4.0)
         if self._is_typing:
             self.shown_chars = min(
                 float(self._page_display_len),

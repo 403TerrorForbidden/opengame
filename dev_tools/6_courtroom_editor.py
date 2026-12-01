@@ -131,6 +131,24 @@ class CourtroomDocument:
         self.residents[char_id]["x"] = round(float(x), 1)
         self.residents[char_id]["y"] = round(float(y), 1)
 
+    def move_resident(self, char_id: str, dx: float, dy: float, record_undo: bool = True) -> None:
+        if char_id not in self.residents:
+            return
+        if record_undo:
+            self.push_undo()
+        entry = self.residents[char_id]
+        entry["x"] = round(float(entry.get("x", 0.0)) + dx, 1)
+        entry["y"] = round(float(entry.get("y", 0.0)) + dy, 1)
+
+    def move_ui_guide(self, guide_id: str, dx: float, dy: float, record_undo: bool = True) -> None:
+        guide = self.court_ui.get(guide_id)
+        if not isinstance(guide, (list, tuple)) or len(guide) < 2:
+            return
+        if record_undo:
+            self.push_undo()
+        guide[0] = round(float(guide[0]) + dx, 1)
+        guide[1] = round(float(guide[1]) + dy, 1)
+
     def scale_resident(self, char_id: str, delta: float) -> float:
         if char_id not in self.residents:
             return 0.4

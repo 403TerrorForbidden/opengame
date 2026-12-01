@@ -1,0 +1,40 @@
+name: Tests and Architecture
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install system libraries for pyglet/arcade
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libglu1-mesa libxkbcommon0
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-test.txt
+
+      - name: Architecture contracts (import-linter)
+        run: lint-imports
+
+      - name: Tests (gating subset, headless-safe)
+        run: python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/test_data.py --ignore=tests/test_full_pipeline.py
+
+      - name: Tests (GL-dependent files, non-blocking)
+        run: python -m pytest tests/test_data.py tests/test_full_pipeline.py -q -p no:cacheprovider
+        continue-on-error: true

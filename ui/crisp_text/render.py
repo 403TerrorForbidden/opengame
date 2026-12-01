@@ -1,9 +1,18 @@
 """
-Низкоуровневый рендер текста: 2x суперсэмплинг FreeType + Ланцош-даунсэмплинг."""
+Низкоуровневый рендер текста: 2x суперсэмплинг FreeType + Ланцош-даунсэмплинг.
+
+Помимо готового RGBA здесь живёт чистая геометрия блока (compute_reveal_geometry):
+строки, их hi-res отступы и диапазоны строк в пикселях цели. Её использует
+печатная машинка (RevealText), чтобы scissor-клипом открывать область уже
+напечатанных символов того же самого блока — раскладка клипа гарантированно
+совпадает с отрисованным кадром, потому что обе стороны считаются из одного
+и того же _prepare_hi_layout.
+"""
 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -19,35 +28,70 @@ from .measure import wrap_text_by_pixel_width
 SS = 2.0
 
 
-def _render_rgba_text_image(
+@dataclass(frozen=True)
+class RevealGeometry:
+    """Чистая (PIL-only) геометрия отрисованного текстового блока.
+
+    lines       — строки ровно в том виде, в каком их отрисовал рендер;
+    tx_hi       — x начала каждой строки на hi-res холсте (пиксели холста);
+    rows        — (y0, y1) каждой строки в пикселях целевого изображения;
+    target_w/h  — размер целевого изображения (после даунсэмплинга);
+    logical_w/h — размер, которым блок рисуется на экране (логические пиксели).
+    """
+
+    font: Any
+    scaled_px: int
+    lines: tuple[str, ...]
+    tx_hi: tuple[int, ...]
+    rows: tuple[tuple[int, int], ...]
+    target_w: int
+    target_h: int
+    logical_w: int
+    logical_h: int
+
+
+@dataclass
+class _HiLayout:
+    """Промежуточная hi-res раскладка блока (общая для рендера и геометрии)."""
+
+    font: Any
+    scaled_px: int
+    hi_scale: float
+    pad_x: int
+    pad_y: int
+    lines: list[str]
+    line_widths: list[int]
+    tx: list[int]
+    hi_w: int
+    hi_h: int
+    ascent: int
+    descent: int
+    line_h: int
+    step_y: int
+
+
+def _prepare_hi_layout(
     text: str,
     font_path: Path | None,
     font_size: int,
     px_size: int,
-    rgb: tuple[int, int, int],
+    scale: float,
     wrap_width: int | None,
     align: str,
     multiline: bool,
-    scale: float,
     font_name: str | tuple[str, ...] | list[str] | None,
     bold: bool,
     italic: bool,
-) -> tuple[Any, int, int, list[tuple[int, int]]]:
-    """Рендерит советский шрифт с 2x суперсэмплингом в L-маску FreeType и чистый RGBA.
-
-    Возвращает (RGBA-картинка, логическая ширина, логическая высота, диапазоны строк):
-    диапазоны строк — пары (y0, y1) в пикселях цели для каждой строки (сверху вниз),
-    используются для покадровой обрезки готового блока без перерендера (печатающая машинка).
-    """
+) -> _HiLayout | None:
+    """Считает раскладку строк на hi-res холсте (единственный источник правды)."""
     if Image is None or ImageDraw is None or not hasattr(Image, "new"):
-        return None, 0, 0, []
+        return None
 
-    ss = SS
-    hi_scale = scale * ss
+    hi_scale = scale * SS
     scaled_px = max(24, round(px_size * hi_scale))
     font = _load_pil_font(font_path, scaled_px)
     if font is None:
-        return None, 0, 0, []
+        return None
 
     if multiline and wrap_width and wrap_width > 0:
         lines = wrap_text_by_pixel_width(
@@ -89,24 +133,147 @@ def _render_rgba_text_image(
     hi_w = max(8, base_img_w + pad_x * 2)
     hi_h = max(8, pad_y * 2 + ascent + descent + max(0, len(lines) - 1) * step_y)
 
-    target_w = max(4, math.ceil(hi_w / ss))
-    target_h = max(4, math.ceil(hi_h / ss))
+    tx: list[int] = []
+    for idx in range(len(lines)):
+        lw = line_widths[idx]
+        if align == "center":
+            tx.append(max(pad_x, (hi_w - lw) // 2))
+        elif align == "right":
+            tx.append(max(pad_x, hi_w - pad_x - lw))
+        else:
+            tx.append(pad_x)
+
+    return _HiLayout(
+        font=font,
+        scaled_px=scaled_px,
+        hi_scale=hi_scale,
+        pad_x=pad_x,
+        pad_y=pad_y,
+        lines=lines,
+        line_widths=line_widths,
+        tx=tx,
+        hi_w=hi_w,
+        hi_h=hi_h,
+        ascent=ascent,
+        descent=descent,
+        line_h=line_h,
+        step_y=step_y,
+    )
+
+
+def _dims_and_rows(
+    layout: _HiLayout, scale: float
+) -> tuple[int, int, int, int, list[tuple[int, int]]]:
+    """Целевые и логические размеры холста + диапазоны строк (сверху вниз)."""
+    hi_w, hi_h = layout.hi_w, layout.hi_h
+    target_w = max(4, math.ceil(hi_w / SS))
+    target_h = max(4, math.ceil(hi_h / SS))
     logical_w = max(2, math.ceil(target_w / scale))
     logical_h = max(2, math.ceil(target_h / scale))
+
+    rows: list[tuple[int, int]] = []
+    for idx in range(len(layout.lines)):
+        top_hi = layout.pad_y + idx * layout.step_y
+        bottom_hi = min(hi_h, top_hi + layout.line_h)
+        y0 = max(0, min(target_h, int(top_hi // SS)))
+        y1 = max(y0 + 1, min(target_h, int(-(-bottom_hi // SS))))
+        rows.append((y0, y1))
+    return target_w, target_h, logical_w, logical_h, rows
+
+
+def compute_reveal_geometry(
+    text: str,
+    font_path: Path | None,
+    font_size: int,
+    px_size: int,
+    scale: float,
+    wrap_width: int | None,
+    align: str,
+    multiline: bool,
+    font_name: str | tuple[str, ...] | list[str] | None,
+    bold: bool,
+    italic: bool,
+) -> RevealGeometry | None:
+    """Чистая геометрия блока — та же раскладка, по которой рендер рисует кадр."""
+    layout = _prepare_hi_layout(
+        text,
+        font_path,
+        font_size,
+        px_size,
+        scale,
+        wrap_width,
+        align,
+        multiline,
+        font_name,
+        bold,
+        italic,
+    )
+    if layout is None:
+        return None
+    target_w, target_h, logical_w, logical_h, rows = _dims_and_rows(layout, scale)
+    return RevealGeometry(
+        font=layout.font,
+        scaled_px=layout.scaled_px,
+        lines=tuple(layout.lines),
+        tx_hi=tuple(layout.tx),
+        rows=tuple(rows),
+        target_w=target_w,
+        target_h=target_h,
+        logical_w=logical_w,
+        logical_h=logical_h,
+    )
+
+
+def _render_rgba_text_image(
+    text: str,
+    font_path: Path | None,
+    font_size: int,
+    px_size: int,
+    rgb: tuple[int, int, int],
+    wrap_width: int | None,
+    align: str,
+    multiline: bool,
+    scale: float,
+    font_name: str | tuple[str, ...] | list[str] | None,
+    bold: bool,
+    italic: bool,
+) -> tuple[Any, int, int, list[tuple[int, int]]]:
+    """
+    Рендерит советский шрифт с 2x суперсэмплингом в L-маску FreeType и чистый RGBA.
+
+    Возвращает (RGBA-картинка, логическая ширина, логическая высота, диапазоны строк):
+    диапазоны строк — пары (y0, y1) в пикселях цели для каждой строки (сверху вниз).
+    """
+    layout = _prepare_hi_layout(
+        text,
+        font_path,
+        font_size,
+        px_size,
+        scale,
+        wrap_width,
+        align,
+        multiline,
+        font_name,
+        bold,
+        italic,
+    )
+    if layout is None:
+        return None, 0, 0, []
+
+    target_w, target_h, logical_w, logical_h, line_rows = _dims_and_rows(layout, scale)
+    font = layout.font
+    hi_w, hi_h = layout.hi_w, layout.hi_h
+    pad_x, pad_y = layout.pad_x, layout.pad_y
+    step_y = layout.step_y
+    lines = layout.lines
 
     mask = Image.new("L", (hi_w, hi_h), 0)
     draw = ImageDraw.Draw(mask)
     for idx, ln in enumerate(lines):
         if not ln:
             continue
-        lw = line_widths[idx]
-        if align == "center":
-            tx = max(pad_x, (hi_w - lw) // 2)
-        elif align == "right":
-            tx = max(pad_x, hi_w - pad_x - lw)
-        else:
-            tx = pad_x
-        baseline_y = pad_y + ascent + idx * step_y
+        tx = layout.tx[idx]
+        baseline_y = pad_y + layout.ascent + idx * step_y
         try:
             draw.text((tx, baseline_y), ln, fill=255, font=font, anchor="ls")
         except Exception:
@@ -117,11 +284,4 @@ def _render_rgba_text_image(
     rgba = Image.new("RGBA", (target_w, target_h), (int(rgb[0]), int(rgb[1]), int(rgb[2]), 0))
     rgba.putalpha(mask_final)
 
-    line_rows: list[tuple[int, int]] = []
-    for idx in range(len(lines)):
-        top_hi = pad_y + idx * step_y
-        bottom_hi = min(hi_h, top_hi + line_h)
-        y0 = max(0, min(target_h, int(top_hi // ss)))
-        y1 = max(y0 + 1, min(target_h, int(-(-bottom_hi // ss))))
-        line_rows.append((y0, y1))
     return rgba, logical_w, logical_h, line_rows

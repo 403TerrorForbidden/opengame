@@ -1,20 +1,21 @@
 """
-Печатающая машинка поверх PIL-рендера.
+Печатающая машинка поверх PIL-рендера без перерендеров.
 
-Страница рендерится целиком один раз (prepare): каждый шаг печати лишь вырезает
-горизонтальную полосу текущей строки из готового блока (PIL crop + маленькая
-GPU-текстура). Вёрстка, позиции и переносы символов всегда совпадают с финальным
-кадром — дрожание исключено по построению, а стоимость шага на порядки ниже
-полного PIL-рендера (2x суперсэмплинг + Ланцош). Никаких scissor-ножниц и карт символов.
+Полный блок рендерится один раз (prepare). Во время печати рисуется та же самая
+GPU-текстура, что и в финальном кадре, но GL-scissor открывает только область
+уже напечатанных символов: сплошную зону завершённых строк и узкую зону текущей
+строки до последнего напечатанного символа. Пиксели кадра печати совпадают с
+финальными по построению — дрожание, растяжение и перерендеры исключены,
+стоимость шага печати — два scissor-прямоугольника и два квадра.
 
-Если блок ещё не подготовлен (prepare не вызывался), шаг печати падает обратно
-на штатный путь CrispTextPil: префиксы кэшируются в изолированном эфемерном пуле,
-чтобы не вытеснять текстуры постоянного UI.
+Если блок ещё не подготовлен (prepare не вызывался) или scissor недоступен,
+шаг печати падает обратно на штатный путь CrispTextPil: префиксные кадры
+кэшируются в изолированном эфемерном пуле.
 """
 
 from __future__ import annotations
 
-import io
+import math
 from typing import Any
 
 try:
@@ -28,13 +29,30 @@ except ImportError:  # pragma: no cover
     Image = None  # type: ignore
 
 from .caches import _TEXTURE_CACHE, _get_draw_rect_params, _get_pixel_ratio
+from .render import SS, compute_reveal_geometry
 from .text_pil import CrispTextPil
+
+_GL_MODULE: Any = None
+_GL_LOOKUP_DONE = False
+_SCISSOR_BROKEN = False
+
+
+def _get_gl_module() -> Any:
+    """pyglet.gl один раз за процесс; None — если scissor недоступен."""
+    global _GL_MODULE, _GL_LOOKUP_DONE
+    if not _GL_LOOKUP_DONE:
+        _GL_LOOKUP_DONE = True
+        try:
+            from pyglet.gl import gl as glmod
+
+            _GL_MODULE = glmod if hasattr(glmod, "glScissor") else None
+        except Exception:
+            _GL_MODULE = None
+    return _GL_MODULE
 
 
 class RevealText(CrispTextPil):
-    """CrispTextPil с посимвольным появлением текста (эффект печатающей машинки)."""
-
-    _PIECE_CACHE_MAX = 320
+    """CrispTextPil с посимвольным появлением текста (эффект печатной машинки)."""
 
     def __init__(
         self,
@@ -61,11 +79,10 @@ class RevealText(CrispTextPil):
         self._reveal_n = 0
         self._progress = 0.0
         self._chars_per_sec = max(1.0, float(chars_per_sec))
-        self._full_img: Any = None
-        self._full_lw = 0
-        self._full_lh = 0
-        self._full_rows: list[tuple[int, int]] = []
-        self._piece_cache: dict[int, tuple[Any, int, int]] = {}
+        self._geo = None
+        self._geo_sig: tuple | None = None
+        self._full_entry: tuple[Any, int, int] | None = None
+        self._prefix_x_cache: dict[tuple[int, int], float] = {}
         super().__init__(
             text,
             x,
@@ -114,11 +131,10 @@ class RevealText(CrispTextPil):
         self._restart_reveal()
 
     def _reset_full_render(self) -> None:
-        self._full_img = None
-        self._full_lw = 0
-        self._full_lh = 0
-        self._full_rows = []
-        self._piece_cache.clear()
+        self._geo = None
+        self._geo_sig = None
+        self._full_entry = None
+        self._prefix_x_cache.clear()
 
     def _restart_reveal(self) -> None:
         self._progress = 0.0
@@ -151,97 +167,182 @@ class RevealText(CrispTextPil):
         if n > self._reveal_n:
             self.reveal(n)
 
-    def prepare(self) -> None:
-        """Рендерит полный блок заранее: текстура в общий кэш, картинка — для обрезки."""
-        if not self._full_display:
-            return
-        if self._full_img is not None:
-            return
-        if arcade is None or Image is None:
-            return
-        saved_display = self._display_text
+    def _full_texture_sig(self) -> tuple:
+        """Сигнатура текстуры полного блока (независимо от текущего префикса)."""
+        saved = self._display_text
         self._display_text = self._full_display
         try:
-            entry, img, rows = self._render_texture_entry()
-            if entry[0] is None or img is None:
-                return
-            sig, _ctx = self._build_texture_sig()
+            return self._build_texture_sig()[0]
         finally:
-            self._display_text = saved_display
-        self._full_img = img
-        self._full_lw = entry[1]
-        self._full_lh = entry[2]
-        self._full_rows = rows
-        if _TEXTURE_CACHE.get(sig) is None:
-            _TEXTURE_CACHE.put(sig, entry)
+            self._display_text = saved
+
+    def prepare(self) -> None:
+        """Рендерит полный блок заранее: текстура — в общий кэш, геометрия — для клипа."""
+        if not self._full_display or arcade is None or Image is None:
+            return
+        saved = self._display_text
+        self._display_text = self._full_display
+        try:
+            sig, (font_path, px_size, scale, wrap_w) = self._build_texture_sig()
+            if self._geo is not None and self._geo_sig == sig:
+                return
+            entry, _img, _rows = self._render_texture_entry()
+            if entry[0] is None:
+                return
+            geo = compute_reveal_geometry(
+                text=self._full_display,
+                font_path=font_path,
+                font_size=self.font_size,
+                px_size=px_size,
+                scale=scale,
+                wrap_width=wrap_w if wrap_w > 0 else None,
+                align=self.align,
+                multiline=self.multiline,
+                font_name=self.font_name,
+                bold=self.bold,
+                italic=self.italic,
+            )
+            if _TEXTURE_CACHE.get(sig) is None:
+                _TEXTURE_CACHE.put(sig, entry)
+        finally:
+            self._display_text = saved
+        if geo is None:
+            return
+        self._geo = geo
+        self._geo_sig = sig
+        self._full_entry = entry
+        self._prefix_x_cache.clear()
 
     def warm(self) -> bool:
         """Прогрев для warm_objects: готовит полный блок один раз. True — был холодным."""
-        if not self._full_display or self._full_img is not None:
+        if not self._full_display or arcade is None or Image is None:
+            return False
+        if self._geo is not None and self._geo_sig == self._full_texture_sig():
             return False
         self.prepare()
         return True
 
     def _locate_reveal(self, n: int) -> tuple[int, int]:
+        lines = self._geo.lines if self._geo is not None else tuple(self._full_display.split("\n"))
         remaining = n
-        lines = self._full_display.split("\n")
         for idx, ln in enumerate(lines):
             if remaining <= len(ln):
                 return idx, remaining
             remaining -= len(ln) + 1
         return max(0, len(lines) - 1), max(0, len(lines[-1]) if lines else 0)
 
-    def _piece_texture(self, n: int) -> tuple[Any, int, int] | None:
-        if arcade is None or Image is None:
-            return None
-        line_idx, _chars = self._locate_reveal(n)
-        if line_idx >= len(self._full_rows):
-            return None
-        y0, y1 = self._full_rows[line_idx]
-        piece = self._piece_cache.get(n)
-        if piece is not None:
-            return piece
+    def _prefix_width_hi(self, line_idx: int, chars: int) -> float:
+        """Ширина напечатанного префикса строки в hi-res пикселях (тот же шрифт)."""
+        key = (line_idx, chars)
+        w = self._prefix_x_cache.get(key)
+        if w is not None:
+            return w
+        geo = self._geo
+        line = geo.lines[line_idx]
         try:
-            img = self._full_img.crop((0, y0, self._full_img.width, y1))
+            w = float(geo.font.getlength(line[:chars]))
         except Exception:
-            return None
-        tex = None
-        try:
-            tex = arcade.Texture(img)
-        except Exception:
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            buf.seek(0)
-            tex = arcade.load_texture(buf)
-        piece = (tex, y1 - y0, y1)
-        if len(self._piece_cache) >= self._PIECE_CACHE_MAX:
-            self._piece_cache.clear()
-        self._piece_cache[n] = piece
-        return piece
+            w = chars * geo.scaled_px * 0.55
+        if len(self._prefix_x_cache) > 4096:
+            self._prefix_x_cache.clear()
+        self._prefix_x_cache[key] = w
+        return w
 
-    def _draw_revealed_piece(self) -> bool:
-        piece = self._piece_texture(self._reveal_n)
-        if piece is None:
+    def _compute_clip_regions(self, n: int) -> list[tuple[float, float, float, float]]:
+        """Прямоугольники открытой области (x, y, w, h) в логических единицах блока.
+
+        Отсчёт от лево-нижнего угла блока, снизу вверх. Первая зона — завершённые
+        строки целиком, вторая — текущая строка до последнего напечатанного символа.
+        """
+        geo = self._geo
+        if geo is None or n <= 0 or not geo.rows:
+            return []
+        line_idx, chars = self._locate_reveal(n)
+        if line_idx >= len(geo.rows):
+            return []
+        tw, th = geo.target_w, geo.target_h
+        lw, lh = geo.logical_w, geo.logical_h
+        if tw <= 0 or th <= 0 or lw <= 0 or lh <= 0:
+            return []
+
+        def y_from_top(y_t: float) -> float:
+            return y_t * lh / th
+
+        regions: list[tuple[float, float, float, float]] = []
+
+        y_cur_top_l = y_from_top(geo.rows[line_idx][0])
+        if y_cur_top_l > 0:
+            regions.append((0.0, lh - y_cur_top_l, float(lw), y_cur_top_l))
+
+        y0t, y1t = geo.rows[line_idx]
+        top_l = y_from_top(y0t)
+        bot_l = y_from_top(y1t)
+        h_l = bot_l - top_l
+        if h_l > 0 and chars > 0:
+            tx_hi = geo.tx_hi[line_idx]
+            x0_t = max(0, int(tx_hi // SS) - 1)
+            if chars >= len(geo.lines[line_idx]):
+                x1_t = tw
+            else:
+                w_hi = self._prefix_width_hi(line_idx, chars)
+                x1_t = min(tw, int(math.ceil((tx_hi + w_hi) / SS)))
+            if x1_t > x0_t:
+                x_l = x0_t * lw / tw
+                w_l = (x1_t - x0_t) * lw / tw
+                regions.append((x_l, lh - bot_l, w_l, h_l))
+        return regions
+
+    def _draw_clipped(self) -> bool:
+        """Рисует полный блок, открывая scissor-клипом только напечатанную область."""
+        global _SCISSOR_BROKEN
+        if arcade is None or self._full_entry is None or self._geo is None:
             return False
-        tex, ph, y1 = piece
-        if tex is None or ph <= 0 or self._full_lw <= 0 or self._full_lh <= 0:
+        tex, lw, lh = self._full_entry
+        if tex is None or lw <= 0 or lh <= 0:
+            return False
+        gl = _get_gl_module()
+        if gl is None or _SCISSOR_BROKEN:
+            return False
+        regions = self._compute_clip_regions(self._reveal_n)
+        if not regions:
             return False
         alpha = int(self.color[3]) if len(self.color) >= 4 else 255
         if alpha <= 0:
             return True
-        left, bottom = self._anchor_left_bottom(self._full_lw, self._full_lh)
-        piece_bottom = bottom + (self._full_lh - y1)
-        rect = arcade.XYWH(
-            left + self._full_lw / 2.0, piece_bottom + ph / 2.0, self._full_lw, ph
-        )
+        left, bottom = self._anchor_left_bottom(lw, lh)
+        ratio = _get_pixel_ratio()
         params = _get_draw_rect_params()
         kwargs: dict[str, Any] = {}
         if "alpha" in params:
             kwargs["alpha"] = alpha
         if "pixelated" in params and _get_pixel_ratio() <= 1.05:
             kwargs["pixelated"] = True
-        arcade.draw_texture_rect(tex, rect, **kwargs)
-        return True
+        rect = arcade.XYWH(left + lw / 2.0, bottom + lh / 2.0, lw, lh)
+        scissor_on = False
+        try:
+            for rx, ry, rw, rh in regions:
+                if rw <= 0 or rh <= 0:
+                    continue
+                px = int(math.floor((left + rx) * ratio))
+                py = int(math.floor((bottom + ry) * ratio))
+                pw = int(math.ceil(rw * ratio))
+                ph = int(math.ceil(rh * ratio))
+                if pw <= 0 or ph <= 0:
+                    continue
+                if not scissor_on:
+                    gl.glEnable(gl.GL_SCISSOR_TEST)
+                    scissor_on = True
+                gl.glScissor(px, py, pw, ph)
+                arcade.draw_texture_rect(tex, rect, **kwargs)
+            return True
+        except Exception:
+            return False
+        finally:
+            if scissor_on:
+                try:
+                    gl.glDisable(gl.GL_SCISSOR_TEST)
+                except Exception:
+                    _SCISSOR_BROKEN = True
 
     @property
     def text(self) -> str:
@@ -281,7 +382,12 @@ class RevealText(CrispTextPil):
         if total <= 0 or self._reveal_n <= 0:
             return
         self.ephemeral = self._reveal_n < total
-        if self._reveal_n < total and self._full_img is not None and self._full_rows:
-            if self._draw_revealed_piece():
+        if self._reveal_n >= total:
+            self._display_text = self._full_display
+            super().draw()
+            return
+        if self._geo is not None and self._full_entry is not None:
+            if self._geo_sig == self._full_texture_sig() and self._draw_clipped():
                 return
+        self._display_text = self._full_display[: self._reveal_n]
         super().draw()

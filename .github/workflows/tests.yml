@@ -7,8 +7,36 @@ on:
     branches: [main]
 
 jobs:
-  tests:
+  headless:
+    name: Headless tests + architecture (gating)
     runs-on: ubuntu-latest
+    env:
+      FORCE_HEADLESS_STUBS: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-test.txt
+
+      - name: Architecture contracts (import-linter)
+        run: lint-imports
+
+      - name: Tests (gating subset, arcade stubbed)
+        run: python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/test_data.py --ignore=tests/test_full_pipeline.py
+
+  gl:
+    name: GL-dependent tests (experimental)
+    runs-on: ubuntu-latest
+    continue-on-error: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,12 +57,5 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-test.txt
 
-      - name: Architecture contracts (import-linter)
-        run: lint-imports
-
-      - name: Tests (gating subset, headless-safe)
-        run: python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/test_data.py --ignore=tests/test_full_pipeline.py
-
-      - name: Tests (GL-dependent files, non-blocking)
+      - name: GL-dependent tests
         run: python -m pytest tests/test_data.py tests/test_full_pipeline.py -q -p no:cacheprovider
-        continue-on-error: true

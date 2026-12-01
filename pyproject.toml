@@ -18,11 +18,54 @@ ignore_missing_imports = true
 
 [tool.importlinter]
 root_packages = ["ui", "controllers", "core", "data"]
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "Layers"
 type = "layers"
-layers = ["ui", "controllers", "core", "data"]
+layers = ["ui", "controllers", "data", "core"]
+# ВРЕМЕННЫЕ послабления: цикл core <-> data (игровой контент в data-слое).
+# Полный список сжигается в рамках рефакторинга Фазы 1 (переезд контента в core/content).
+ignore_imports = [
+    "core.dialogue.arc_handler -> data.dialogues",
+    "core.dialogue.engine -> data.dialogues",
+    "core.dialogue.memory -> data.dialogues",
+    "core.dialogue.memory -> data.dialogues.topics",
+    "core.dialogue.special_topics -> data.dialogues",
+    "core.dialogue.topics -> data.dialogues",
+    "core.night.cult_actions -> data.dialogue_db",
+    "core.night.gromov_story -> data.dialogue_db",
+    "core.night.story_director -> data.dialogues",
+    "core.rules.endings -> data.config_defaults",
+    "core.rules.endings -> data.config_loader",
+    "core.rules.endings -> data.dialogues",
+    "core.rules.raid_rules -> data.config_loader",
+    "core.voice_recorder -> data.config_loader",
+    "core.world.generator -> data.dialogues",
+    "core.world.generator -> data.roster_db",
+]
+
+[[tool.importlinter.contracts]]
+name = "Data не зависит от UI и контроллеров"
+type = "forbidden"
+source_modules = ["data"]
+forbidden_modules = ["ui", "controllers"]
+
+[[tool.importlinter.contracts]]
+name = "Controllers не зависят от UI"
+type = "forbidden"
+source_modules = ["controllers"]
+forbidden_modules = ["ui"]
+
+[[tool.importlinter.contracts]]
+name = "Core не зависит от графического движка и хранилища"
+type = "forbidden"
+source_modules = ["core"]
+forbidden_modules = ["arcade", "PIL", "sqlite3"]
+ignore_imports = [
+    "core.audio.manager -> arcade",
+    "core.audio.synth -> arcade",
+]
 
 [tool.vulture]
 paths = ["ui", "controllers", "core", "data", "main.py"]

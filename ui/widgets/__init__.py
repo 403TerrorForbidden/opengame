@@ -6,7 +6,8 @@ from ui.crisp_text import (
     measure_text_width,
     wrap_text_by_pixel_width,
 )
-from ui.widgets.controls import HoverTooltip, TypewriterActionItem, UIButton
+from ui.widgets.action_item import TypewriterActionItem
+from ui.widgets.button import UIButton
 from ui.widgets.dialogue_box import (
     AchievementBanner,
     InkStampEffect,
@@ -41,6 +42,7 @@ from ui.widgets.primitives import (
     draw_star,
     draw_trust_bar,
 )
+from ui.widgets.tooltip import HoverTooltip
 
 __all__ = [
     "AchievementBanner",

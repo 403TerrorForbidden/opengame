@@ -1,17 +1,16 @@
 """
 Единый журнал дела № 14/86: координатор 5 вкладок с ярлычками и JSON-настройкой геометрии."""
 
+from typing import TYPE_CHECKING
+
 import arcade
 
 from controllers.desk_and_evening_ctrl import DeskAndEveningController
 from core.entities import GameState
 from core.rules import find_contradiction_pairs_for_char
 from data.config_loader import get_ui_layout_section
-from ui.notebook.board_tab import BoardTabView
-from ui.notebook.dossier_tab import DossierTabView
-from ui.notebook.facts_tab import FactsTabView
-from ui.notebook.gromov_tab import GromovTabView
-from ui.notebook.leads_tab import LeadsTabView
+from ui.notebook.interaction import NotebookInteraction
+from ui.notebook.tabs_access import NotebookTabAccess
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -26,6 +25,13 @@ from ui.widgets import (
     draw_stamp_oval,
 )
 
+if TYPE_CHECKING:
+    from ui.notebook.board_tab import BoardTabView
+    from ui.notebook.dossier_tab import DossierTabView
+    from ui.notebook.facts_tab import FactsTabView
+    from ui.notebook.gromov_tab import GromovTabView
+    from ui.notebook.leads_tab import LeadsTabView
+
 
 def _rect4(val, default: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
     if isinstance(val, (list, tuple)) and len(val) >= 4:
@@ -33,7 +39,7 @@ def _rect4(val, default: tuple[int, int, int, int]) -> tuple[int, int, int, int]
     return default
 
 
-class NotebookOverlay:
+class NotebookOverlay(NotebookTabAccess, NotebookInteraction):
     """Единый журнал дела № 14/86: 5 вкладок с ярлычками, досье, записки Громова, печать РОВД и подсказки."""
 
     def __init__(
@@ -161,100 +167,6 @@ class NotebookOverlay:
         self.char_texts: list[CrispText] = []
         self.dossier_char_btns: list[TypewriterActionItem] = []
 
-    # --- Ленивые вкладки --------------------------------------------------
-    @property
-    def dossier_tab(self) -> DossierTabView:
-        if self._dossier_tab is None:
-            self._dossier_tab = DossierTabView(
-                self.screen_w, self.screen_h, auto_contradict_rect=self._auto_rect
-            )
-        return self._dossier_tab
-
-    @property
-    def leads_tab(self) -> LeadsTabView:
-        if self._leads_tab is None:
-            self._leads_tab = LeadsTabView(self.screen_w, self.screen_h)
-        return self._leads_tab
-
-    @property
-    def board_tab(self) -> BoardTabView:
-        if self._board_tab is None:
-            self._board_tab = BoardTabView(self.screen_w, self.screen_h)
-        return self._board_tab
-
-    @property
-    def gromov_tab(self) -> GromovTabView:
-        if self._gromov_tab is None:
-            self._gromov_tab = GromovTabView(self.screen_w, self.screen_h)
-        return self._gromov_tab
-
-    @property
-    def facts_tab(self) -> FactsTabView:
-        if self._facts_tab is None:
-            self._facts_tab = FactsTabView(
-                self.screen_w,
-                self.screen_h,
-                compare_btn_rect=self._compare_rect,
-                tooltip_bg_rect=self._tooltip_rect,
-            )
-        return self._facts_tab
-
-    # --- Совместимые прокси для существующих тестов и контроллеров ---
-    @property
-    def fact_buttons(self):
-        return self.facts_tab.fact_buttons
-
-    @property
-    def scroll_up_btn(self):
-        return self.facts_tab.scroll_up_btn
-
-    @property
-    def scroll_down_btn(self):
-        return self.facts_tab.scroll_down_btn
-
-    @property
-    def facts_filter_btn(self):
-        return self.facts_tab.facts_filter_btn
-
-    @property
-    def compare_btn(self):
-        return self.facts_tab.compare_btn
-
-    @property
-    def tag_btns(self):
-        return self.dossier_tab.tag_btns
-
-    @property
-    def dos_sub_btns(self):
-        return self.dossier_tab.dos_sub_btns
-
-    @property
-    def auto_contradict_btn(self):
-        return self.dossier_tab.auto_contradict_btn
-
-    @property
-    def gromov_ch_btns(self):
-        return self.gromov_tab.ch_btns
-
-    @property
-    def gromov_ch_title(self):
-        return self.gromov_tab.ch_title
-
-    @property
-    def gromov_ch_body(self):
-        return self.gromov_tab.ch_body
-
-    @property
-    def dossier_body(self):
-        return self.dossier_tab.dossier_body
-
-    @property
-    def dossier_facts_body(self):
-        return self.dossier_tab.dossier_facts_body
-
-    @property
-    def dossier_facts_header(self):
-        return self.dossier_tab.dossier_facts_header
 
     def mark_dirty(self) -> None:
         """Отметить изменение данных — полная пересборка произойдёт в draw()."""
@@ -380,139 +292,6 @@ class NotebookOverlay:
             self.scroll_offset,
             self.selected_fact_ids,
         )
-
-    def on_mouse_motion(self, x: float, y: float) -> None:
-        self.close_btn.on_mouse_motion(x, y)
-        hover_items: list = [self.close_btn]
-        extras: list[tuple[CrispText, tuple[float, float, float, float]]] = [
-            (self.header_text, (56, self.screen_h - 68, self.screen_w - 290, self.screen_h - 36)),
-        ]
-        if self.active_tab == "facts":
-            hover_items.extend(self.facts_tab.on_mouse_motion(x, y, self.dossier_char_btns))
-        elif self.active_tab == "dossier":
-            h_items, h_extras = self.dossier_tab.on_mouse_motion(x, y, self.dossier_char_btns)
-            hover_items.extend(h_items)
-            extras.extend(h_extras)
-        elif self.active_tab == "leads":
-            h_items, h_extras = self.leads_tab.on_mouse_motion(x, y)
-            hover_items.extend(h_items)
-            extras.extend(h_extras)
-        elif self.active_tab == "board":
-            extras.extend(self.board_tab.get_hover_extras())
-        elif self.active_tab == "gromov":
-            h_items, h_extras = self.gromov_tab.on_mouse_motion(x, y)
-            hover_items.extend(h_items)
-            extras.extend(h_extras)
-
-        self.tooltip.update_from_items(hover_items, x, y, extra_texts=extras)
-
-    def on_mouse_press(self, x: float, y: float) -> bool:
-        if self.close_btn.contains(x, y):
-            return True
-        tab_y0, tab_y1 = self._tabs_y, self._tabs_y + self._tab_h + 4
-        if tab_y0 <= y <= tab_y1:
-            for aid, tx, tw, _lbl in self._tab_specs:
-                if tx <= x <= tx + tw:
-                    self.active_tab = aid.split(":", 1)[1]
-                    if self.active_tab == "gromov":
-                        self.state.unseen_gromov = False
-                    self.tooltip.clear()
-                    self.mark_dirty()
-                    return False
-
-        if self.active_tab == "gromov":
-            for b in self.gromov_tab.ch_btns:
-                if b.contains(x, y):
-                    self.selected_gromov_chapter = int(b.action_id.split(":", 1)[1])
-                    self.mark_dirty()
-                    return False
-            return False
-
-        if self.active_tab == "leads":
-            if self.leads_tab.prev_btn.contains(x, y):
-                self.leads_page = max(0, self.leads_page - 1)
-                self._update_pagination()
-            elif self.leads_tab.next_btn.contains(x, y):
-                self.leads_page += 1
-                self._update_pagination()
-            return False
-
-        if self.active_tab == "dossier":
-            for b in self.dossier_char_btns:
-                if b.contains(x, y):
-                    self.selected_dossier_cid = b.action_id.split(":", 1)[1]
-                    self.dos_page = 0
-                    self.mark_dirty()
-                    return False
-            for b in self.dossier_tab.tag_btns:
-                if b.contains(x, y) and self.selected_dossier_cid:
-                    _, tag_val = b.action_id.split(":", 1)
-                    self.desk_ctrl.set_player_tag(self.selected_dossier_cid, tag_val)
-                    self.mark_dirty()
-                    return False
-            for b in self.dossier_tab.dos_sub_btns:
-                if b.contains(x, y):
-                    self.dos_sub_mode = b.action_id.split(":", 1)[1]
-                    self.dos_page = 0
-                    self._update_pagination()
-                    return False
-            if self.dossier_tab.dos_prev_btn.contains(x, y):
-                self.dos_page = max(0, self.dos_page - 1)
-                self._update_pagination()
-                return False
-            if self.dossier_tab.dos_next_btn.contains(x, y):
-                self.dos_page += 1
-                self._update_pagination()
-                return False
-            if (
-                self.dossier_tab.auto_contradict_btn.visible
-                and self.dossier_tab.auto_contradict_btn.contains(x, y)
-                and self.dossier_tab.current_auto_pair
-            ):
-                ok = self.desk_ctrl.compare_notebook_facts(*self.dossier_tab.current_auto_pair)
-                self.verdict_text.text = "ПРОТИВОРЕЧИЕ ЗАФИКСИРОВАНО!" if ok else "Не найдено"
-                self.mark_dirty()
-                return False
-            return False
-
-        if self.active_tab == "board":
-            return False
-
-        if self.facts_tab.facts_filter_btn.contains(x, y):
-            self._update_facts_filter(None)
-            return False
-        for b in self.dossier_char_btns:
-            if b.contains(x, y):
-                cid = b.action_id.split(":", 1)[1]
-                self._update_facts_filter(None if self.facts_filter_cid == cid else cid)
-                return False
-        if self.facts_tab.scroll_up_btn.contains(x, y):
-            self.scroll_offset = max(0, self.scroll_offset - 1)
-            self._update_scroll()
-            return False
-        if self.facts_tab.scroll_down_btn.contains(x, y):
-            self.scroll_offset += 1
-            self._update_scroll()
-            return False
-
-        if self.facts_tab.compare_btn.contains(x, y):
-            if len(self.selected_fact_ids) != 2:
-                self.verdict_text.text = "Выделите ровно 2 записи!"
-            else:
-                f1, f2 = self.selected_fact_ids
-                ok = self.desk_ctrl.compare_notebook_facts(f1, f2)
-                self.verdict_text.text = "ПРОТИВОРЕЧИЕ ЗАФИКСИРОВАНО!" if ok else "Связи не найдено"
-                self.selected_fact_ids.clear()
-                self.mark_dirty()
-            return False
-
-        for b in self.facts_tab.fact_buttons:
-            if b.contains(x, y):
-                _, fid = b.action_id.split(":", 1)
-                self._select_fact(fid)
-                return False
-
-        return False
 
     def _draw_folder_tabs(self) -> None:
         base_y = self._tabs_y

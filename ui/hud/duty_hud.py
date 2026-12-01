@@ -9,17 +9,10 @@ from core.rules import (
     get_trust_tier_label,
     update_nerve_state,
 )
-from data.config_loader import get_game_config, get_window_layout
-from ui.hud.folder_panel import DutyFolderPanel
-from ui.hud.pickers import DutyPickerModal
+from data.config_loader import get_game_config
+from ui.hud.duty_hud_build import build_duty_hud_widgets
 from ui.widgets import (
-    FONT_BODY,
-    FONT_BOOK,
-    FONT_HEADER,
-    FONT_MONO,
-    FONT_POSTER,
     PALETTE,
-    CrispText,
     HoverTooltip,
     TypewriterActionItem,
     UIButton,
@@ -31,19 +24,6 @@ from ui.widgets import (
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
-
-
-def _rect_tuple(val, default: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
-    if isinstance(val, (list, tuple)) and len(val) >= 4:
-        return (int(val[0]), int(val[1]), int(val[2]), int(val[3]))
-    if isinstance(val, dict):
-        return (
-            int(val.get("x", default[0])),
-            int(val.get("y", default[1])),
-            int(val.get("w", default[2])),
-            int(val.get("h", default[3])),
-        )
-    return default
 
 
 class DutyHUD:
@@ -71,208 +51,7 @@ class DutyHUD:
         self._last_alert_hint = ""
         self._last_bullets_lbl = ""
 
-        w_cfg = layout if isinstance(layout, dict) else get_window_layout()
-        self.dialogue_rect = _rect_tuple(w_cfg.get("dialogue_box"), DutyHUD.dialogue_rect)
-        f_cfg = w_cfg.get("folder_rect", {})
-        self.folder_rect = _rect_tuple(f_cfg, DutyHUD.folder_rect)
-        tab_h = int(f_cfg.get("tab_h", 24)) if isinstance(f_cfg, dict) else 24
-        tab_labels = f_cfg.get("tabs") if isinstance(f_cfg, dict) else None
-        inc_cfg = _rect_tuple(
-            w_cfg.get("incident_box"),
-            (self.dialogue_rect[0], self.dialogue_rect[1] + self.dialogue_rect[3] + 16, 320, 128),
-        )
-        ctrl_cfg = w_cfg.get("hud_controls", {})
-
-        dx, dy, dw, dh = self.dialogue_rect
-        d_top = dy + dh
-
-        top_pos = ctrl_cfg.get("hud_top_pos", [28, SCREEN_HEIGHT - 30])
-        toast_pos = ctrl_cfg.get("sys_toast_pos", [SCREEN_WIDTH // 2, SCREEN_HEIGHT - 30])
-        cam_rect = _rect_tuple(
-            ctrl_cfg.get("toggle_cam_btn"), (SCREEN_WIDTH - 346, SCREEN_HEIGHT - 46, 158, 34)
-        )
-        end_rect = _rect_tuple(
-            ctrl_cfg.get("end_day_btn"), (SCREEN_WIDTH - 180, SCREEN_HEIGHT - 46, 164, 34)
-        )
-        shoot_rect = _rect_tuple(
-            ctrl_cfg.get("shoot_btn"),
-            (1048, self.folder_rect[1] + self.folder_rect[3] + 44, 208, 38),
-        )
-
-        self.hud_top = CrispText(
-            "",
-            int(top_pos[0]),
-            int(top_pos[1]),
-            PALETTE["ink"],
-            12,
-            width=410,
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.sys_toast = CrispText(
-            "",
-            int(toast_pos[0]),
-            int(toast_pos[1]),
-            PALETTE["red_dim"],
-            13,
-            width=442,
-            anchor_x="center",
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.toast_timer = 0.0
-
-        self.visitor_name_lbl = CrispText(
-            "",
-            dx + 20,
-            d_top - 10,
-            PALETTE["red_dim"],
-            13,
-            width=342,
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.trust_lbl = CrispText(
-            "",
-            dx + 368,
-            d_top - 8,
-            PALETTE["ink_soft"],
-            12,
-            width=160,
-            anchor_x="left",
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_BOOK,
-        )
-        self.nerve_lbl = CrispText(
-            "",
-            dx + 534,
-            d_top - 8,
-            PALETTE["ink_soft"],
-            12,
-            width=154,
-            anchor_x="left",
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_BOOK,
-        )
-        self.empty_window_lbl = CrispText(
-            "ОКОШКО ДЕЖУРНОЙ ЧАСТИ",
-            dx + 20,
-            d_top - 10,
-            PALETTE["red_dim"],
-            13,
-            width=342,
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.empty_calls_lbl = CrispText(
-            "",
-            dx + dw - 14,
-            d_top - 10,
-            PALETTE["ink_soft"],
-            12,
-            width=260,
-            anchor_x="right",
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_MONO,
-        )
-
-        self.toggle_cam_btn = UIButton(
-            *cam_rect,
-            "Стол [S]",
-            "toggle_cam",
-            bg_color=PALETTE["paper_dark"],
-            hover_color=PALETTE["paper"],
-            border_color=PALETTE["folder_dark"],
-            text_color=PALETTE["ink"],
-            font_size=12,
-            font_name=FONT_HEADER,
-            tooltip_text="Перейти к оперстолу [S] / окошку [W]. Быстро: [N] Журнал, [M] Карта, [T] Телефон.",
-        )
-        self.end_day_btn = UIButton(
-            *end_rect,
-            "Конец смены >>",
-            "end_day",
-            bg_color=PALETTE["red_dim"],
-            hover_color=PALETTE["stamp_red"],
-            border_color=PALETTE["gold"],
-            text_color=PALETTE["paper"],
-            font_size=12,
-            font_name=FONT_HEADER,
-        )
-        self.shoot_btn = UIButton(
-            *shoot_rect,
-            "ВЫСТРЕЛ",
-            "shoot",
-            bg_color=PALETTE["stamp_red"],
-            hover_color=(190, 42, 34),
-            border_color=PALETTE["gold"],
-            text_color=PALETTE["paper"],
-            font_size=14,
-            font_name=FONT_POSTER,
-        )
-        self.shoot_btn.visible = False
-
-        inc_x, inc_y, inc_w, inc_h = inc_cfg
-        self._incident_box = (inc_x, inc_y, inc_w, inc_h)
-        self.incident_hdr = CrispText(
-            "ЗАЯВЛЕНИЕ ДЕЖУРНОМУ",
-            inc_x + 14,
-            inc_y + inc_h - 18,
-            PALETTE["red_dim"],
-            12,
-            width=inc_w - 28,
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_HEADER,
-        )
-        self.incident_title = CrispText(
-            "",
-            inc_x + 14,
-            inc_y + inc_h - 40,
-            PALETTE["ink"],
-            12,
-            width=inc_w - 28,
-            multiline=True,
-            max_lines=4,
-            anchor_y="top",
-            bold=True,
-            font_name=FONT_BODY,
-        )
-        self.inc_accept_btn = TypewriterActionItem(
-            inc_x + 12,
-            inc_y + 12,
-            140,
-            26,
-            "Принять в дело",
-            "inc_accept",
-            font_size=12,
-            font_name=FONT_MONO,
-            align="center",
-            bold=True,
-        )
-        self.inc_reject_btn = TypewriterActionItem(
-            inc_x + 164,
-            inc_y + 12,
-            140,
-            26,
-            "Отклонить",
-            "inc_reject",
-            danger=True,
-            font_size=12,
-            font_name=FONT_MONO,
-            align="center",
-        )
-        self.active_incident: WindowIncident | None = None
-
-        self.folder = DutyFolderPanel(self.folder_rect, tab_h=tab_h, tab_labels=tab_labels)
-        self.picker = DutyPickerModal(state, SCREEN_WIDTH, SCREEN_HEIGHT)
+        build_duty_hud_widgets(self, layout)
 
     # --- Совместимые свойства-прокси к подкомпонентам ----------------------
 

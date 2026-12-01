@@ -12,7 +12,7 @@ from core.rules import (
     get_ritual_stage_info,
     has_secret_passage_lead,
 )
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import (
     FONT_BODY,
@@ -39,7 +39,7 @@ class NightRaidView(arcade.View):
     def __init__(
         self,
         state: GameState,
-        loader: AsyncAssetLoader,
+        loader: TextureLoader,
         audio: AudioManager,
         flow_ctrl: GameFlowController,
         on_back,

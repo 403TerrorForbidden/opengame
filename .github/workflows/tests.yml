@@ -31,7 +31,10 @@ jobs:
         run: lint-imports
 
       - name: Tests (gating subset, arcade stubbed)
-        run: python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/test_data.py --ignore=tests/test_full_pipeline.py
+        run: python -m pytest tests/ -q -p no:cacheprovider --ignore=tests/test_full_pipeline.py
+
+      - name: Data layer diagnostics (headless since Phase 2)
+        run: python tests/test_data.py
 
   gl:
     name: GL-dependent tests (advisory)
@@ -59,7 +62,7 @@ jobs:
       - name: GL-dependent tests (advisory, not gating)
         run: |
           code=0
-          python -m pytest tests/test_data.py tests/test_full_pipeline.py -q -p no:cacheprovider || code=$?
+          python -m pytest tests/test_full_pipeline.py -q -p no:cacheprovider || code=$?
           if [ "$code" -ne 0 ]; then
-            echo "::warning::GL-зависимые тесты завершились с кодом $code — подробности в логе выше. Job информационный: эти файлы ещё не отвязаны от arcade (Фаза 2), gating их не учитывает."
+            echo "::warning::GL-зависимые тесты завершились с кодом $code — подробности в логе выше. Job информационный: test_full_pipeline.py ещё не отвязан от arcade (зависит от ui.effects), gating его не учитывает."
           fi

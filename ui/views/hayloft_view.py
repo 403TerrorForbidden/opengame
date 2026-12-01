@@ -1,7 +1,7 @@
 import arcade
 
 from core.audio_manager import AudioManager
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.crisp_text import wrap_text_by_pixel_width
 from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
@@ -27,7 +27,7 @@ class HayloftView(arcade.View):
         self,
         partner_name: str,
         scene_text: str,
-        loader: AsyncAssetLoader,
+        loader: TextureLoader,
         audio: AudioManager,
         on_finish,
     ):

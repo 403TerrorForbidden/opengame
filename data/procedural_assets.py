@@ -2,10 +2,11 @@ import io
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 except ImportError:  # pragma: no cover
     Image = None  # type: ignore
     ImageDraw = None  # type: ignore
+    ImageEnhance = None  # type: ignore
     ImageFilter = None  # type: ignore
     ImageFont = None  # type: ignore
 
@@ -61,7 +62,14 @@ SVG_DIVIDER = """
 """
 
 
-def build_soviet_paper_bytes(width: int = 920, height: int = 580, tone: str = "paper") -> bytes:
+def _encode_png(img: "Image.Image") -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def build_soviet_paper_image(width: int = 920, height: int = 580, tone: str = "paper") -> "Image.Image":
+    """Архивная бумага/картон с волокном, лёгкой линейкой и старением краёв."""
     import numpy as np
 
     base = (
@@ -88,12 +96,11 @@ def build_soviet_paper_bytes(width: int = 920, height: int = 580, tone: str = "p
         arr[68::34, 24:-24, 2] -= 4
 
     rgba = np.clip(arr, 0, 255).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
-    return buf.getvalue()
+    return Image.fromarray(rgba, mode="RGBA")
 
 
-def build_oak_desk_bytes(width: int = 1280, height: int = 720) -> bytes:
+def build_oak_desk_image(width: int = 1280, height: int = 720) -> "Image.Image":
+    """Тёмный лакированный дуб стола дежурного/Совета с текстурой древесных волокон."""
     import numpy as np
 
     rng = np.random.default_rng(1979)
@@ -108,12 +115,11 @@ def build_oak_desk_bytes(width: int = 1280, height: int = 720) -> bytes:
     arr[:, :, 2] = 21.0 + ring * 0.45 + fine * 0.6
     arr[:, :, 3] = 255.0
     rgba = np.clip(arr, 0, 255).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
-    return buf.getvalue()
+    return Image.fromarray(rgba, mode="RGBA")
 
 
-def build_baize_bytes(width: int = 1280, height: int = 240) -> bytes:
+def build_baize_image(width: int = 1280, height: int = 240) -> "Image.Image":
+    """Советское зелёное сукно столов заседаний и контуров."""
     import numpy as np
 
     rng = np.random.default_rng(1986)
@@ -127,12 +133,11 @@ def build_baize_bytes(width: int = 1280, height: int = 240) -> bytes:
     arr[:, :, 2] = (40.0 + weave * 0.7) * shade
     arr[:, :, 3] = 255.0
     rgba = np.clip(arr, 0, 255).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
-    return buf.getvalue()
+    return Image.fromarray(rgba, mode="RGBA")
 
 
-def build_lamp_vignette_bytes(width: int = 1280, height: int = 720) -> bytes:
+def build_lamp_vignette_image(width: int = 1280, height: int = 720) -> "Image.Image":
+    """Тёплый свет зелёно-янтарной настольной лампы по центру + глубокие тени по углам."""
     import numpy as np
 
     yy = (np.arange(height, dtype=np.float32)[:, None] - height * 0.44) / (height * 0.68)
@@ -146,12 +151,11 @@ def build_lamp_vignette_bytes(width: int = 1280, height: int = 720) -> bytes:
     arr[:, :, 2] = 11.0 + 21.0 * warmth
     arr[:, :, 3] = 255.0
     rgba = np.clip(arr, 0, 255).astype(np.uint8)
-    buf = io.BytesIO()
-    Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
-    return buf.getvalue()
+    return Image.fromarray(rgba, mode="RGBA")
 
 
-def build_window_fallback_bytes(width: int = 1280, height: int = 720) -> bytes:
+def build_window_fallback_image(width: int = 1280, height: int = 720) -> "Image.Image":
+    """Процедурное окно дежурной части 1986 года, если props_ready/*.png отсутствуют."""
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     wall = (48, 44, 36, 255)
@@ -174,22 +178,51 @@ def build_window_fallback_bytes(width: int = 1280, height: int = 720) -> bytes:
         fill=(32, 30, 28, 210),
         width=4,
     )
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+    return img
 
 
-def build_bullets_prop_bytes(
+def build_fallback_card_image(
+    font_dir: Path,
+    width: int,
+    height: int,
+    fill_rgba: tuple[int, int, int, int],
+    border_rgba: tuple[int, int, int, int] = (28, 22, 17, 255),
+    label: str = "",
+) -> "Image.Image":
+    """Заглушка для предметов стола или силуэта жителя при запуске без PNG-пака."""
+    img = Image.new("RGBA", (width, height), fill_rgba)
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((0, 0, width - 1, height - 1), outline=border_rgba, width=4)
+    draw.rectangle((6, 6, width - 7, height - 7), outline=(186, 148, 66, 180), width=2)
+    if label:
+        font = None
+        for fname in ("PTSans-Bold.ttf", "PTSerif-Bold.ttf", "PTSans-Regular.ttf"):
+            fpath = font_dir / fname
+            if fpath.exists():
+                try:
+                    font = ImageFont.truetype(str(fpath), size=max(14, min(26, height // 8)))
+                    break
+                except Exception:
+                    pass
+        if font is None:
+            font = ImageFont.load_default()
+        luma = 0.299 * fill_rgba[0] + 0.587 * fill_rgba[1] + 0.114 * fill_rgba[2]
+        text_col = (28, 22, 17, 255) if luma > 140 else (230, 218, 190, 255)
+        draw.multiline_text(
+            (width // 2, height // 2), label, fill=text_col, font=font, anchor="mm", align="center"
+        )
+    return img
+
+
+def build_bullets_prop_image(
     count: int,
     font_dir: Path | None = None,
     width: int = 168,
     height: int = 112,
-) -> bytes:
-    """Процедурная коробочка патронов 7.62 Наган + латунные патроны на столе (если нет PNG-ассета)."""
+) -> "Image.Image":
+    """Процедурная коробочка патронов 7.62 Наган + латунные патроны на столе."""
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-
-    # Небольшая картонная коробка боеприпасов слева
     bx0, by0, bx1, by1 = 10, 16, 98, 92
     draw.rounded_rectangle((bx0 + 3, by0 + 4, bx1 + 3, by1 + 4), radius=4, fill=(14, 12, 10, 145))
     draw.rounded_rectangle(
@@ -234,14 +267,11 @@ def build_bullets_prop_bytes(
         anchor="mm",
     )
 
-    # Латунные патроны, разложенные веером справа от пачки
     visible_shells = max(0, min(7, int(count)))
     for i in range(visible_shells):
         sx = 108 + (i % 4) * 14
         sy = 24 + (i // 4) * 40
-        # Тень гильзы
         draw.rounded_rectangle((sx + 2, sy + 2, sx + 11, sy + 34), radius=2, fill=(14, 12, 10, 120))
-        # Гильза (латунь)
         draw.rectangle(
             (sx, sy + 7, sx + 9, sy + 32),
             fill=(198, 158, 66, 255),
@@ -249,30 +279,24 @@ def build_bullets_prop_bytes(
             width=1,
         )
         draw.line((sx + 3, sy + 9, sx + 3, sy + 30), fill=(242, 214, 126, 220), width=1)
-        # Пуля (медь/свинец)
         draw.polygon([(sx + 1, sy + 7), (sx + 4.5, sy), (sx + 8, sy + 7)], fill=(156, 86, 48, 255))
-        # Закраина
         draw.rectangle(
             (sx - 1, sy + 30, sx + 10, sy + 33),
             fill=(172, 134, 52, 255),
             outline=(64, 48, 20, 255),
             width=1,
         )
-
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+    return img
 
 
-def build_gunsmoke_puff_bytes(size: int = 128) -> bytes:
-    """Объёмный многолопастной клуб порохового дыма с зернистыми завитками и мягкой полупрозрачностью."""
+def build_gunsmoke_puff_image(size: int = 128) -> "Image.Image":
+    """Объёмный рваный клуб порохового дыма с зернистыми завитками."""
     import numpy as np
 
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     cx = (xx - size * 0.5) / (size * 0.44)
     cy = (yy - size * 0.5) / (size * 0.44)
 
-    # Складываем несколько смещённых облачных долей для рваного силуэта
     lobes = (
         (0.0, 0.0, 1.0, 0.92),
         (-0.26, -0.18, 0.68, 0.72),
@@ -292,16 +316,16 @@ def build_gunsmoke_puff_bytes(size: int = 128) -> bytes:
 
     alpha = np.clip(density * curl * wisps * 195.0, 0, 225).astype(np.uint8)
     arr = np.empty((size, size, 4), dtype=np.uint8)
-    # Тёплый серо-жемчужный пороховой оттенок
     arr[:, :, 0] = 224
     arr[:, :, 1] = 219
     arr[:, :, 2] = 208
     arr[:, :, 3] = alpha
 
-    img = Image.fromarray(arr, mode="RGBA").filter(ImageFilter.GaussianBlur(radius=2.2))
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+    return Image.fromarray(arr, mode="RGBA").filter(ImageFilter.GaussianBlur(radius=2.2))
+
+
+def build_gunsmoke_puff_bytes(size: int = 128) -> bytes:
+    return _encode_png(build_gunsmoke_puff_image(size))
 
 
 def build_contour_outline_image(
@@ -315,11 +339,9 @@ def build_contour_outline_image(
     canvas_w = rgba.width + pad * 2
     canvas_h = rgba.height + pad * 2
 
-    # Переносим альфу на холст с отступом, чтобы контур не обрезался у краёв текстуры
     alpha_padded = Image.new("L", (canvas_w, canvas_h), 0)
     alpha_padded.paste(rgba.getchannel("A"), (pad, pad))
 
-    # Бинаризуем силуэт (alpha > 20)
     mask = alpha_padded.point(lambda a: 255 if a > 20 else 0)
     ksize = max(3, int(width) * 2 + 1)
     if ksize % 2 == 0:
@@ -327,7 +349,6 @@ def build_contour_outline_image(
     outer = mask.filter(ImageFilter.MaxFilter(ksize))
     inner = mask.filter(ImageFilter.MaxFilter(3)) if width >= 4 else mask
 
-    # Вычитаем внутреннюю часть — остаётся только внешний контур силуэта
     import numpy as np
 
     out_arr = np.asarray(outer, dtype=np.int16)
@@ -335,7 +356,6 @@ def build_contour_outline_image(
     ring = np.clip(out_arr - in_arr, 0, 255).astype(np.uint8)
     ring_img = Image.fromarray(ring, mode="L").filter(ImageFilter.GaussianBlur(radius=0.8))
 
-    # Окрашиваем контур и применяем итоговую альфу
     ring_alpha = (
         (np.asarray(ring_img, dtype=np.float32) * (color[3] / 255.0)).clip(0, 255).astype(np.uint8)
     )
@@ -344,67 +364,39 @@ def build_contour_outline_image(
     return out_rgba
 
 
-def build_fallback_card_bytes(
-    font_dir: Path,
-    width: int,
-    height: int,
-    fill_rgba: tuple[int, int, int, int],
-    border_rgba: tuple[int, int, int, int] = (28, 22, 17, 255),
-    label: str = "",
-) -> bytes:
-    # Небольшой прозрачный отступ по краям, чтобы альфа-контур обрисовывал силуэт карточки, а не край холста
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(img)
-    pad = 4
-    draw.rounded_rectangle(
-        (pad, pad, width - 1 - pad, height - 1 - pad),
-        radius=6,
-        fill=fill_rgba,
-        outline=border_rgba,
-        width=3,
-    )
-    draw.rounded_rectangle(
-        (pad + 5, pad + 5, width - 6 - pad, height - 6 - pad),
-        radius=4,
-        outline=(192, 152, 68, 180),
-        width=1,
-    )
-    if label:
-        font = None
-        for fname in ("PTSerif-Bold.ttf", "PTSans-Bold.ttf", "PTSansNarrow-Bold.ttf"):
-            fpath = font_dir / fname
-            if fpath.exists():
-                try:
-                    font = ImageFont.truetype(str(fpath), size=max(14, min(26, height // 8)))
-                    break
-                except Exception:
-                    pass
-        if font is None:
-            font = ImageFont.load_default()
-        luma = 0.299 * fill_rgba[0] + 0.587 * fill_rgba[1] + 0.114 * fill_rgba[2]
-        text_col = (28, 22, 17, 255) if luma > 140 else (234, 224, 184, 255)
-        draw.multiline_text(
-            (width // 2, height // 2), label, fill=text_col, font=font, anchor="mm", align="center"
-        )
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+def process_portrait_image(
+    pil_img: "Image.Image",
+    crop_bottom: float = 0.0,
+    flip_x: bool = False,
+    brightness: float = 1.0,
+) -> "Image.Image":
+    """Кадрирование снизу, зеркалирование и коррекция яркости портрета жителя для зала суда."""
+    img = pil_img.convert("RGBA")
+    w, h = img.size
+    if crop_bottom > 0.01:
+        img = img.crop((0, 0, w, max(20, int(h * (1.0 - crop_bottom)))))
+    if flip_x:
+        img = img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    if abs(brightness - 1.0) > 0.02:
+        r, g, b, a = img.split()
+        rgb = ImageEnhance.Brightness(Image.merge("RGB", (r, g, b))).enhance(brightness)
+        rr, gg, bb = rgb.split()
+        img = Image.merge("RGBA", (rr, gg, bb, a))
+    return img
 
 
-def render_svg_to_png_bytes(svg_xml: str, out_w: int, out_h: int) -> bytes | None:
+def render_svg_image(svg_xml: str, out_w: int, out_h: int) -> "Image.Image | None":
+    """Рендер SVG в PIL-изображение (resvg, 2x DPI с последующим даунскейлом)."""
     try:
-        import cairosvg
+        import resvg_py
 
-        png_bytes = cairosvg.svg2png(
-            bytestring=svg_xml.encode("utf-8"),
-            output_width=out_w * 2,
-            output_height=out_h * 2,
+        png_bytes = resvg_py.svg_to_bytes(
+            svg_string=svg_xml,
+            width=out_w * 2,
+            height=out_h * 2,
         )
         with Image.open(io.BytesIO(png_bytes)) as im:
-            down = im.convert("RGBA").resize((out_w, out_h), Image.Resampling.LANCZOS)
-            buf = io.BytesIO()
-            down.save(buf, format="PNG")
-            return buf.getvalue()
+            return im.convert("RGBA").resize((out_w, out_h), Image.Resampling.LANCZOS)
     except Exception as exc:
         logger.warning("SVG render fallback: %s", exc)
         return None

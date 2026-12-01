@@ -1,7 +1,7 @@
 import arcade
 
 from core.audio_manager import AudioManager
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
 
@@ -39,7 +39,7 @@ INTRO_SLIDES = [
 class IntroCutsceneView(arcade.View):
     """Сюжетная заставка: 4 слайда без устаревшего упоминания о 5 сутках."""
 
-    def __init__(self, loader: AsyncAssetLoader, audio: AudioManager, on_finish):
+    def __init__(self, loader: TextureLoader, audio: AudioManager, on_finish):
         super().__init__()
         self.loader = loader
         self.audio = audio

@@ -15,6 +15,7 @@ from core.event_bus import EventBus
 from data.asset_loader import AsyncAssetLoader
 from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
+from ui.texture_loader import TextureLoader
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView
 from ui.views.evening_view import EveningView
@@ -32,7 +33,7 @@ class VisualSandboxWindow(arcade.Window):
         self.bus = EventBus()
         self.repo = SceneRepository(ROOT_DIR)
         self.db = DatabaseManager(ROOT_DIR / "tests" / "sandbox.db")
-        self.loader = AsyncAssetLoader(self.repo.asset_dir)
+        self.loader = TextureLoader(AsyncAssetLoader(self.repo.asset_dir))
         self.loader.queue_all_assets()
 
         self.flow = GameFlowController(self.bus, self.repo, self.db)

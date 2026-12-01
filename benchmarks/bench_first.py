@@ -7,7 +7,7 @@ import arcade
 import data.asset_loader as al
 from main import DetectiveGameWindow
 
-_orig_get = al.AsyncAssetLoader.get_texture
+_orig_get = al.TextureLoader.get_texture
 _loads = []
 
 
@@ -20,7 +20,7 @@ def _get(self, rel_path):
     return out
 
 
-al.AsyncAssetLoader.get_texture = _get
+al.TextureLoader.get_texture = _get
 
 
 def first_frame(label, make_view, window, frames=3):

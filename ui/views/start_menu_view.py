@@ -3,7 +3,7 @@ import threading
 import arcade
 
 from controllers.game_flow_ctrl import GameFlowController
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from data.db_manager import DatabaseManager
 from ui.widgets import (
@@ -49,7 +49,7 @@ class StartMenuView(arcade.View):
         flow_ctrl: GameFlowController,
         db: DatabaseManager,
         on_game_started,
-        loader: AsyncAssetLoader | None = None,
+        loader: TextureLoader | None = None,
     ):
         super().__init__()
         self.flow_ctrl = flow_ctrl

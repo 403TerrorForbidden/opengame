@@ -1,7 +1,7 @@
 import arcade
 
 from core.entities import Clue, GameState
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.repositories import SceneRepository
 from ui.widgets import (
     FONT_BODY,
@@ -17,7 +17,7 @@ from ui.widgets import (
 class EvidenceDrawerWidget:
     """Выдвижной ящик вещдоков с постраничным перелистыванием и криминалистической справкой."""
 
-    def __init__(self, state: GameState, repo: SceneRepository, loader: AsyncAssetLoader):
+    def __init__(self, state: GameState, repo: SceneRepository, loader: TextureLoader):
         self.state = state
         self.repo = repo
         self.loader = loader

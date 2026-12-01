@@ -7,14 +7,10 @@ import wave
 from pathlib import Path
 from typing import Any
 
-try:
-    import arcade
-except ImportError:  # headless test environment without pyglet/arcade
-    arcade = None  # type: ignore[assignment]
-
 import numpy as np
 
 from ..logging.config import get_logger
+from .backend import get_backend
 
 logger = get_logger(__name__)
 
@@ -77,9 +73,7 @@ class SoundSynthesizer:
             if not path.exists():
                 samples = generator() if np is not None else self._fallback_tone(filename)
                 self._write_wav(path, samples)
-            if arcade is None:
-                return None
-            return arcade.load_sound(str(path), streaming=False)
+            return get_backend().load_sound(str(path))
         except Exception as exc:
             logger.warning("Не удалось подготовить звук %s: %s", filename, exc)
             return None

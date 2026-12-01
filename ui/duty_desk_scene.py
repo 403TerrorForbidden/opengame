@@ -1,7 +1,7 @@
 import arcade
 from collections.abc import Callable
 
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from core.content.config_defaults import DEFAULT_DESK_LAYOUT
 from data.config_loader import get_game_config, resolve_desk_prop_path
 from data.repositories import SceneRepository
@@ -20,7 +20,7 @@ class DutyDeskScene:
     def __init__(
         self,
         repo: SceneRepository,
-        loader: AsyncAssetLoader,
+        loader: TextureLoader,
         initial_bullets: int = 3,
         deferred: bool = False,
     ):

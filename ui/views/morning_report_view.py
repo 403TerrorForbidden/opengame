@@ -3,7 +3,7 @@ import arcade
 from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.rules import get_ritual_stage_info
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.crisp_text import CrispText, RevealText, wrap_text_by_pixel_width
 from ui.widgets import (
@@ -77,7 +77,7 @@ class MorningReportView(arcade.View):
         state: GameState,
         audio: AudioManager,
         on_continue,
-        loader: AsyncAssetLoader | None = None,
+        loader: TextureLoader | None = None,
     ):
         super().__init__()
         self.state = state

@@ -1,0 +1,365 @@
+import io
+
+import arcade
+
+from core.logging_config import get_logger
+from data import procedural_assets as proc
+from data.asset_loader import AsyncAssetLoader
+
+logger = get_logger(__name__)
+
+
+class TextureLoader:
+    """Превращает ассеты из data-источника в arcade.Texture и греет GPU-атлас.
+
+    Единственный владелец текстурного кэша и поэтапного прогрева (фоновая
+    материализация CPU -> заливка в атлас), чтобы первый кадр не подвисал.
+    """
+
+    def __init__(self, source: AsyncAssetLoader):
+        self.source = source
+        self._textures: dict[str, arcade.Texture] = {}
+        self._tex_missing: set[str] = set()
+        self._gpu_done: set[str] = set()
+
+    @property
+    def asset_dir(self):
+        return self.source.asset_dir
+
+    @staticmethod
+    def _pil_to_texture(img) -> arcade.Texture:
+        """Создаёт arcade.Texture напрямую из PIL-изображения, минуя PNG-кодирование."""
+        try:
+            return arcade.Texture(img)
+        except Exception:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            return arcade.load_texture(buf)
+
+    # ------------------------------------------------- фоновый прогрев
+    def queue_all_assets(self) -> int:
+        return self.source.queue_all_assets()
+
+    def poll_ready(self) -> tuple[int, int]:
+        return self.source.poll_ready()
+
+    def warm_procedural_textures(self) -> int:
+        """Фоново прогревает тяжёлые процедурные текстуры, чтобы первый кадр не подвисал."""
+        jobs = [
+            (self.get_soviet_paper_texture, (920, 580, "paper")),
+            (self.get_oak_desk_texture, (1280, 720)),
+            (self.get_baize_texture, (1280, 240)),
+            (self.get_lamp_vignette_texture, (1280, 720)),
+            (self.get_gunsmoke_puff_texture, (128,)),
+            (self.get_svg_soviet_emblem, (96,)),
+            (self.get_svg_wax_seal, (132,)),
+            (self.get_svg_divider, (560, 24)),
+        ]
+        count = 0
+        for fn, args in jobs:
+            self.source.submit(self._safe_warm, fn, args)
+            count += 1
+        return count
+
+    @staticmethod
+    def _safe_warm(fn, args) -> None:
+        try:
+            fn(*args)
+        except Exception as exc:
+            logger.warning("warm procedural '%s': %s", getattr(fn, "__name__", fn), exc)
+
+    # ------------------------------------------------- процедурный СССР-антураж
+    def get_soviet_paper_texture(
+        self, width: int = 920, height: int = 580, tone: str = "paper"
+    ) -> arcade.Texture:
+        key = f"proc_paper_v2:{width}x{height}:{tone}"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(proc.build_soviet_paper_image(width, height, tone))
+        self._textures[key] = tex
+        return tex
+
+    def get_oak_desk_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
+        key = f"proc_oak:{width}x{height}"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(proc.build_oak_desk_image(width, height))
+        self._textures[key] = tex
+        return tex
+
+    def get_baize_texture(self, width: int = 1280, height: int = 240) -> arcade.Texture:
+        key = f"proc_baize:{width}x{height}"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(proc.build_baize_image(width, height))
+        self._textures[key] = tex
+        return tex
+
+    def get_lamp_vignette_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
+        key = f"proc_lamp_v2:{width}x{height}"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(proc.build_lamp_vignette_image(width, height))
+        self._textures[key] = tex
+        return tex
+
+    # ------------------------------------------------- векторная графика
+    def _svg_to_texture(
+        self, key: str, svg_xml: str, out_w: int, out_h: int
+    ) -> arcade.Texture | None:
+        if key in self._textures:
+            return self._textures[key]
+        img = proc.render_svg_image(svg_xml, out_w, out_h)
+        if img is None:
+            return None
+        tex = self._pil_to_texture(img)
+        self._textures[key] = tex
+        return tex
+
+    def get_svg_soviet_emblem(self, size: int = 96) -> arcade.Texture | None:
+        """Векторная гербовая эмблема дела МВД / Сельсовета 1986 года."""
+        return self._svg_to_texture(f"svg_emblem:{size}", proc.SVG_SOVIET_EMBLEM, size, size)
+
+    def get_svg_wax_seal(self, size: int = 132) -> arcade.Texture | None:
+        """Круглый казённый штемпель сельсовета / РОВД с зубчатой кромкой."""
+        return self._svg_to_texture(f"svg_seal:{size}", proc.SVG_WAX_SEAL, size, size)
+
+    def get_svg_divider(self, width: int = 560, height: int = 24) -> arcade.Texture | None:
+        """Архивный линейный разделитель со звездой по центру."""
+        return self._svg_to_texture(f"svg_div:{width}x{height}", proc.SVG_DIVIDER, width, height)
+
+    # --------------------------------------------------------------- прогрев
+    def materialize_step(self, max_items: int = 6) -> tuple[int, int]:
+        """Пошагово декодирует готовые байты в arcade.Texture (CPU-этап прогрева)."""
+        keys = [
+            key
+            for key in self.source.items_ready()
+            if key not in self._textures and key not in self._tex_missing
+        ]
+        done = len(self._textures)
+        total = done + len(keys)
+        for key in keys[:max_items]:
+            raw = self.source.raw_buffer(key)
+            try:
+                tex = arcade.load_texture(io.BytesIO(raw))
+                self._textures[key] = tex
+                done += 1
+            except Exception as exc:
+                logger.warning("materialize '%s': %s", key, exc)
+                self._tex_missing.add(key)
+                total -= 1
+        return done, max(total, done)
+
+    def gpu_warm_step(self, max_items: int = 6) -> tuple[int, int]:
+        """Пошагово заливает готовые текстуры в GPU-атлас (устраняет фризы первого показа)."""
+        ctx = getattr(arcade, "ctx", None)
+        if ctx is None:
+            return 0, 0
+        try:
+            atlas = ctx.default_atlas
+        except Exception:
+            return 0, 0
+        keys = [key for key, tex in self._textures.items() if key not in self._gpu_done]
+        total = len(self._gpu_done) + len(keys)
+        done = 0
+        for key in keys[:max_items]:
+            tex = self._textures.get(key)
+            if tex is None:
+                self._gpu_done.add(key)
+                continue
+            try:
+                if not atlas.has_texture(tex):
+                    atlas.add(tex)
+                self._gpu_done.add(key)
+                done += 1
+            except Exception as exc:
+                logger.warning("gpu warm '%s': %s", key, exc)
+                self._gpu_done.add(key)
+        return len(self._gpu_done), total
+
+    def gpu_warm_textures(self, textures: list[arcade.Texture]) -> int:
+        """Прогревает конкретный список текстур в GPU-атласе (ауры, пропсы, процедурные)."""
+        ctx = getattr(arcade, "ctx", None)
+        if ctx is None:
+            return 0
+        try:
+            atlas = ctx.default_atlas
+        except Exception:
+            return 0
+        warmed = 0
+        for tex in textures:
+            try:
+                if tex is not None and not atlas.has_texture(tex):
+                    atlas.add(tex)
+                    warmed += 1
+            except Exception as exc:
+                logger.warning("gpu warm tex: %s", exc)
+        return warmed
+
+    # --------------------------------------------------------------- доступ
+    def get_texture(self, rel_path: str) -> arcade.Texture | None:
+        norm_key = rel_path.replace("\\", "/")
+        if norm_key in self._textures:
+            return self._textures[norm_key]
+        if self.source.is_missing(norm_key) or norm_key in self._tex_missing:
+            return None
+        raw = self.source.get_raw(norm_key)
+        if not raw:
+            return None
+        try:
+            tex = arcade.load_texture(io.BytesIO(raw))
+        except Exception as exc:
+            logger.warning("decode '%s': %s", norm_key, exc)
+            self._tex_missing.add(norm_key)
+            return None
+        self._textures[norm_key] = tex
+        return tex
+
+    def get_first_prop_texture(self, subfolder: str = "props_ready") -> arcade.Texture | None:
+        keys = self.source.list_png_keys(subfolder)
+        if not keys:
+            return None
+        return self.get_texture(keys[0])
+
+    def get_character_texture(
+        self, char_id: str, emotion: str = "neutral"
+    ) -> arcade.Texture | None:
+        for folder in ("game_ready", "game_ready_recolored"):
+            tex = self.get_texture(f"{folder}/{char_id}/{emotion}.png")
+            if tex:
+                return tex
+            fallback = self.get_texture(f"{folder}/{char_id}/neutral.png")
+            if fallback:
+                return fallback
+        return None
+
+    def get_court_character_texture(
+        self,
+        char_id: str,
+        crop_bottom: float = 0.0,
+        flip_x: bool = False,
+        brightness: float = 1.0,
+    ) -> arcade.Texture | None:
+        cache_key = f"court:{char_id}:{crop_bottom:.2f}:{flip_x}:{brightness:.2f}"
+        if cache_key in self._textures:
+            return self._textures[cache_key]
+
+        for folder in ("game_ready", "game_ready_recolored"):
+            p = self.source.resolve_path(folder) / char_id / "neutral.png"
+            if p.exists():
+                img = self.source.read_image(p)
+                if img is None:
+                    continue
+                processed = proc.process_portrait_image(img, crop_bottom, flip_x, brightness)
+                tex = self._pil_to_texture(processed)
+                self._textures[cache_key] = tex
+                return tex
+        return None
+
+    def preload_court_textures(self, char_ids: set[str], layout: dict) -> int:
+        if not layout:
+            return 0
+        count = 0
+        for slot_key, cfg in layout.items():
+            if not isinstance(cfg, dict):
+                continue
+            name = cfg.get("name", slot_key)
+            if name not in char_ids:
+                continue
+            crop = float(cfg.get("crop_bottom", 0.0))
+            flip = bool(cfg.get("flip_x", False))
+            bright = float(cfg.get("brightness", 1.0))
+            self.source.submit(self._prepare_court_tex, name, crop, flip, bright)
+            count += 1
+        return count
+
+    def _prepare_court_tex(
+        self, char_id: str, crop_bottom: float, flip_x: bool, brightness: float
+    ) -> None:
+        try:
+            self.get_court_character_texture(char_id, crop_bottom, flip_x, brightness)
+        except Exception as exc:
+            logger.warning("court tex '%s': %s", char_id, exc)
+
+    # ------------------------------------------------- процедурные заглушки
+    def make_window_fallback_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
+        key = f"proc_win:{width}x{height}"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(proc.build_window_fallback_image(width, height))
+        self._textures[key] = tex
+        return tex
+
+    def make_fallback_card_texture(
+        self,
+        key: str,
+        width: int,
+        height: int,
+        fill_rgba: tuple[int, int, int, int],
+        border_rgba: tuple[int, int, int, int] = (28, 22, 17, 255),
+        label: str = "",
+    ) -> arcade.Texture:
+        full_key = f"proc_card:{key}:{width}x{height}"
+        if full_key in self._textures:
+            return self._textures[full_key]
+        img = proc.build_fallback_card_image(
+            self.source.asset_dir / "fonts",
+            width,
+            height,
+            fill_rgba,
+            border_rgba,
+            label,
+        )
+        tex = self._pil_to_texture(img)
+        self._textures[full_key] = tex
+        return tex
+
+    def get_bullets_prop_texture(self, count: int) -> arcade.Texture:
+        """Реальный PNG патронов (desk_ready/bullets.png|ammo.png) или процедурная пачка."""
+        for rel in ("desk_ready/bullets.png", "desk_ready/ammo.png"):
+            real_tex = self.get_texture(rel)
+            if real_tex is not None:
+                return real_tex
+        safe_count = max(0, int(count))
+        key = f"proc_bullets:{safe_count}"
+        if key in self._textures:
+            return self._textures[key]
+        img = proc.build_bullets_prop_image(safe_count, font_dir=self.source.asset_dir / "fonts")
+        tex = self._pil_to_texture(img)
+        self._textures[key] = tex
+        return tex
+
+    def get_gunsmoke_puff_texture(self, size: int = 128) -> arcade.Texture:
+        key = f"proc_gunsmoke:{size}"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(proc.build_gunsmoke_puff_image(size=size))
+        self._textures[key] = tex
+        return tex
+
+    def get_contour_highlight_texture(
+        self,
+        tex: arcade.Texture,
+        cache_key: str,
+        color: tuple[int, int, int, int] = (232, 178, 84, 240),
+        width: int = 4,
+    ) -> arcade.Texture | None:
+        """Генерирует и кэширует обводку строго по альфа-контуру предмета."""
+        full_key = f"contour:{cache_key}:{width}:{color}"
+        if full_key in self._textures:
+            return self._textures[full_key]
+        pil_img = getattr(tex, "image", None)
+        if pil_img is None:
+            return None
+        try:
+            outline_img = proc.build_contour_outline_image(pil_img, color=color, width=width)
+            out_tex = self._pil_to_texture(outline_img)
+            self._textures[full_key] = out_tex
+            return out_tex
+        except Exception as exc:
+            logger.warning("contour highlight '%s': %s", cache_key, exc)
+            return None
+
+    def shutdown(self) -> None:
+        self.source.shutdown()

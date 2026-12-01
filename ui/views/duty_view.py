@@ -10,7 +10,7 @@ from controllers.interrogation_ctrl import InterrogationController
 from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.event_bus import EventBus
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config
 from data.repositories import SceneRepository
 from ui.duty_desk_scene import SCREEN_HEIGHT, SCREEN_WIDTH, DutyDeskScene
@@ -29,7 +29,7 @@ class DutyView(arcade.View):
         bus: EventBus,
         state: GameState,
         repo: SceneRepository,
-        loader: AsyncAssetLoader,
+        loader: TextureLoader,
         audio: AudioManager,
         flow_ctrl: GameFlowController,
         inter_ctrl: InterrogationController,

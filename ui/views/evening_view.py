@@ -5,7 +5,7 @@ from controllers.game_flow_ctrl import GameFlowController
 from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.rules import get_living_residents, get_raid_allies, get_ritual_stage_info, is_raid_ready
-from data.asset_loader import AsyncAssetLoader
+from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.overlays import RadioSwitchboardOverlay
 from ui.views.hayloft_view import HayloftView
@@ -43,7 +43,7 @@ class EveningView(arcade.View):
     def __init__(
         self,
         state: GameState,
-        loader: AsyncAssetLoader,
+        loader: TextureLoader,
         audio: AudioManager,
         flow_ctrl: GameFlowController,
         ev_ctrl: DeskAndEveningController,

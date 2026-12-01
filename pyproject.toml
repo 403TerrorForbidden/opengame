@@ -42,10 +42,6 @@ name = "Core не зависит от графического движка и �
 type = "forbidden"
 source_modules = ["core"]
 forbidden_modules = ["arcade", "PIL", "sqlite3"]
-ignore_imports = [
-    "core.audio.manager -> arcade",
-    "core.audio.synth -> arcade",
-]
 
 [tool.vulture]
 paths = ["ui", "controllers", "core", "data", "main.py"]

@@ -17,6 +17,7 @@ from ui.duty_desk_scene import SCREEN_HEIGHT, SCREEN_WIDTH, DutyDeskScene
 from ui.duty_hud import DutyHUD
 from ui.effects import FirstPersonRevolverEffect
 from ui.evidence_drawer import EvidenceDrawerWidget
+from ui.crisp_text import warm_objects
 from ui.overlays import DayPhoneOverlay, MapOverlay, NotebookOverlay
 from ui.widgets import InkStampEffect, TypewriterDialogueBox
 
@@ -127,16 +128,19 @@ class DutyView(arcade.View):
         )
 
     def warm_step(self) -> bool:
-        if self._built:
-            return True
-        if self.scene is not None and not self.scene.is_ready:
-            self.scene.warm_step()
-            return False
-        if self._build_steps:
-            self._build_steps.pop(0)()
-            if not self._build_steps:
-                self._built = True
-        return self._built
+        if not self._built:
+            if self.scene is not None and not self.scene.is_ready:
+                self.scene.warm_step()
+                return False
+            if self._build_steps:
+                self._build_steps.pop(0)()
+                if not self._build_steps:
+                    self._built = True
+            if not self._built:
+                return False
+        # После сборки: дозированный прогрев PIL-текстур текстов оверлеев и HUD,
+        # чтобы клик по телефону/карте/блокноту не собирал все рендеры в один кадр.
+        return warm_objects(self, budget_ms=8.0)
 
     def _ensure_built(self) -> None:
         while not self._built:

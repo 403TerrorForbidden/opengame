@@ -1,23 +1,40 @@
 """
-Печатная машинка поверх PIL-рендера.
+Печатающая машинка поверх PIL-рендера.
 
-Видимый префикс перерисовывается тем же штатным рендером, что и весь
-статичный текст игры, поэтому качество, позиция и переносы символов всегда
-совпадают с финальным кадром. Никаких scissor-ножниц, карт символов и
-ручных метрик: reveal(n) просто рисует первые n символов полного текста.
+Страница рендерится целиком один раз (prepare): каждый шаг печати лишь вырезает
+горизонтальную полосу текущей строки из готового блока (PIL crop + маленькая
+GPU-текстура). Вёрстка, позиции и переносы символов всегда совпадают с финальным
+кадром — дрожание исключено по построению, а стоимость шага на порядки ниже
+полного PIL-рендера (2x суперсэмплинг + Ланцош). Никаких scissor-ножниц и карт символов.
 
-Префиксы во время печати кэшируются в изолированном эфемерном пуле, чтобы
-не вытеснять текстуры постоянного UI; после окончания печати текстура
-полного блока попадает в основной кэш.
+Если блок ещё не подготовлен (prepare не вызывался), шаг печати падает обратно
+на штатный путь CrispTextPil: префиксы кэшируются в изолированном эфемерном пуле,
+чтобы не вытеснять текстуры постоянного UI.
 """
 
 from __future__ import annotations
 
+import io
+from typing import Any
+
+try:
+    import arcade
+except ImportError:  # pragma: no cover
+    arcade = None  # type: ignore
+
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover
+    Image = None  # type: ignore
+
+from .caches import _TEXTURE_CACHE, _get_draw_rect_params, _get_pixel_ratio
 from .text_pil import CrispTextPil
 
 
 class RevealText(CrispTextPil):
-    """CrispTextPil с посимвольным появлением текста (эффект печатной машинки)."""
+    """CrispTextPil с посимвольным появлением текста (эффект печатающей машинки)."""
+
+    _PIECE_CACHE_MAX = 320
 
     def __init__(
         self,
@@ -44,6 +61,11 @@ class RevealText(CrispTextPil):
         self._reveal_n = 0
         self._progress = 0.0
         self._chars_per_sec = max(1.0, float(chars_per_sec))
+        self._full_img: Any = None
+        self._full_lw = 0
+        self._full_lh = 0
+        self._full_rows: list[tuple[int, int]] = []
+        self._piece_cache: dict[int, tuple[Any, int, int]] = {}
         super().__init__(
             text,
             x,
@@ -88,7 +110,15 @@ class RevealText(CrispTextPil):
         self.full_text = raw
         self._recompute_layout_text()
         self._full_display = self._display_text
+        self._reset_full_render()
         self._restart_reveal()
+
+    def _reset_full_render(self) -> None:
+        self._full_img = None
+        self._full_lw = 0
+        self._full_lh = 0
+        self._full_rows = []
+        self._piece_cache.clear()
 
     def _restart_reveal(self) -> None:
         self._progress = 0.0
@@ -122,18 +152,96 @@ class RevealText(CrispTextPil):
             self.reveal(n)
 
     def prepare(self) -> None:
-        """Предварительно рендерит полный блок в основной кэш (финал печати — без рывка)."""
+        """Рендерит полный блок заранее: текстура в общий кэш, картинка — для обрезки."""
         if not self._full_display:
             return
+        if self._full_img is not None:
+            return
+        if arcade is None or Image is None:
+            return
         saved_display = self._display_text
-        saved_ephemeral = self.ephemeral
         self._display_text = self._full_display
-        self.ephemeral = False
         try:
-            super()._get_cached_texture()
+            entry, img, rows = self._render_texture_entry()
+            if entry[0] is None or img is None:
+                return
+            sig, _ctx = self._build_texture_sig()
         finally:
             self._display_text = saved_display
-            self.ephemeral = saved_ephemeral
+        self._full_img = img
+        self._full_lw = entry[1]
+        self._full_lh = entry[2]
+        self._full_rows = rows
+        if _TEXTURE_CACHE.get(sig) is None:
+            _TEXTURE_CACHE.put(sig, entry)
+
+    def warm(self) -> bool:
+        """Прогрев для warm_objects: готовит полный блок один раз. True — был холодным."""
+        if not self._full_display or self._full_img is not None:
+            return False
+        self.prepare()
+        return True
+
+    def _locate_reveal(self, n: int) -> tuple[int, int]:
+        remaining = n
+        lines = self._full_display.split("\n")
+        for idx, ln in enumerate(lines):
+            if remaining <= len(ln):
+                return idx, remaining
+            remaining -= len(ln) + 1
+        return max(0, len(lines) - 1), max(0, len(lines[-1]) if lines else 0)
+
+    def _piece_texture(self, n: int) -> tuple[Any, int, int] | None:
+        if arcade is None or Image is None:
+            return None
+        line_idx, _chars = self._locate_reveal(n)
+        if line_idx >= len(self._full_rows):
+            return None
+        y0, y1 = self._full_rows[line_idx]
+        piece = self._piece_cache.get(n)
+        if piece is not None:
+            return piece
+        try:
+            img = self._full_img.crop((0, y0, self._full_img.width, y1))
+        except Exception:
+            return None
+        tex = None
+        try:
+            tex = arcade.Texture(img)
+        except Exception:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            tex = arcade.load_texture(buf)
+        piece = (tex, y1 - y0, y1)
+        if len(self._piece_cache) >= self._PIECE_CACHE_MAX:
+            self._piece_cache.clear()
+        self._piece_cache[n] = piece
+        return piece
+
+    def _draw_revealed_piece(self) -> bool:
+        piece = self._piece_texture(self._reveal_n)
+        if piece is None:
+            return False
+        tex, ph, y1 = piece
+        if tex is None or ph <= 0 or self._full_lw <= 0 or self._full_lh <= 0:
+            return False
+        alpha = int(self.color[3]) if len(self.color) >= 4 else 255
+        if alpha <= 0:
+            return True
+        left, bottom = self._anchor_left_bottom(self._full_lw, self._full_lh)
+        piece_bottom = bottom + (self._full_lh - y1)
+        rect = arcade.XYWH(
+            left + self._full_lw / 2.0, piece_bottom + ph / 2.0, self._full_lw, ph
+        )
+        params = _get_draw_rect_params()
+        kwargs: dict[str, Any] = {}
+        if "alpha" in params:
+            kwargs["alpha"] = alpha
+        if "pixelated" in params and _get_pixel_ratio() <= 1.05:
+            kwargs["pixelated"] = True
+        arcade.draw_texture_rect(tex, rect, **kwargs)
+        return True
 
     @property
     def text(self) -> str:
@@ -160,6 +268,7 @@ class RevealText(CrispTextPil):
             self._raw_text = self._full_raw
             self._recompute_layout_text()
             self._full_display = self._display_text
+            self._reset_full_render()
             total = len(self._full_display)
             self._progress = min(self._progress, float(total))
             self._reveal_n = min(self._reveal_n, total)
@@ -172,4 +281,7 @@ class RevealText(CrispTextPil):
         if total <= 0 or self._reveal_n <= 0:
             return
         self.ephemeral = self._reveal_n < total
+        if self._reveal_n < total and self._full_img is not None and self._full_rows:
+            if self._draw_revealed_piece():
+                return
         super().draw()

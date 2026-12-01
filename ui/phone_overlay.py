@@ -6,6 +6,7 @@ from controllers.interrogation_ctrl import InterrogationController
 from core.entities import GameState
 from core.rules import find_contradiction_pairs_for_char
 from data.config_loader import get_game_config, get_ui_layout_section
+from ui.crisp_text import warm_objects
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -216,6 +217,8 @@ class DayPhoneOverlay:
             self.queue_text.text = f"Вставьте штекер до {remaining} жит. слева.\n\nСверх {cap} вызовов в смену линия не пропустит."
             self.confirm_btn.set_label("Очистить очередь вызовов")
             self.confirm_btn.set_enabled(True)
+
+        warm_objects(self, budget_ms=14.0)
 
     def on_mouse_motion(self, x: float, y: float) -> None:
         self.close_btn.on_mouse_motion(x, y)

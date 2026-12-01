@@ -32,17 +32,22 @@ def _render_rgba_text_image(
     font_name: str | tuple[str, ...] | list[str] | None,
     bold: bool,
     italic: bool,
-) -> tuple[Any, int, int]:
-    """Рендерит советский шрифт с 2x суперсэмплингом в L-маску FreeType и чистый RGBA."""
+) -> tuple[Any, int, int, list[tuple[int, int]]]:
+    """Рендерит советский шрифт с 2x суперсэмплингом в L-маску FreeType и чистый RGBA.
+
+    Возвращает (RGBA-картинка, логическая ширина, логическая высота, диапазоны строк):
+    диапазоны строк — пары (y0, y1) в пикселях цели для каждой строки (сверху вниз),
+    используются для покадровой обрезки готового блока без перерендера (печатающая машинка).
+    """
     if Image is None or ImageDraw is None or not hasattr(Image, "new"):
-        return None, 0, 0
+        return None, 0, 0, []
 
     ss = SS
     hi_scale = scale * ss
     scaled_px = max(24, round(px_size * hi_scale))
     font = _load_pil_font(font_path, scaled_px)
     if font is None:
-        return None, 0, 0
+        return None, 0, 0, []
 
     if multiline and wrap_width and wrap_width > 0:
         lines = wrap_text_by_pixel_width(
@@ -111,4 +116,12 @@ def _render_rgba_text_image(
     mask_final = mask.resize((target_w, target_h), Image.Resampling.LANCZOS)
     rgba = Image.new("RGBA", (target_w, target_h), (int(rgb[0]), int(rgb[1]), int(rgb[2]), 0))
     rgba.putalpha(mask_final)
-    return rgba, logical_w, logical_h
+
+    line_rows: list[tuple[int, int]] = []
+    for idx in range(len(lines)):
+        top_hi = pad_y + idx * step_y
+        bottom_hi = min(hi_h, top_hi + line_h)
+        y0 = max(0, min(target_h, int(top_hi // ss)))
+        y1 = max(y0 + 1, min(target_h, int(-(-bottom_hi // ss))))
+        line_rows.append((y0, y1))
+    return rgba, logical_w, logical_h, line_rows

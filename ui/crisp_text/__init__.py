@@ -32,7 +32,7 @@ from .measure import (
     measure_text_width,
     wrap_text_by_pixel_width,
 )
-from .prewarm import clear_text_cache, prewarm_font, prewarm_text, warm_texts
+from .prewarm import clear_text_cache, prewarm_font, prewarm_text, warm_objects, warm_texts
 from .reveal import RevealText
 from .text import CrispTextGpu
 from .text_pil import CrispTextPil
@@ -56,6 +56,7 @@ __all__ = [
     "prewarm_font",
     "prewarm_text",
     "resolve_font_path",
+    "warm_objects",
     "warm_texts",
     "wrap_text_by_pixel_width",
 ]

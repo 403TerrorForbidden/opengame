@@ -11,7 +11,7 @@ from core.night_sim import resolve_night_phase
 from data.asset_loader import AsyncAssetLoader
 from data.db_manager import DatabaseManager
 from data.dialogue_db import format_line, pick_greeting
-from data.dialogues import VOICE_PROFILES
+from core.content.dialogues import VOICE_PROFILES
 from data.repositories import SceneRepository
 
 

@@ -7,7 +7,7 @@ from core.rules import (
     get_trust_tier_label,
     update_nerve_state,
 )
-from data.dialogues import PERSONAL_ARCS
+from core.content.dialogues import PERSONAL_ARCS
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,

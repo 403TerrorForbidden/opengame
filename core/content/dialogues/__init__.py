@@ -1,7 +1,7 @@
 """Пакет текстовой базы диалогов, арок, глав Громова и реплик жителей."""
 
-from data.dialogues.arcs import PERSONAL_ARCS, STORY_LEADS
-from data.dialogues.reactions import (
+from core.content.dialogues.arcs import PERSONAL_ARCS, STORY_LEADS
+from core.content.dialogues.reactions import (
     CLUE_INSPECT_RESPONSES,
     CONFRONTATION_REPLIES,
     FACTION_MOTIVES,
@@ -12,19 +12,19 @@ from data.dialogues.reactions import (
     get_transfer_clue_reply,
     get_unjustified_reaction,
 )
-from data.dialogues.stories import (
+from core.content.dialogues.stories import (
     ACT_EVENTS,
     GROMOV_CHAPTERS,
     HAYLOFT_ATMOSPHERE,
     HAYLOFT_SCENES,
     PERSONAL_STORIES,
 )
-from data.dialogues.topics import (
+from core.content.dialogues.topics import (
     ARC_STAGE_PROMPTS,
     BASE_TOPICS_BY_CHAR,
     NERVE_MODIFIER_LINES,
 )
-from data.dialogues.voices import (
+from core.content.dialogues.voices import (
     ARCHIVIST_VERIFY_HINT,
     CHARACTER_QUIPS,
     CULT_TRAIT_CATALOG,

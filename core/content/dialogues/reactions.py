@@ -333,7 +333,7 @@ def get_contextual_quip(
     ritual_progress: int = 0,
     used_quips: set[str] | None = None,
 ) -> tuple[str, str]:
-    from data.dialogues.voices import CHARACTER_QUIPS, UNCANNY_DREAD_LINES
+    from core.content.dialogues.voices import CHARACTER_QUIPS, UNCANNY_DREAD_LINES
 
     seen = used_quips or set()
 

@@ -5,7 +5,12 @@ from collections.abc import Callable
 from core.dialogue.memory import find_close_in_trouble
 from core.models.entities import Character, DialogueTopic, GameState
 from core.rules import update_nerve_state
-from data.dialogues import ARC_STAGE_PROMPTS, BASE_TOPICS_BY_CHAR, CULT_TRAIT_CATALOG, PERSONAL_ARCS
+from core.content.dialogues import (
+    ARC_STAGE_PROMPTS,
+    BASE_TOPICS_BY_CHAR,
+    CULT_TRAIT_CATALOG,
+    PERSONAL_ARCS,
+)
 
 
 def get_probe_branches_left(

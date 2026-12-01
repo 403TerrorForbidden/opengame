@@ -1,7 +1,7 @@
 """Вкладка 4 Журнала дела: Архив полевого журнала лейтенанта П. Громова (8 глав)."""
 
 from core.entities import GameState
-from data.dialogues import GROMOV_CHAPTERS
+from core.content.dialogues import GROMOV_CHAPTERS
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,

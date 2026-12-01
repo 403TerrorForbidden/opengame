@@ -13,7 +13,7 @@ try:
 except ImportError:
     from _common import find_asset_root, load_json_file, save_json_file_atomic
 
-from data.config_defaults import DEFAULT_ENDINGS_CONFIG
+from core.content.config_defaults import DEFAULT_ENDINGS_CONFIG
 
 ASPECT_PRESETS: Dict[str, Optional[Tuple[int, int]]] = {
     "ending_archive": (918, 582),  # 306:194 * 3 — пропорция photo_frame на экране концовки

@@ -24,26 +24,6 @@ include_external_packages = true
 name = "Layers"
 type = "layers"
 layers = ["ui", "controllers", "data", "core"]
-# ВРЕМЕННЫЕ послабления: цикл core <-> data (игровой контент в data-слое).
-# Полный список сжигается в рамках рефакторинга Фазы 1 (переезд контента в core/content).
-ignore_imports = [
-    "core.dialogue.arc_handler -> data.dialogues",
-    "core.dialogue.engine -> data.dialogues",
-    "core.dialogue.memory -> data.dialogues",
-    "core.dialogue.memory -> data.dialogues.topics",
-    "core.dialogue.special_topics -> data.dialogues",
-    "core.dialogue.topics -> data.dialogues",
-    "core.night.cult_actions -> data.dialogue_db",
-    "core.night.gromov_story -> data.dialogue_db",
-    "core.night.story_director -> data.dialogues",
-    "core.rules.endings -> data.config_defaults",
-    "core.rules.endings -> data.config_loader",
-    "core.rules.endings -> data.dialogues",
-    "core.rules.raid_rules -> data.config_loader",
-    "core.voice_recorder -> data.config_loader",
-    "core.world.generator -> data.dialogues",
-    "core.world.generator -> data.roster_db",
-]
 
 [[tool.importlinter.contracts]]
 name = "Data не зависит от UI и контроллеров"

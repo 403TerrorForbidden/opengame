@@ -13,7 +13,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from data.config_defaults import (
+from core.content.config_defaults import (
     DEFAULT_COURT_RESIDENTS,
     DEFAULT_DESK_LAYOUT,
     DEFAULT_ENDINGS_CONFIG,

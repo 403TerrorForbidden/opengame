@@ -70,6 +70,18 @@ class TypewriterDialogueBox:
             anchor_y="top",
             font_name=FONT_BODY,
         )
+        self._next_text = RevealText(
+            "",
+            self.x + 28,
+            self.y + self.h - 42,
+            body_col,
+            14,
+            width=max(160, int(self.w - 56)),
+            multiline=True,
+            anchor_y="top",
+            font_name=FONT_BODY,
+        )
+        self._next_warm_pending = False
         self.page_hint_text = CrispText(
             "",
             self.x + 28,
@@ -114,6 +126,7 @@ class TypewriterDialogueBox:
         self._last_text_push = time.monotonic()
         self.body_text.set_full(self._wrapped_full_text)
         self.body_text.prepare()
+        self._next_warm_pending = self.has_more_pages()
         self._sync_page_hint()
 
     def _sync_page_hint(self) -> None:
@@ -136,6 +149,8 @@ class TypewriterDialogueBox:
         self._last_shown_int = -1
         self._last_text_push = time.monotonic()
         self.body_text.set_full("")
+        self._next_text.set_full("")
+        self._next_warm_pending = False
         self.speaker_text.text = ""
         self.page_hint_text.text = ""
 
@@ -174,6 +189,12 @@ class TypewriterDialogueBox:
 
     def update(self, dt: float) -> None:
         target = self._wrapped_full_text or self.full_text
+        if self._next_warm_pending and len(target) > 0:
+            if self.shown_chars >= len(target) * 0.25:
+                self._next_warm_pending = False
+                if self.has_more_pages():
+                    self._next_text.set_full(self.pages[self.page_idx + 1])
+                    self._next_text.prepare()
         if self.shown_chars >= len(target):
             return
         self.shown_chars = min(float(len(target)), self.shown_chars + self.speed * dt)

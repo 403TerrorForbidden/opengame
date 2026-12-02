@@ -84,6 +84,7 @@ class MorningReportView(arcade.View):
         self.state = state
         self.audio = audio
         self.on_continue = on_continue
+        self.loader = loader
 
         scr = get_game_config().get("screen", {})
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
@@ -112,10 +113,14 @@ class MorningReportView(arcade.View):
             loader.get_lamp_vignette_texture(self.screen_w, self.screen_h) if loader else None
         )
         self.paper_tex = (
-            loader.get_soviet_paper_texture(self.paper_rect[2], self.paper_rect[3], tone="paper")
+            loader.get_cached_soviet_paper_texture(
+                self.paper_rect[2], self.paper_rect[3], "paper"
+            )
             if loader
             else None
         )
+        if loader and self.paper_tex is None:
+            loader.request_soviet_paper_texture(self.paper_rect[2], self.paper_rect[3], "paper")
 
         self.audio.play_music("day_ambient", volume=0.35)
 
@@ -221,7 +226,7 @@ class MorningReportView(arcade.View):
         inc_hint = f" (На смене ждут заявления: {inc_count})" if inc_count else ""
         crisis = getattr(state, "pending_crisis_text", "").strip()
         if crisis:
-            note_str = f"[СОБЫТИЕ АКТА {act_num}] {crisis} Выберите решение — оно определит последствия.{inc_hint}"
+            note_str = f"[СОБЫТИЕ АКТА {act_num}] {crisis} Выберите решение.{inc_hint}"
             note_col = PALETTE["stamp_red"]
             note_bold = True
         elif state.active_note:
@@ -270,13 +275,13 @@ class MorningReportView(arcade.View):
             bx, by, bw, bh = self.note_box
             n = len(self.crisis_choices)
             btn_w = min(300, (bw - 40 - (n - 1) * 12) // n)
-            btn_h = 26
+            btn_h = 22
             total = n * btn_w + (n - 1) * 12
             start_x = bx + (bw - total) // 2
             for i, choice in enumerate(self.crisis_choices):
                 btn = UIButton(
                     start_x + i * (btn_w + 12),
-                    by + 6,
+                    by + 3,
                     btn_w,
                     btn_h,
                     choice["label"],
@@ -345,6 +350,12 @@ class MorningReportView(arcade.View):
         self._sync_page_label()
 
     def on_update(self, delta_time: float) -> None:
+        if self.loader:
+            if self.paper_tex is None:
+                self.paper_tex = self.loader.get_cached_soviet_paper_texture(
+                    self.paper_rect[2], self.paper_rect[3], "paper"
+                )
+            self.loader.drain_deferred(max_items=2)
         if not self._texts_warm:
             self._texts_warm = warm_objects(self, budget_ms=4.0)
         if self._is_typing:

@@ -4,6 +4,7 @@ import random
 
 from ..models.entities import Character, GameState
 from .relations import clamp, mark_faction_quarrel, shift_composure, shift_faction_relation
+from .key_access import grant_key_if_trusted
 
 
 def evaluate_tactic(
@@ -31,8 +32,7 @@ def evaluate_tactic(
             target.player_relation = clamp(target.player_relation + gain)
             shift_composure(target, +8)
             shift_faction_relation(state, target.layer1_faction, +4)
-            if target.player_relation >= 45 and not target.has_key:
-                target.has_key = True
+            if grant_key_if_trusted(target):
                 return True, "bribe_success_with_key"
             return True, "bribe_success"
         target.player_relation = clamp(target.player_relation - 6)
@@ -49,8 +49,7 @@ def evaluate_tactic(
         target.player_relation = clamp(target.player_relation + gain)
         shift_composure(target, +10)
         shift_faction_relation(state, target.layer1_faction, +5)
-        if target.player_relation >= 45 and not target.has_key:
-            target.has_key = True
+        if grant_key_if_trusted(target):
             return True, "gift_success_with_key"
         return True, "gift_success"
 

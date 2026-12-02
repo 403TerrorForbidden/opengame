@@ -3,7 +3,7 @@ import arcade
 from core.entities import GameState
 from ui.texture_loader import TextureLoader
 
-_STAGE_TIME = 0.24
+_STAGE_TIME = 0.32
 
 
 def _panel_texture(img, box) -> arcade.Texture:
@@ -13,13 +13,22 @@ def _panel_texture(img, box) -> arcade.Texture:
         return arcade.Texture(img)
 
 
+def _ease_out(p: float) -> float:
+    if p >= 1.0:
+        return 1.0
+    return 1.0 - (1.0 - p) * (1.0 - p)
+
+
 class NoteOverlay:
     """
     Анонимная записка на столе: квадратик разворачивается в пожелтевший лист.
 
     Стол затемняется (вы открыли записку). Разворачивание идёт в три шага —
-    как у бумаги, сложенной вчетверо: сначала правая створка, затем нижняя.
-    Подсказок нет: повторный клик по раскрытой записке закрывает её.
+    как у бумаги, сложенной вчетверо: правая створка откидывается влево,
+    затем нижний клапан откидывается вниз; на каждом шаге — шелест бумаги.
+    Лист рендерится в фоновом потоке: пока он готовится, в центре лежит
+    сложенный квадратик. Подсказок нет: повторный клик по раскрытой записке
+    закрывает её.
     """
 
     def __init__(
@@ -28,21 +37,26 @@ class NoteOverlay:
         screen_w: int,
         screen_h: int,
         loader: TextureLoader,
+        audio=None,
     ):
         self.state = state
         self.screen_w = screen_w
         self.screen_h = screen_h
         self.loader = loader
+        self.audio = audio
         self._folded_tex = loader.get_folded_note_texture()
         self._panel_texs: list[arcade.Texture] = []
         self._panel_wh: tuple[int, int] = (0, 0)
         self._note_sig: str | None = None
+        self._build_future = None
         self._anim_t = 0.0
         self._open = False
+        self._stages_played = 0
 
     def reset_animation(self) -> None:
         self._anim_t = 0.0
         self._open = False
+        self._stages_played = 0
 
     def _refresh_note(self) -> None:
         note = self.state.active_note
@@ -51,29 +65,58 @@ class NoteOverlay:
             return
         self._note_sig = sig
         self._panel_texs = []
+        self._build_future = None
         self.reset_animation()
         if note is None:
             return
-        tex = self.loader.get_unfolded_note_texture(note.text)
-        w, h = tex.image.size
+        font_dir = self.loader.source.asset_dir / "fonts"
+        self._build_future = self.loader.source.submit(
+            _build_note_image, note.text, str(font_dir)
+        )
+
+    def _collect_built_image(self) -> None:
+        if self._build_future is None or not self._build_future.done():
+            return
+        img = None
+        try:
+            img = self._build_future.result()
+        except Exception:
+            img = None
+        self._build_future = None
+        if img is None:
+            return
+        w, h = img.size
         mx, my = w // 2, h // 2
         self._panel_wh = (mx, my)
         boxes = [(0, 0, mx, my), (mx, 0, w, my), (0, my, mx, h), (mx, my, w, h)]
-        self._panel_texs = [_panel_texture(tex.image, box) for box in boxes]
+        self._panel_texs = [_panel_texture(img, box) for box in boxes]
+        self.reset_animation()
 
     def update(self, dt: float) -> None:
-        if self._panel_texs and not self._open:
+        self._refresh_note()
+        self._collect_built_image()
+        if not self._panel_texs:
+            return
+        if not self._open:
+            prev_t = self._anim_t
             self._anim_t += dt
-            if self._anim_t >= _STAGE_TIME * 2:
+            total = _STAGE_TIME * 2
+            stage = lambda t: min(2, int(t / _STAGE_TIME)) if t < total else 2
+            while self._stages_played <= stage(self._anim_t) and self._stages_played < 3:
+                if self.audio is not None:
+                    self.audio.play_sfx("paper", volume=0.4)
+                self._stages_played += 1
+            if self._anim_t >= total:
                 self._open = True
 
     def skip_to_open(self) -> None:
         self._anim_t = _STAGE_TIME * 2
         self._open = True
+        self._stages_played = 3
 
     def on_mouse_press(self, x: float, y: float):
         if not self._panel_texs:
-            return "close"
+            return True
         if self._open:
             return "close"
         self.skip_to_open()
@@ -85,34 +128,53 @@ class NoteOverlay:
         bottom = self.screen_h / 2.0 - ph
         return left, bottom, pw * 2, ph * 2
 
+    def _draw_rect(self, tex, cx, cy, w, h) -> None:
+        arcade.draw_texture_rect(tex, arcade.XYWH(cx, cy, w, h))
+
     def draw(self) -> None:
         self._refresh_note()
+        self._collect_built_image()
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (10, 8, 6, 186))
         if not self._panel_texs:
+            if self._folded_tex is not None:
+                ftex = self._folded_tex
+                size = min(self.screen_w, self.screen_h) * 0.22
+                ratio = ftex.image.size[1] / max(1, ftex.image.size[0])
+                self._draw_rect(
+                    ftex, self.screen_w / 2.0, self.screen_h / 2.0, size, size * ratio
+                )
             return
         left, bottom, sheet_w, sheet_h = self._sheet_rect()
         pw, ph = self._panel_wh
+        tl_cx, tl_cy = left + pw / 2.0, bottom + sheet_h - ph / 2.0
+        tr_cx, tr_cy = left + sheet_w - pw / 2.0, tl_cy
+        bl_cx, bl_cy = tl_cx, bottom + ph / 2.0
+        br_cx, br_cy = tr_cx, bl_cy
 
         arcade.draw_lrbt_rectangle_filled(
             left + 6, left + sheet_w + 6, bottom - 8, bottom + sheet_h - 8, (0, 0, 0, 110)
         )
 
+        total = _STAGE_TIME * 2
         if self._open:
-            draw_count = 4
-        elif self._anim_t < _STAGE_TIME:
-            draw_count = 1
-        elif self._anim_t < _STAGE_TIME * 2:
-            draw_count = 3
+            p_flap, p_bottom = 1.0, 1.0
         else:
-            draw_count = 4
-
-        centers = [
-            (left + pw / 2.0, bottom + sheet_h - ph / 2.0),
-            (left + sheet_w - pw / 2.0, bottom + sheet_h - ph / 2.0),
-            (left + pw / 2.0, bottom + ph / 2.0),
-            (left + sheet_w - pw / 2.0, bottom + ph / 2.0),
-        ]
-        for idx in range(draw_count):
-            arcade.draw_texture_rect(
-                self._panel_texs[idx], arcade.XYWH(centers[idx][0], centers[idx][1], pw, ph)
+            p_flap = _ease_out(max(0.0, min(1.0, self._anim_t / _STAGE_TIME)))
+            p_bottom = _ease_out(
+                max(0.0, min(1.0, (self._anim_t - _STAGE_TIME) / _STAGE_TIME))
             )
+
+        self._draw_rect(self._panel_texs[0], tl_cx, tl_cy, pw, ph)
+        if p_flap > 0.0:
+            cx = tl_cx + (tr_cx - tl_cx) * p_flap
+            self._draw_rect(self._panel_texs[1], cx, tl_cy, pw, ph)
+        if p_bottom > 0.0:
+            cy = tl_cy + (bl_cy - tl_cy) * p_bottom
+            self._draw_rect(self._panel_texs[2], tl_cx, cy, pw, ph)
+            self._draw_rect(self._panel_texs[3], tr_cx, cy, pw, ph)
+
+
+def _build_note_image(text: str, font_dir: str):
+    from data import procedural_assets as proc
+
+    return proc.build_unfolded_note_image(text, font_dir)

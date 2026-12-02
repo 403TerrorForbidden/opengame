@@ -14,6 +14,7 @@
 (полный traceback) и показываются прямо на экране загрузки.
 """
 
+import gc
 import traceback
 
 import arcade
@@ -357,6 +358,9 @@ class LoadingView(arcade.View):
     def _finish(self) -> None:
         if self._finished or self._fatal:
             return
+        gc.collect()
+        gc.freeze()
+        gc.set_threshold(100_000, 100, 100)
         cb = self._on_done
         if cb is None:
             self._finished = True

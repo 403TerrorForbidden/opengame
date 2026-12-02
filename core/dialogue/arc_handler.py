@@ -5,6 +5,7 @@ from collections.abc import Callable
 from core.models.entities import Character, DialogueChoice, DialogueTurn, GameState
 from core.night.story_director import discover_lead
 from core.rules import clamp, shift_composure
+from core.rules.key_access import grant_key_if_trusted
 from core.content.dialogues import PERSONAL_ARCS, PERSONAL_STORIES
 
 
@@ -153,8 +154,7 @@ def handle_arc_dilemma_choice(
         if claim_reward_fn(v, f"dlg_reward:arc_end:{v.char_id}"):
             v.player_relation = clamp(v.player_relation + 20)
             shift_composure(v, +15)
-        if not v.has_key:
-            v.has_key = True
+        grant_key_if_trusted(v)
         if lead_id and lead_id in state.leads:
             state.leads[lead_id].verified = True
         reply_txt = dilemma["help_reply"]

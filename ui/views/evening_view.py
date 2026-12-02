@@ -325,6 +325,7 @@ class EveningView(arcade.View):
                         self.loader,
                         self.audio,
                         lambda: self.window.show_view(self),
+                        char_id=target.char_id,
                     )
                 )
             else:

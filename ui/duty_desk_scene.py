@@ -389,7 +389,12 @@ class DutyDeskScene:
                 (70, 62, 52, 255),
                 label=f"{char_id.upper()}\n[{emotion}]",
             )
-        self.visitor_sprite.visible = True
+        if not self.visitor_sprite.visible or self.visitor_goal_y == self.char_hidden_y:
+            self.visitor_sprite.center_x = self.char_x
+            self.visitor_cur_y = self.char_hidden_y
+            self.visitor_sprite.center_y = self.char_hidden_y
+            self.visitor_goal_y = self.char_target_y
+            self.visitor_sprite.visible = True
 
     def hide_visitor(self) -> None:
         if not self._ready:

@@ -10,6 +10,7 @@
 
 from ..models.entities import Character, GameState, StatementFact
 from .relations import clamp, mark_faction_quarrel, shift_faction_relation
+from .key_access import grant_key_if_trusted
 
 
 def _fact_contradicts_hidden_lie(fact: StatementFact, lie: StatementFact) -> bool:
@@ -69,7 +70,7 @@ def hand_over_clue(state: GameState, recipient: Character, clue_id: str) -> str:
 
     if recipient.char_id == victim.char_id:
         recipient.player_relation = clamp(recipient.player_relation + 22)
-        recipient.has_key = True
+        grant_key_if_trusted(recipient)
         return "returned_to_owner"
 
     faction_names = {

@@ -17,6 +17,7 @@ from core.rules import (
     shift_faction_relation,
     will_cover_for,
 )
+from core.rules.key_access import grant_key_if_trusted
 from data.dialogue_db import (
     CULT_TRAIT_CATALOG,
     FEMALE_FLIRT_REPLIES,
@@ -349,8 +350,7 @@ class SocialTacticService:
                 outing_leak = self.clue_service.crack_real_night_outing(v, tag="Допрос")
                 if outing_leak:
                     reply = f"{reply} {outing_leak}"
-                elif not v.has_key and v.bravery <= 5:
-                    v.has_key = True
+                elif grant_key_if_trusted(v):
                     reply = f"{reply} Забирай запасной ключ от моего дома — проверь сам, мне скрывать нечего!"
                 else:
                     v.shared_sin = True

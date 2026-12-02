@@ -7,6 +7,7 @@ from controllers.clue_interrogation_service import ClueInterrogationService
 from core.entities import Character, GameState, StatementFact, WindowIncident
 from core.event_bus import EventBus
 from core.rules import clamp
+from core.rules.key_access import grant_key_if_trusted
 from data.dialogue_db import (
     ARCHIVIST_VERIFY_HINT,
     INTIMIDATED_WITNESS_LINES,
@@ -152,13 +153,12 @@ class IncidentService:
         elif inc.kind == "noise_complaint":
             if accept:
                 v.player_relation = clamp(v.player_relation + 8)
-                v.has_key = True
+                got_key = grant_key_if_trusted(v)
                 self.state.patrol_boost_ray = inc.target_ray or (v.house_ray or 2)
                 self.state.village_anger = max(0, self.state.village_anger - 3)
-                reply = (
-                    f"Спасибо, товарищ начальник! Дозор в секторе {self.state.patrol_boost_ray} лишним не будет. "
-                    "Вот запасной ключ от моих сеней — осмотрите, если понадобится."
-                )
+                reply = f"Спасибо, товарищ начальник! Дозор в секторе {self.state.patrol_boost_ray} лишним не будет."
+                if got_key:
+                    reply += " Вот запасной ключ от моих сеней — осмотрите, если понадобится."
                 emo = "happy"
             else:
                 v.player_relation = clamp(v.player_relation - 5)

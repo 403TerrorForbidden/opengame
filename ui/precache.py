@@ -72,6 +72,7 @@ _WARM_MODULES: tuple[str, ...] = (
     "core.text_utils",
     "data",
     "data.asset_loader",
+    "data.bed_scenes",
     "ui.texture_loader",
     "core.content.config_defaults",
     "data.config_loader",

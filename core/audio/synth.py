@@ -23,21 +23,6 @@ class SoundSynthesizer:
     def __init__(self):
         self._tmp_dir = Path(tempfile.gettempdir()) / "kolobok_detective_sfx_v3"
         self._tmp_dir.mkdir(parents=True, exist_ok=True)
-        self.intro_music: Any = None
-        self.shot_sfx: Any = None
-        self.day_ambient: Any = None
-        self.night_ambient: Any = None
-        self.typewriter_sfx: Any = None
-        self.drawer_sfx: Any = None
-        self.stamp_sfx: Any = None
-        self.paper_sfx: Any = None
-        self.phone_sfx: Any = None
-        self.cock_sfx: Any = None
-        self.bell_sfx: Any = None
-        self.cell_bell_sfx: Any = None
-        self.knock_sfx: Any = None
-        self.radio_sfx: Any = None
-        self.ritual_drone: Any = None
 
     # Ленивая сборка: каждый звук синтезируется при первом запросе (без спайка в один кадр).
     _SOUND_SPECS: dict[str, tuple[str, str]] = {

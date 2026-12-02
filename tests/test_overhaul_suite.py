@@ -1686,6 +1686,8 @@ class OverhaulGameTests(unittest.TestCase):
 
         # 5) Новые процедурные звуки синтезатора
         synth = SoundSynthesizer()
+        for name in SoundSynthesizer._SOUND_SPECS:
+            getattr(synth, name)
         for fname in ("window_knock.wav", "radio_static.wav", "ritual_drone.wav"):
             self.assertTrue((synth._tmp_dir / fname).exists(), f"Отсутствует {fname}")
 

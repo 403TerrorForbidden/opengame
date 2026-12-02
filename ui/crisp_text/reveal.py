@@ -1,20 +1,25 @@
 """
-Печатающая машинка поверх PIL-рендера.
+Печатающая машинка поверх PIL-рендера: префиксы на фиксированном холсте.
 
-Страница рендерится целиком один раз (prepare): каждый шаг печати лишь вырезает
-горизонтальную полосу текущей строки из готового блока (PIL crop + маленькая
-GPU-текстура). Вёрстка, позиции и переносы символов всегда совпадают с финальным
-кадром — дрожание исключено по построению, а стоимость шага на порядки ниже
-полного PIL-рендера (2x суперсэмплинг + Ланцош). Никаких scissor-ножниц и карт символов.
+Полный блок рендерится один раз (prepare) и запоминается его геометрия. Во время
+печати каждый кадр — это такая же PIL-отрисовка, как и раньше, но на холсте
+ФИКСИРОВАННОГО размера (ширина и позиции строк взяты из финального кадра), поэтому
+сетка Ланцош-даунсэмплинга не «плавает» и уже напечатанные буквы стоят как влитые —
+дрожание исключено по построению.
+
+Чтобы не платить за весь блок, рендерится только полоса текущей строки (её холст
+фиксирован), завершённые строки берутся из кэша готовых полос, и всё склеивается
+в одну текстуру размером с финальный кадр. Допечатка — тот же путь, что у
+CrispTextPil: последний кадр печатной машинки попиксельно совпадает с финальным.
 
 Если блок ещё не подготовлен (prepare не вызывался), шаг печати падает обратно
-на штатный путь CrispTextPil: префиксы кэшируются в изолированном эфемерном пуле,
-чтобы не вытеснять текстуры постоянного UI.
+на штатный путь CrispTextPil с эфемерным кэшем префиксов.
 """
 
 from __future__ import annotations
 
 import io
+import math
 from typing import Any
 
 try:
@@ -23,18 +28,20 @@ except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageDraw
 except ImportError:  # pragma: no cover
     Image = None  # type: ignore
+    ImageDraw = None  # type: ignore
 
 from .caches import _TEXTURE_CACHE, _get_draw_rect_params, _get_pixel_ratio
+from .render import SS, compute_reveal_geometry
 from .text_pil import CrispTextPil
 
 
 class RevealText(CrispTextPil):
-    """CrispTextPil с посимвольным появлением текста (эффект печатающей машинки)."""
+    """CrispTextPil с посимвольным появлением текста (эффект печатной машинки)."""
 
-    _PIECE_CACHE_MAX = 320
+    _STRIP_CACHE_MAX = 640
 
     def __init__(
         self,
@@ -61,11 +68,12 @@ class RevealText(CrispTextPil):
         self._reveal_n = 0
         self._progress = 0.0
         self._chars_per_sec = max(1.0, float(chars_per_sec))
-        self._full_img: Any = None
-        self._full_lw = 0
-        self._full_lh = 0
-        self._full_rows: list[tuple[int, int]] = []
-        self._piece_cache: dict[int, tuple[Any, int, int]] = {}
+        self._geo = None
+        self._geo_sig: tuple | None = None
+        self._full_entry: tuple[Any, int, int] | None = None
+        self._strip_cache: dict[tuple[int, int], Any] = {}
+        self._frame_n = -1
+        self._frame_tex: Any = None
         super().__init__(
             text,
             x,
@@ -114,11 +122,12 @@ class RevealText(CrispTextPil):
         self._restart_reveal()
 
     def _reset_full_render(self) -> None:
-        self._full_img = None
-        self._full_lw = 0
-        self._full_lh = 0
-        self._full_rows = []
-        self._piece_cache.clear()
+        self._geo = None
+        self._geo_sig = None
+        self._full_entry = None
+        self._strip_cache.clear()
+        self._frame_n = -1
+        self._frame_tex = None
 
     def _restart_reveal(self) -> None:
         self._progress = 0.0
@@ -151,96 +160,220 @@ class RevealText(CrispTextPil):
         if n > self._reveal_n:
             self.reveal(n)
 
-    def prepare(self) -> None:
-        """Рендерит полный блок заранее: текстура в общий кэш, картинка — для обрезки."""
-        if not self._full_display:
-            return
-        if self._full_img is not None:
-            return
-        if arcade is None or Image is None:
-            return
-        saved_display = self._display_text
+    def _full_texture_sig(self) -> tuple:
+        """Сигнатура текстуры полного блока (независимо от текущего префикса)."""
+        saved = self._display_text
         self._display_text = self._full_display
         try:
-            entry, img, rows = self._render_texture_entry()
-            if entry[0] is None or img is None:
-                return
-            sig, _ctx = self._build_texture_sig()
+            return self._build_texture_sig()[0]
         finally:
-            self._display_text = saved_display
-        self._full_img = img
-        self._full_lw = entry[1]
-        self._full_lh = entry[2]
-        self._full_rows = rows
-        if _TEXTURE_CACHE.get(sig) is None:
-            _TEXTURE_CACHE.put(sig, entry)
+            self._display_text = saved
+
+    def prepare(self) -> None:
+        """Готовит полный блок заранее: текстура — в общий кэш, геометрия — для печати.
+
+        Прогретый кэш (страница отрендерена заранее) не рендерится повторно:
+        перелистывание страницы стоит доли миллисекунды вместо полного рендера.
+        """
+        if not self._full_display or arcade is None or Image is None:
+            return
+        saved = self._display_text
+        self._display_text = self._full_display
+        try:
+            sig, _ctx = self._build_texture_sig()
+            if self._geo is not None and self._geo_sig == sig:
+                return
+            entry = _TEXTURE_CACHE.get(sig)
+            if entry is not None:
+                geo = self._compute_geometry()
+            else:
+                entry, _img, _rows = self._render_texture_entry()
+                if entry[0] is None:
+                    return
+                geo = self._compute_geometry()
+                _TEXTURE_CACHE.put(sig, entry)
+        finally:
+            self._display_text = saved
+        if geo is None:
+            return
+        self._geo = geo
+        self._geo_sig = sig
+        self._full_entry = entry
+        self._strip_cache.clear()
+        self._frame_n = -1
+        self._frame_tex = None
+
+    def _compute_geometry(self) -> Any:
+        """Геометрия финального кадра из той же раскладки, которой рисуется блок."""
+        try:
+            _sig, (font_path, px_size, scale, wrap_w) = self._build_texture_sig()
+            return compute_reveal_geometry(
+                text=self._full_display,
+                font_path=font_path,
+                font_size=self.font_size,
+                px_size=px_size,
+                scale=scale,
+                wrap_width=wrap_w if wrap_w > 0 else None,
+                align=self.align,
+                multiline=self.multiline,
+                font_name=self.font_name,
+                bold=self.bold,
+                italic=self.italic,
+            )
+        except Exception:
+            return None
 
     def warm(self) -> bool:
         """Прогрев для warm_objects: готовит полный блок один раз. True — был холодным."""
-        if not self._full_display or self._full_img is not None:
+        if not self._full_display or arcade is None or Image is None:
+            return False
+        if self._geo is not None and self._geo_sig == self._full_texture_sig():
             return False
         self.prepare()
         return True
 
     def _locate_reveal(self, n: int) -> tuple[int, int]:
+        lines = self._geo.lines if self._geo is not None else tuple(self._full_display.split("\n"))
         remaining = n
-        lines = self._full_display.split("\n")
         for idx, ln in enumerate(lines):
             if remaining <= len(ln):
                 return idx, remaining
             remaining -= len(ln) + 1
         return max(0, len(lines) - 1), max(0, len(lines[-1]) if lines else 0)
 
-    def _piece_texture(self, n: int) -> tuple[Any, int, int] | None:
-        if arcade is None or Image is None:
-            return None
-        line_idx, _chars = self._locate_reveal(n)
-        if line_idx >= len(self._full_rows):
-            return None
-        y0, y1 = self._full_rows[line_idx]
-        piece = self._piece_cache.get(n)
-        if piece is not None:
-            return piece
-        try:
-            img = self._full_img.crop((0, y0, self._full_img.width, y1))
-        except Exception:
-            return None
-        tex = None
-        try:
-            tex = arcade.Texture(img)
-        except Exception:
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            buf.seek(0)
-            tex = arcade.load_texture(buf)
-        piece = (tex, y1 - y0, y1)
-        if len(self._piece_cache) >= self._PIECE_CACHE_MAX:
-            self._piece_cache.clear()
-        self._piece_cache[n] = piece
-        return piece
+    def _line_strip(self, line_idx: int) -> Any:
+        """Полная полоса строки в пикселях цели, рендерится один раз и кэшируется.
 
-    def _draw_revealed_piece(self) -> bool:
-        piece = self._piece_texture(self._reveal_n)
-        if piece is None:
+        Границы полосы выровнены по ЧЁТНЫМ hi-строкам: масштаб полосы ровно 0.5
+        и совпадает с сеткой полного кадра, поэтому полоса попиксельно ложится
+        в финальный рендер (без вертикального растяжения и фазового сдвига).
+        """
+        cached = self._strip_cache.get(line_idx)
+        if cached is not None:
+            return cached
+        geo = self._geo
+        if geo is None or Image is None or ImageDraw is None:
+            return None
+        y0, y1 = geo.rows[line_idx]
+        top_hi = geo.pad_y + line_idx * geo.step_y
+        top_even = max(0, top_hi - (top_hi & 1))
+        raw_bottom = min(geo.hi_h, top_hi + geo.line_h)
+        bottom_even = min(geo.hi_h, raw_bottom + (raw_bottom & 1))
+        band_hi = max(2, bottom_even - top_even)
+        band_dest_h = max(1, (y1 - y0))
+        mask = Image.new("L", (geo.hi_w, band_hi), 0)
+        sub = geo.lines[line_idx]
+        baseline_local = geo.ascent + (top_hi - top_even)
+        if sub:
+            draw = ImageDraw.Draw(mask)
+            try:
+                draw.text((geo.tx_hi[line_idx], baseline_local), sub, fill=255, font=geo.font, anchor="ls")
+            except Exception:
+                draw.text((geo.tx_hi[line_idx], 0), sub, fill=255, font=geo.font)
+        try:
+            strip = mask.resize((geo.target_w, band_dest_h), Image.Resampling.LANCZOS)
+        except Exception:
+            return None
+        if len(self._strip_cache) >= self._STRIP_CACHE_MAX:
+            self._strip_cache.clear()
+        self._strip_cache[line_idx] = strip
+        return strip
+
+    def _line_prefix_crop(self, line_idx: int, chars: int) -> Any:
+        """Префикс строки — crop готовой полосы по границе префикса.
+
+        Строка никогда не растеризуется заново: напечатанные буквы — это
+        буквально те же пиксели, что и в финальном кадре, поэтому дрожание
+        исключена и внутри активной строки. Полная строка берётся без crop,
+        чтобы завершённая печать совпадала с финалом включительно в свесах глифов.
+        """
+        strip = self._line_strip(line_idx)
+        if strip is None:
+            return None
+        geo = self._geo
+        line = geo.lines[line_idx]
+        if chars >= len(line):
+            return strip
+        try:
+            advance_hi = geo.font.getlength(line[:chars])
+        except Exception:
+            advance_hi = float(chars * geo.scaled_px)
+        crop_w = min(strip.width, max(0, int(math.ceil((geo.tx_hi[line_idx] + advance_hi) / SS))))
+        if crop_w <= 0:
+            return None
+        return strip.crop((0, 0, crop_w, strip.height))
+
+    def _compose_prefix_image(self, n: int) -> Any:
+        """Собирает кадр печати (RGBA цели) из полос завершённых строк и префикса текущей."""
+        geo = self._geo
+        if geo is None or Image is None:
+            return None
+        line_idx, chars = self._locate_reveal(n)
+        if line_idx >= len(geo.rows):
+            return None
+        alpha = Image.new("L", (geo.target_w, geo.target_h), 0)
+        for idx in range(line_idx):
+            strip = self._line_strip(idx)
+            if strip is not None:
+                alpha.paste(strip, (0, geo.rows[idx][0]))
+        if chars > 0:
+            strip = self._line_prefix_crop(line_idx, chars)
+            if strip is not None:
+                alpha.paste(strip, (0, geo.rows[line_idx][0]))
+        rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
+        rgba = Image.new("RGBA", (geo.target_w, geo.target_h), (rgb[0], rgb[1], rgb[2], 0))
+        rgba.putalpha(alpha)
+        return rgba
+
+    def _prefix_texture(self, n: int) -> tuple[Any, int, int] | None:
+        """Текстура кадра печати размером с финальный блок (кэш на текущий n)."""
+        geo = self._geo
+        if geo is None or arcade is None or Image is None:
+            return None
+        if self._frame_n == n and self._frame_tex is not None:
+            return self._frame_tex, geo.logical_w, geo.logical_h
+        rgba = self._compose_prefix_image(n)
+        if rgba is None:
+            return None
+        try:
+            tex = arcade.Texture(rgba)
+        except Exception:
+            try:
+                buf = io.BytesIO()
+                rgba.save(buf, format="PNG")
+                buf.seek(0)
+                tex = arcade.load_texture(buf)
+            except Exception:
+                return None
+        self._frame_n = n
+        self._frame_tex = tex
+        return tex, geo.logical_w, geo.logical_h
+
+    def _draw_prefix_frame(self) -> bool:
+        """Рисует кадр печати той же геометрией якоря, что и финальный кадр."""
+        if arcade is None:
             return False
-        tex, ph, y1 = piece
-        if tex is None or ph <= 0 or self._full_lw <= 0 or self._full_lh <= 0:
+        pt = self._prefix_texture(self._reveal_n)
+        if pt is None:
+            return False
+        tex, lw, lh = pt
+        if tex is None or lw <= 0 or lh <= 0:
             return False
         alpha = int(self.color[3]) if len(self.color) >= 4 else 255
         if alpha <= 0:
             return True
-        left, bottom = self._anchor_left_bottom(self._full_lw, self._full_lh)
-        piece_bottom = bottom + (self._full_lh - y1)
-        rect = arcade.XYWH(
-            left + self._full_lw / 2.0, piece_bottom + ph / 2.0, self._full_lw, ph
-        )
+        left, bottom = self._anchor_left_bottom(lw, lh)
+        rect = arcade.XYWH(left + lw / 2.0, bottom + lh / 2.0, lw, lh)
         params = _get_draw_rect_params()
         kwargs: dict[str, Any] = {}
         if "alpha" in params:
             kwargs["alpha"] = alpha
         if "pixelated" in params and _get_pixel_ratio() <= 1.05:
             kwargs["pixelated"] = True
-        arcade.draw_texture_rect(tex, rect, **kwargs)
+        try:
+            arcade.draw_texture_rect(tex, rect, **kwargs)
+        except Exception:
+            return False
         return True
 
     @property
@@ -281,7 +414,12 @@ class RevealText(CrispTextPil):
         if total <= 0 or self._reveal_n <= 0:
             return
         self.ephemeral = self._reveal_n < total
-        if self._reveal_n < total and self._full_img is not None and self._full_rows:
-            if self._draw_revealed_piece():
+        if self._reveal_n >= total:
+            self._display_text = self._full_display
+            super().draw()
+            return
+        if self._geo is not None and self._geo_sig == self._full_texture_sig():
+            if self._draw_prefix_frame():
                 return
+        self._display_text = self._full_display[: self._reveal_n]
         super().draw()

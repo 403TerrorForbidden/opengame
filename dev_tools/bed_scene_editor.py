@@ -1,40 +1,53 @@
-"""Графический редактор постельной сцены (Tkinter + image_processor).
+"""
+Графический редактор постельной сцены (П8) — «Заря-12».
 
-Для каждой жительницы: выбрать файл фото, наложить фильтр (те же пресеты и
-инструменты, что у редактора концовок), отредактировать кадрирование, а затем
-расположить голову на фоне сеновала и вручную настроить покачивание
-(амплитуда, период, позиция, масштаб, текст «ах ах»). Результат сохраняется в
-``assets/desk_ready/bed/<char_id>.png`` и ``assets/bed_scenes.json``.
+Полный пайплайн как в редакторе концовок (image_processor): кадрирование,
+тонировка, зерно, виньетка, плюс АВТОВЫРЕЗАНИЕ фона и ручная раскладка
+головы на фоне сеновала с живой настройкой покачивания.
 
-Запуск: ``python3 -m dev_tools.bed_scene_editor`` или через ``dev_tools.launcher``.
+Результат: ``assets/desk_ready/bed/<char_id>.png`` и запись в ``assets/bed_scenes.json``.
 """
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Optional
 
 try:
-    from dev_tools._common import find_asset_root
-    from dev_tools.image_processor import PALETTE_PRESETS, ImageEditParams, compute_crop_box, process_image
-    from data.bed_scenes import (
-        BED_DEFAULTS,
-        bed_image_rel_path,
-        load_bed_config,
-        save_bed_entry,
-    )
+    from data.bed_scenes import BED_DEFAULTS, bed_image_rel_path, load_bed_config, save_bed_entry
     from core.content.roster_db import ROSTER_BLUEPRINTS
+    from dev_tools._common import find_asset_root
+    from dev_tools.image_processor import (
+        PALETTE_PRESETS,
+        ImageEditParams,
+        auto_cutout_background,
+        compute_crop_box,
+        process_image,
+    )
 except ImportError:
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from _common import find_asset_root
-    from image_processor import PALETTE_PRESETS, ImageEditParams, compute_crop_box, process_image
-    from bed_scenes import BED_DEFAULTS, bed_image_rel_path, load_bed_config, save_bed_entry
-    from roster_db import ROSTER_BLUEPRINTS
+    from image_processor import (
+        PALETTE_PRESETS,
+        ImageEditParams,
+        auto_cutout_background,
+        compute_crop_box,
+        process_image,
+    )
+
+    from data.bed_scenes import BED_DEFAULTS, bed_image_rel_path, load_bed_config, save_bed_entry
+    from core.content.roster_db import ROSTER_BLUEPRINTS
+
+BG_GAME_W, BG_GAME_H = 1280, 720
+TARGET_SIZE = (420, 420)
 
 
-CANVAS_BG_SCALE = 0.5  # фон сеновала 1280x720 показывается как 640x360
+def _female_roster() -> list[tuple[str, str]]:
+    return [(b["char_id"], b.get("name", b["char_id"])) for b in ROSTER_BLUEPRINTS if b.get("gender") == "F"]
 
 
 class BedSceneEditorApp:
@@ -44,277 +57,476 @@ class BedSceneEditorApp:
         self._Image = Image
         self._ImageTk = ImageTk
         self.root = root
-        self.root.title("Редактор постельной сцены (сеновал) — «Заря-12»")
-        self.root.geometry("1340x820")
-        self.root.configure(bg="#1d1a16")
+        self.root.title("Постельная сцена на сеновале — «Заря-12»")
+        self.root.geometry("1280x800")
+        self.root.minsize(1180, 720)
+        self.root.configure(bg="#201d19")
 
         self.asset_root = find_asset_root()
-        self.config = load_bed_config(self.asset_root)
+        self.chars = _female_roster()
+        self.char_id = self.chars[0][0] if self.chars else ""
 
-        females = [b for b in ROSTER_BLUEPRINTS if b.get("gender") == "F"]
-        self.chars = [(b["char_id"], b.get("name", b["char_id"])) for b in females]
+        self.src_image: Optional[Image.Image] = None
+        self.processed_rgba: Optional[Image.Image] = None
+        self.cut_rgba: Optional[Image.Image] = None
+        self.cutout_on = tk.BooleanVar(value=True)
+        self.cut_tolerance = tk.IntVar(value=40)
+        self._last_cut_key: Optional[tuple] = None
 
-        self.src_image = None
-        self.processed_image = None
-        self.params = ImageEditParams(aspect_mode="square", archive_border=False, vignette=0.18, grain=0.08)
-        self.preview_job = None
-        self._tk_head = None
-        self._tk_bg = None
+        self.params = ImageEditParams(aspect_mode="square", archive_border=False, vignette=0.15, grain=0.06)
+
+        self.entry = dict(BED_DEFAULTS)
+        self.entry.update({"x": 640.0, "y": 350.0, "scale": 1.0, "amp": 9.0, "period": 0.8, "text": "ах ах..."})
+
+        self._tk_src = None
+        self._tk_out = None
         self._drag_origin = None
+        self._drag_start_pan = (0.0, 0.0)
+        self._preview_job = None
         self._anim_t = 0.0
-        self._show_processed = False
+        self._anim_running = False
+        self._bg_cache: Optional[Image.Image] = None
 
         self._build_ui()
-        if self.chars:
-            self._on_char_selected()
-        self._animate()
+        self._on_char_selected()
+        self._start_anim()
 
-    # ------------------------------------------------------------- UI
+    # ------------------------------------------------------------------ UI
 
-    def _build_ui(self) -> None:
-        top = ttk.Frame(self.root)
-        top.pack(side=tk.TOP, fill=tk.X, padx=8, pady=6)
+    def _build_ui(self):
+        top = tk.Frame(self.root, bg="#2b2620", pady=6, padx=10)
+        top.pack(fill=tk.X)
 
-        ttk.Label(top, text="Жительница:").pack(side=tk.LEFT)
-        self.char_var = tk.StringVar(value=self.chars[0][0] if self.chars else "")
-        self.char_cb = ttk.Combobox(
-            top, textvariable=self.char_var, values=[f"{cid} — {name}" for cid, name in self.chars],
-            state="readonly", width=28,
+        tk.Label(top, text="Персонаж:", fg="#eadbb8", bg="#2b2620", font=("Arial", 10, "bold")).pack(side=tk.LEFT)
+        self.char_combo = ttk.Combobox(
+            top, values=[f"{cid} — {name}" for cid, name in self.chars], width=34, state="readonly"
         )
         if self.chars:
-            self.char_cb.current(0)
-        self.char_cb.pack(side=tk.LEFT, padx=4)
-        self.char_cb.bind("<<ComboboxSelect>>", lambda _e: self._on_char_selected())
+            self.char_combo.current(0)
+        self.char_combo.pack(side=tk.LEFT, padx=8)
+        self.char_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_char_selected())
 
-        ttk.Label(top, text="Фильтр:").pack(side=tk.LEFT, padx=(16, 0))
-        self.palette_var = tk.StringVar(value="original")
-        palette_cb = ttk.Combobox(
-            top, textvariable=self.palette_var,
-            values=[f"{k} — {v['label']}" for k, v in PALETTE_PRESETS.items()],
-            state="readonly", width=30,
+        tk.Button(top, text="Открыть файл...", command=self._open_file, bg="#4d4438", fg="#fff").pack(side=tk.LEFT, padx=4)
+        tk.Button(top, text="Вырезать фон (авто)", command=self._toggle_cutout, bg="#6b4d35", fg="#fff").pack(side=tk.LEFT, padx=4)
+        tk.Button(
+            top, text="Сохранить сцену", command=self._save, bg="#2f6b47", fg="#fff", font=("Arial", 10, "bold")
+        ).pack(side=tk.RIGHT, padx=4)
+
+        body = tk.Frame(self.root, bg="#201d19")
+        body.pack(fill=tk.BOTH, expand=True, padx=10, pady=8)
+
+        left_frame = tk.LabelFrame(
+            body, text="Исходник и кадрирование (ЛКМ: двигать область, колесо: зум)", fg="#eadbb8", bg="#26221d"
         )
-        palette_cb.current(0)
-        palette_cb.pack(side=tk.LEFT, padx=4)
-        palette_cb.bind("<<ComboboxSelect>>", lambda _e: self._on_palette_selected())
+        left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
+        self.src_canvas = tk.Canvas(left_frame, bg="#171411", highlightthickness=0, width=420, height=420)
+        self.src_canvas.pack(fill=tk.BOTH, expand=True, padx=6, pady=6)
+        self.src_canvas.bind("<ButtonPress-1>", self._on_src_press)
+        self.src_canvas.bind("<B1-Motion>", self._on_src_drag)
+        self.src_canvas.bind("<MouseWheel>", self._on_src_wheel)
+        self.src_canvas.bind("<Button-4>", lambda e: self._nudge_zoom(0.1))
+        self.src_canvas.bind("<Button-5>", lambda e: self._nudge_zoom(-0.1))
 
-        ttk.Button(top, text="Загрузить фото…", command=self._load_photo).pack(side=tk.LEFT, padx=(16, 4))
-        ttk.Button(top, text="Сохранить сцену", command=self._save).pack(side=tk.LEFT, padx=4)
+        mid_frame = tk.LabelFrame(
+            body, text="Раскладка на сеновале (ЛКМ: двигать голову, колесо: масштаб, анимация вживую)",
+            fg="#eadbb8", bg="#26221d",
+        )
+        mid_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=6)
+        self.out_canvas = tk.Canvas(mid_frame, bg="#0d0f14", highlightthickness=0, width=480, height=420)
+        self.out_canvas.pack(fill=tk.BOTH, expand=True, padx=6, pady=6)
+        self.out_canvas.bind("<ButtonPress-1>", self._on_out_press)
+        self.out_canvas.bind("<B1-Motion>", self._on_out_drag)
+        self.out_canvas.bind("<MouseWheel>", self._on_out_wheel)
+        self.out_canvas.bind("<Button-4>", lambda e: self._nudge_scale(0.04))
+        self.out_canvas.bind("<Button-5>", lambda e: self._nudge_scale(-0.04))
 
-        main = ttk.Frame(self.root)
-        main.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+        ctrl_wrap = tk.LabelFrame(body, text="Параметры стиля и покачивания", fg="#eadbb8", bg="#26221d", width=330)
+        ctrl_wrap.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
+        ctrl_wrap.pack_propagate(False)
 
-        self.left = tk.Canvas(main, width=480, height=560, bg="#12100d", highlightthickness=1, highlightbackground="#5a4a2e")
-        self.left.pack(side=tk.LEFT, padx=8, pady=6)
-        self.left.bind("<ButtonPress-1>", self._src_press)
-        self.left.bind("<B1-Motion>", self._src_drag)
-        self.left.bind("<MouseWheel>", self._src_wheel)
-        self.left.bind("<Button-4>", self._src_wheel)
-        self.left.bind("<Button-5>", self._src_wheel)
+        ctrl_canvas = tk.Canvas(ctrl_wrap, bg="#26221d", highlightthickness=0, width=316)
+        ctrl_scroll = tk.Scrollbar(ctrl_wrap, orient="vertical", command=ctrl_canvas.yview)
+        self.ctrl = tk.Frame(ctrl_canvas, bg="#26221d")
+        self.ctrl.bind("<Configure>", lambda e: ctrl_canvas.configure(scrollregion=ctrl_canvas.bbox("all")))
+        ctrl_win = ctrl_canvas.create_window((0, 0), window=self.ctrl, anchor="nw")
+        ctrl_canvas.bind("<Configure>", lambda e: ctrl_canvas.itemconfig(ctrl_win, width=e.width))
+        ctrl_canvas.configure(yscrollcommand=ctrl_scroll.set)
+        ctrl_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        ctrl_scroll.pack(side=tk.RIGHT, fill=tk.Y)
+        self._ctrl_canvas = ctrl_canvas
 
-        right = ttk.Frame(main)
-        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.var_palette = tk.StringVar(value=self.params.palette)
+        self.var_zoom = tk.DoubleVar(value=self.params.zoom)
+        self.var_bright = tk.DoubleVar(value=self.params.brightness)
+        self.var_contrast = tk.DoubleVar(value=self.params.contrast)
+        self.var_sharp = tk.DoubleVar(value=self.params.sharpness)
+        self.var_vignette = tk.DoubleVar(value=self.params.vignette)
+        self.var_grain = tk.DoubleVar(value=self.params.grain)
+        self.var_colors = tk.IntVar(value=self.params.colors)
+        self.var_pixel_w = tk.IntVar(value=self.params.pixel_width)
+        self.var_scanlines = tk.BooleanVar(value=self.params.scanlines)
+        self.var_border = tk.BooleanVar(value=self.params.archive_border)
+        self.var_flip_x = tk.BooleanVar(value=self.params.flip_x)
+        self.var_rotate = tk.IntVar(value=self.params.rotate_deg)
+        self.var_amp = tk.DoubleVar(value=self.entry["amp"])
+        self.var_period = tk.DoubleVar(value=self.entry["period"])
+        self.var_scale = tk.DoubleVar(value=self.entry["scale"])
 
-        self.bed_canvas = tk.Canvas(right, width=640, height=360, bg="#0b0d12", highlightthickness=1, highlightbackground="#5a4a2e")
-        self.bed_canvas.pack(padx=8, pady=6)
-        self.bed_canvas.bind("<ButtonPress-1>", self._bed_press)
-        self.bed_canvas.bind("<B1-Motion>", self._bed_drag)
-        self.bed_canvas.bind("<MouseWheel>", self._bed_wheel)
-        self.bed_canvas.bind("<Button-4>", self._bed_wheel)
-        self.bed_canvas.bind("<Button-5>", self._bed_wheel)
+        self._add_combo(self.ctrl, "Палитра:", self.var_palette, list(PALETTE_PRESETS.keys()))
+        self._add_slider(self.ctrl, "Зум:", self.var_zoom, 1.0, 3.5, 0.05)
+        self._add_slider(self.ctrl, "Яркость:", self.var_bright, 0.4, 1.6, 0.05)
+        self._add_slider(self.ctrl, "Контраст:", self.var_contrast, 0.5, 2.2, 0.05)
+        self._add_slider(self.ctrl, "Резкость:", self.var_sharp, 0.2, 2.5, 0.1)
+        self._add_slider(self.ctrl, "Виньетка:", self.var_vignette, 0.0, 1.0, 0.05)
+        self._add_slider(self.ctrl, "Зерно плёнки:", self.var_grain, 0.0, 0.5, 0.02)
+        self._add_slider(self.ctrl, "Квантование (0=выкл):", self.var_colors, 0, 24, 1)
+        self._add_slider(self.ctrl, "Пиксель-ширина (0=выкл):", self.var_pixel_w, 0, 420, 20)
+        self._add_slider(self.ctrl, "Поворот (°):", self.var_rotate, 0, 270, 90)
 
-        ctr = ttk.Frame(right)
-        ctr.pack(fill=tk.X, padx=8)
-        self.amp_var = tk.DoubleVar(value=BED_DEFAULTS["amp"])
-        self.period_var = tk.DoubleVar(value=BED_DEFAULTS["period"])
-        self.scale_var = tk.DoubleVar(value=BED_DEFAULTS["scale"])
-        self.text_var = tk.StringVar(value=BED_DEFAULTS["text"])
-        for label, var, frm, to, res in (
-            ("Амплитуда, px", self.amp_var, 0, 40, 0.5),
-            ("Период, с", self.period_var, 0.2, 3.0, 0.05),
-            ("Масштаб головы", self.scale_var, 0.2, 3.0, 0.05),
+        chk_frame = tk.Frame(self.ctrl, bg="#26221d")
+        chk_frame.pack(fill=tk.X, padx=8, pady=4)
+        for text, var in (
+            ("Сканлайны печати", self.var_scanlines),
+            ("Архивная фото-рамка", self.var_border),
+            ("Отразить по X", self.var_flip_x),
+            ("Вырезать фон (авто)", self.cutout_on),
         ):
-            col = ttk.Frame(ctr)
-            col.pack(side=tk.LEFT, padx=8)
-            ttk.Label(col, text=label).pack()
-            ttk.Scale(col, from_=frm, to=to, variable=var, length=170).pack()
-        ttk.Label(ctr, text="Текст («ах ах»)").pack(side=tk.LEFT, padx=8)
-        ttk.Entry(ctr, textvariable=self.text_var, width=24).pack(side=tk.LEFT)
+            tk.Checkbutton(
+                chk_frame, text=text, variable=var, command=self._on_param_change,
+                bg="#26221d", fg="#eadbb8", selectcolor="#3a332b", anchor="w",
+            ).pack(fill=tk.X)
 
-        self.hint = ttk.Label(
-            right,
-            text="Слева: фото — колесо зум, ЛКМ перетаскивание. Справа: раскладка на сеновале — "
-                 "ЛКМ двигает голову, колесо масштабирует. Анимация покачивания идёт вживую.",
-            wraplength=620, justify=tk.LEFT,
+        self._add_slider(self.ctrl, "Допуск вырезания:", self.cut_tolerance, 5, 120, 1, on_change=self._on_cut_change)
+        self._add_slider(self.ctrl, "Амплитуда покачивания:", self.var_amp, 0.0, 40.0, 0.5)
+        self._add_slider(self.ctrl, "Период (сек):", self.var_period, 0.2, 3.0, 0.05)
+        self._add_slider(self.ctrl, "Масштаб головы:", self.var_scale, 0.2, 3.0, 0.05)
+
+        tk.Label(self.ctrl, text="Текст сцены:", fg="#cbb892", bg="#26221d", anchor="w").pack(fill=tk.X, padx=8, pady=(8, 0))
+        self.entry_text = tk.Entry(self.ctrl, bg="#171411", fg="#f3e6c8", insertbackground="#fff")
+        self.entry_text.pack(fill=tk.X, padx=8, pady=2)
+        self.entry_text.insert(0, self.entry["text"])
+        self.entry_text.bind("<KeyRelease>", lambda _e: self._entry_from_fields())
+
+        self.status_lbl = tk.Label(self.root, text="Готов", fg="#9fd9ad", bg="#201d19", anchor="w", padx=12)
+        self.status_lbl.pack(fill=tk.X, pady=(0, 6))
+
+    def _add_combo(self, parent, label: str, var: tk.StringVar, values: list):
+        row = tk.Frame(parent, bg="#26221d")
+        row.pack(fill=tk.X, padx=8, pady=3)
+        tk.Label(row, text=label, fg="#cbb892", bg="#26221d", width=14, anchor="w").pack(side=tk.LEFT)
+        cb = ttk.Combobox(row, textvariable=var, values=values, state="readonly", width=18)
+        cb.pack(side=tk.RIGHT, fill=tk.X, expand=True)
+        cb.bind("<<ComboboxSelected>>", lambda _e: self._on_param_change())
+
+    def _add_slider(self, parent, label: str, var, lo: float, hi: float, res: float, on_change=None):
+        row = tk.Frame(parent, bg="#26221d")
+        row.pack(fill=tk.X, padx=8, pady=2)
+        tk.Label(row, text=label, fg="#cbb892", bg="#26221d", width=14, anchor="w").pack(side=tk.LEFT)
+        cmd = on_change or (lambda: self._on_param_change(debounced=True))
+        slider = tk.Scale(
+            row, variable=var, from_=lo, to=hi, resolution=res, orient="horizontal",
+            bg="#26221d", fg="#eadbb8", highlightthickness=0, length=150, showvalue=False, command=lambda _v: cmd(),
         )
-        self.hint.pack(fill=tk.X, padx=8, pady=4)
+        slider.pack(side=tk.RIGHT, fill=tk.X, expand=True)
 
-    # ------------------------------------------------------------- фото
+    # ------------------------------------------------------------- данные
 
     def _current_char_id(self) -> str:
-        idx = self.char_cb.current()
+        idx = self.char_combo.current()
         return self.chars[idx][0] if 0 <= idx < len(self.chars) else ""
 
-    def _on_char_selected(self) -> None:
-        cid = self._current_char_id()
-        entry = self.config.get("characters", {}).get(cid) or {}
-        self.amp_var.set(float(entry.get("amp", BED_DEFAULTS["amp"])))
-        self.period_var.set(float(entry.get("period", BED_DEFAULTS["period"])))
-        self.scale_var.set(float(entry.get("scale", BED_DEFAULTS["scale"])))
-        self.text_var.set(str(entry.get("text", BED_DEFAULTS["text"])))
-        existing = self.asset_root / bed_image_rel_path(cid)
-        if existing.exists():
-            self.processed_image = self._Image.open(existing).convert("RGBA")
-            self._show_processed = True
-            self._render_src_panel()
-        elif self.src_image is not None:
-            self._reprocess()
+    def _on_char_selected(self):
+        self.char_id = self._current_char_id()
+        cfg = load_bed_config(self.asset_root)
+        chars = cfg.get("characters", {})
+        saved = chars.get(self.char_id)
+        self.entry = dict(BED_DEFAULTS)
+        self.entry.update({"x": 640.0, "y": 350.0, "scale": 1.0, "amp": 9.0, "period": 0.8, "text": "ах ах..."})
+        if saved:
+            for key in ("x", "y", "scale", "amp", "period", "text"):
+                if key in saved:
+                    self.entry[key] = saved[key]
+        self.var_amp.set(float(self.entry["amp"]))
+        self.var_period.set(float(self.entry["period"]))
+        self.var_scale.set(float(self.entry["scale"]))
+        self.entry_text.delete(0, tk.END)
+        self.entry_text.insert(0, str(self.entry["text"]))
+        self._entry_from_fields()
 
-    def _on_palette_selected(self) -> None:
-        self._reprocess()
+        rel = bed_image_rel_path(self.char_id) if self.char_id else ""
+        path = self.asset_root / rel if rel else None
+        if path and path.exists():
+            try:
+                self.src_image = self._Image.open(path).convert("RGB")
+                self.status_lbl.config(text=f"Загружено существующее фото: {rel}")
+            except Exception as exc:
+                self.src_image = None
+                self.status_lbl.config(text=f"Не удалось открыть {rel}: {exc}")
+        else:
+            self.src_image = None
+            self.status_lbl.config(text="Фото не задано — откройте файл или загрузите изображение")
+        self._last_cut_key = None
+        self._refresh_preview()
 
-    def _load_photo(self) -> None:
+    def _entry_from_fields(self):
+        self.entry["amp"] = float(self.var_amp.get())
+        self.entry["period"] = float(self.var_period.get())
+        self.entry["scale"] = float(self.var_scale.get())
+        self.entry["text"] = self.entry_text.get()
+
+    def _open_file(self):
         path = filedialog.askopenfilename(filetypes=[("Изображения", "*.png *.jpg *.jpeg *.webp *.bmp")])
         if not path:
             return
-        self.src_image = self._Image.open(path).convert("RGB")
-        self.params = ImageEditParams(
-            aspect_mode="square", palette=self.palette_var.get().split(" — ")[0],
-            archive_border=False, vignette=0.18, grain=0.08,
+        try:
+            self.src_image = self._Image.open(path).convert("RGB")
+        except Exception as exc:
+            messagebox.showerror("Ошибка", f"Не удалось открыть файл:\n{exc}")
+            return
+        self._last_cut_key = None
+        self.status_lbl.config(text=f"Загружен файл: {Path(path).name}")
+        self._refresh_preview()
+
+    # ------------------------------------------------------------ обработка
+
+    def _on_param_change(self, debounced: bool = False):
+        self.params.palette = self.var_palette.get()
+        self.params.zoom = float(self.var_zoom.get())
+        self.params.brightness = float(self.var_bright.get())
+        self.params.contrast = float(self.var_contrast.get())
+        self.params.sharpness = float(self.var_sharp.get())
+        self.params.vignette = float(self.var_vignette.get())
+        self.params.grain = float(self.var_grain.get())
+        self.params.colors = int(self.var_colors.get())
+        self.params.pixel_width = int(self.var_pixel_w.get())
+        self.params.scanlines = bool(self.var_scanlines.get())
+        self.params.archive_border = bool(self.var_border.get())
+        self.params.flip_x = bool(self.var_flip_x.get())
+        self.params.rotate_deg = int(self.var_rotate.get())
+        self._entry_from_fields()
+        if debounced:
+            if self._preview_job is not None:
+                self.root.after_cancel(self._preview_job)
+            self._preview_job = self.root.after(30, self._refresh_preview)
+        else:
+            self._refresh_preview()
+
+    def _on_cut_change(self):
+        self._last_cut_key = None
+        if self._preview_job is not None:
+            self.root.after_cancel(self._preview_job)
+        self._preview_job = self.root.after(60, self._refresh_preview)
+
+    def _apply_cutout(self, img):
+        if not bool(self.cutout_on.get()):
+            return img
+        key = (id(img), int(self.cut_tolerance.get()))
+        if self._last_cut_key == key and self.cut_rgba is not None:
+            return self.cut_rgba
+        out = auto_cutout_background(img, tolerance=int(self.cut_tolerance.get()))
+        self.cut_rgba = out
+        self._last_cut_key = key
+        return out
+
+    def _refresh_preview(self):
+        self._preview_job = None
+        if self.src_image is None:
+            return
+
+        self.processed_rgba = process_image(self.src_image, self.params, target_size=TARGET_SIZE)
+        cut = self._apply_cutout(self.processed_rgba)
+
+        cw = max(320, self.src_canvas.winfo_width() or 420)
+        ch = max(260, self.src_canvas.winfo_height() or 400)
+        scale = min((cw - 20) / self.src_image.width, (ch - 20) / self.src_image.height)
+        dw = max(1, int(self.src_image.width * scale))
+        dh = max(1, int(self.src_image.height * scale))
+        ox = (cw - dw) // 2
+        oy = (ch - dh) // 2
+        src_thumb = self.src_image.resize((dw, dh), self._Image.Resampling.BILINEAR)
+        self._tk_src = self._ImageTk.PhotoImage(src_thumb)
+        self.src_canvas.delete("all")
+        self.src_canvas.create_image(ox, oy, anchor=tk.NW, image=self._tk_src)
+        l, t, r, b = compute_crop_box(
+            self.src_image.width, self.src_image.height, 1.0, self.params.zoom, self.params.pan_x, self.params.pan_y
         )
-        self._reprocess()
+        self.src_canvas.create_rectangle(
+            ox + l * scale, oy + t * scale, ox + r * scale, oy + b * scale, outline="#38f29e", width=2
+        )
 
-    def _reprocess(self) -> None:
+        self._draw_out_canvas(cut)
+
+    def _load_bg(self):
+        if self._bg_cache is not None:
+            return self._bg_cache
+        path = self.asset_root / "desk_ready" / "hayloft_bg.png"
+        if not path.exists():
+            return None
+        try:
+            self._bg_cache = self._Image.open(path).convert("RGBA")
+        except Exception:
+            self._bg_cache = None
+        return self._bg_cache
+
+    def _compose_scene(self, cut_img, bob_offset: float):
+        bg = self._load_bg()
+        if bg is None:
+            scene = self._Image.new("RGBA", (BG_GAME_W, BG_GAME_H), (14, 18, 22, 255))
+        else:
+            scene = bg.copy()
+        head = cut_img if cut_img.mode == "RGBA" else cut_img.convert("RGBA")
+        if abs(self.entry["scale"] - 1.0) > 0.001:
+            nw = max(8, int(head.width * float(self.entry["scale"])))
+            nh = max(8, int(head.height * float(self.entry["scale"])))
+            head = head.resize((nw, nh), self._Image.Resampling.BILINEAR)
+        px = int(round(float(self.entry["x"]) - head.width / 2))
+        py = int(round(float(self.entry["y"]) - head.height / 2 + bob_offset))
+        scene.alpha_composite(head, (px, py))
+        return scene
+
+    def _draw_out_canvas(self, cut_img=None):
         if self.src_image is None:
             return
-        self.params.palette = self.palette_var.get().split(" — ")[0]
-        self.processed_image = process_image(self.src_image, self.params, target_size=(420, 420)).convert("RGBA")
-        self._show_processed = True
-        self._render_src_panel()
+        if cut_img is None:
+            cut_img = self.cut_rgba or self.processed_rgba
+            if cut_img is None:
+                return
+        bob = float(self.entry["amp"]) * self._sin01(self._anim_t / max(0.05, float(self.entry["period"])))
+        scene = self._compose_scene(cut_img, bob)
 
-    def _src_press(self, e) -> None:
-        self._drag_origin = (e.x, e.y, self.params.pan_x, self.params.pan_y)
+        mw = max(340, self.out_canvas.winfo_width() or 480)
+        mh = max(260, self.out_canvas.winfo_height() or 420)
+        ms = min((mw - 16) / BG_GAME_W, (mh - 16) / BG_GAME_H)
+        dw = max(1, int(BG_GAME_W * ms))
+        dh = max(1, int(BG_GAME_H * ms))
+        self._out_ms = ms
+        self._out_ox = (mw - dw) // 2
+        self._out_oy = (mh - dh) // 2
+        thumb = scene.resize((dw, dh), self._Image.Resampling.BILINEAR)
+        self._tk_out = self._ImageTk.PhotoImage(thumb)
+        self.out_canvas.delete("all")
+        self.out_canvas.create_image(mw // 2, mh // 2, anchor=tk.CENTER, image=self._tk_out)
+        hx = self._out_ox + float(self.entry["x"]) * ms
+        hy = self._out_oy + float(self.entry["y"]) * ms
+        self.out_canvas.create_oval(hx - 4, hy - 4, hx + 4, hy + 4, outline="#38f29e", width=2)
 
-    def _src_drag(self, e) -> None:
-        if self._drag_origin is None or self.src_image is None:
+    @staticmethod
+    def _sin01(x: float) -> float:
+        import math
+
+        return math.sin(2.0 * math.pi * x)
+
+    def _start_anim(self):
+        if self._anim_running:
             return
-        ox, oy, px, py = self._drag_origin
-        self.params.pan_x = px + (e.x - ox)
-        self.params.pan_y = py - (e.y - oy)
-        if self.preview_job:
-            self.root.after_cancel(self.preview_job)
-        self.preview_job = self.root.after(60, self._reprocess)
+        self._anim_running = True
 
-    def _src_wheel(self, e) -> None:
-        if self.src_image is None:
-            return
-        step = 1.1 if getattr(e, "delta", 0) > 0 or e.num == 4 else 0.9
-        self.params.zoom = max(1.0, min(8.0, self.params.zoom * step))
-        self._reprocess()
+        def _tick():
+            if not self._anim_running:
+                return
+            self._anim_t += 0.04
+            if self.src_image is not None:
+                self._draw_out_canvas()
+            self.root.after(40, _tick)
 
-    def _render_src_panel(self) -> None:
-        self.left.delete("all")
-        if self.processed_image is None:
-            self.left.create_text(240, 280, text="Загрузите фото…", fill="#8a7a5a", font=("TkDefaultFont", 12))
-            return
-        img = self.processed_image.copy()
-        img.thumbnail((460, 540))
-        self._tk_head = self._ImageTk.PhotoImage(img)
-        self.left.create_image(240, 280, image=self._tk_head)
+        self.root.after(40, _tick)
 
-    # ------------------------------------------------------------- сеновал
+    # --------------------------------------------------------- взаимодействие
 
-    def _bed_press(self, e) -> None:
-        scene = self._entry_dict()
-        self._drag_origin = (e.x, e.y, scene["x"], scene["y"])
+    def _on_src_press(self, event):
+        self._drag_origin = (event.x, event.y)
+        self._drag_start_pan = (self.params.pan_x, self.params.pan_y)
 
-    def _bed_drag(self, e) -> None:
+    def _on_src_drag(self, event):
         if self._drag_origin is None:
             return
-        ox, oy, sx, sy = self._drag_origin
-        self.amp_pos_x = sx + (e.x - ox) / CANVAS_BG_SCALE
-        self.amp_pos_y = sy - (e.y - oy) / CANVAS_BG_SCALE
-        self._drag_origin = (e.x, e.y, self.amp_pos_x, self.amp_pos_y)
+        dx = event.x - self._drag_origin[0]
+        dy = event.y - self._drag_origin[1]
+        self.params.pan_x = max(-1.0, min(1.0, self._drag_start_pan[0] - dx / 140.0))
+        self.params.pan_y = max(-1.0, min(1.0, self._drag_start_pan[1] - dy / 140.0))
+        if self._preview_job is not None:
+            self.root.after_cancel(self._preview_job)
+        self._preview_job = self.root.after(20, self._refresh_preview)
 
-    def _bed_wheel(self, e) -> None:
-        step = 1.05 if getattr(e, "delta", 0) > 0 or e.num == 4 else 0.95
-        self.scale_var.set(max(0.2, min(3.0, self.scale_var.get() * step)))
+    def _on_src_wheel(self, event):
+        self._nudge_zoom(0.1 if event.delta > 0 else -0.1)
 
-    def _entry_dict(self) -> dict:
-        if not hasattr(self, "amp_pos_x"):
-            self.amp_pos_x = float(self.config.get("x", 640))
-            self.amp_pos_y = float(self.config.get("y", 350))
-        return {
-            "x": float(getattr(self, "amp_pos_x", 640.0)),
-            "y": float(getattr(self, "amp_pos_y", 350.0)),
-        }
+    def _nudge_zoom(self, delta: float):
+        nz = max(1.0, min(3.5, round(float(self.var_zoom.get()) + delta, 2)))
+        self.var_zoom.set(nz)
+        self._on_param_change()
 
-    def _animate(self) -> None:
-        self._anim_t += 0.033
-        self._render_bed_panel()
-        self.root.after(33, self._animate)
+    def _out_to_game(self, event) -> tuple[float, float]:
+        ms = getattr(self, "_out_ms", 0.36)
+        gx = (event.x - getattr(self, "_out_ox", 0)) / max(0.0001, ms)
+        gy = (event.y - getattr(self, "_out_oy", 0)) / max(0.0001, ms)
+        return gx, gy
 
-    def _render_bed_panel(self) -> None:
-        if self._tk_bg is None:
-            bg_path = self.asset_root / "desk_ready" / "hayloft_bg.png"
-            if not bg_path.exists():
-                return
-            bg = self._Image.open(bg_path).convert("RGB")
-            bg = bg.resize((640, 360))
-            self._tk_bg = self._ImageTk.PhotoImage(bg)
-        c = self.bed_canvas
-        c.delete("all")
-        c.create_image(0, 0, image=self._tk_bg, anchor=tk.NW)
+    def _on_out_press(self, event):
+        self._out_drag_origin = self._out_to_game(event)
+        self._out_start = (float(self.entry["x"]), float(self.entry["y"]))
 
-        if self.processed_image is None:
-            c.create_text(320, 180, text="Нет обработанного фото", fill="#8a7a5a")
+    def _on_out_drag(self, event):
+        if getattr(self, "_out_drag_origin", None) is None:
             return
+        gx, gy = self._out_to_game(event)
+        self.entry["x"] = max(0.0, min(BG_GAME_W, self._out_start[0] + (gx - self._out_drag_origin[0])))
+        self.entry["y"] = max(0.0, min(BG_GAME_H, self._out_start[1] + (gy - self._out_drag_origin[1])))
+        self._draw_out_canvas()
 
-        entry = self._entry_dict()
-        scale = float(self.scale_var.get()) * CANVAS_BG_SCALE
-        amp = float(self.amp_var.get()) * CANVAS_BG_SCALE
-        period = max(0.2, float(self.period_var.get()))
-        offset = amp * math.sin(2.0 * math.pi * self._anim_t / period)
-        head = self.processed_image.copy()
-        w, h = head.size
-        head = head.resize((max(8, int(w * scale)), max(8, int(h * scale))), self._Image.LANCZOS)
-        self._tk_head_bed = self._ImageTk.PhotoImage(head)
-        cx = entry["x"] * CANVAS_BG_SCALE
-        cy = (entry["y"] + offset) * CANVAS_BG_SCALE
-        c.create_image(cx, cy, image=self._tk_head_bed, anchor=tk.CENTER)
-        c.create_text(
-            8, 344, anchor=tk.W, fill="#c8b890",
-            text=f"x={entry['x']:.0f} y={entry['y']:.0f} amp={self.amp_var.get():.1f}px период={period:.2f}с",
-        )
+    def _on_out_wheel(self, event):
+        self._nudge_scale(0.04 if event.delta > 0 else -0.04)
 
-    # ------------------------------------------------------------- save
+    def _nudge_scale(self, delta: float):
+        ns = max(0.2, min(3.0, round(float(self.var_scale.get()) + delta, 2)))
+        self.var_scale.set(ns)
+        self._entry_from_fields()
 
-    def _save(self) -> None:
-        cid = self._current_char_id()
-        if not cid:
-            messagebox.showerror("Ошибка", "Не выбрана жительница.")
+    # -------------------------------------------------------------- save
+
+    def _save(self):
+        if self.src_image is None:
+            messagebox.showwarning("Нет фото", "Сначала откройте файл изображения.")
             return
-        if self.processed_image is None:
-            messagebox.showerror("Ошибка", "Нет обработанного фото — загрузите файл.")
+        if not self.char_id:
+            messagebox.showwarning("Нет персонажа", "Персонаж не выбран.")
             return
+        self._entry_from_fields()
+        processed = process_image(self.src_image, self.params, target_size=TARGET_SIZE)
+        final_img = self._apply_cutout(processed) if bool(self.cutout_on.get()) else processed.convert("RGBA")
         out_dir = self.asset_root / "desk_ready" / "bed"
         out_dir.mkdir(parents=True, exist_ok=True)
-        self.processed_image.save(out_dir / f"{cid}.png")
-        entry = {
-            **self._entry_dict(),
-            "scale": round(float(self.scale_var.get()), 3),
-            "amp": round(float(self.amp_var.get()), 2),
-            "period": round(float(self.period_var.get()), 3),
-            "text": self.text_var.get() or "ах ах...",
-        }
-        save_bed_entry(self.asset_root, cid, entry)
-        messagebox.showinfo("Готово", f"Сцена сохранена:\n{out_dir / f'{cid}.png'}\nassets/bed_scenes.json [{cid}]")
+        out_path = out_dir / f"{self.char_id}.png"
+        final_img.save(out_path, format="PNG")
+        save_bed_entry(
+            self.asset_root,
+            self.char_id,
+            {
+                "x": float(self.entry["x"]),
+                "y": float(self.entry["y"]),
+                "scale": float(self.entry["scale"]),
+                "amp": float(self.entry["amp"]),
+                "period": float(self.entry["period"]),
+                "text": str(self.entry["text"]),
+            },
+        )
+        self.status_lbl.config(text=f"Сохранено: {out_path.name} + запись в bed_scenes.json")
+        messagebox.showinfo("Готово", f"Сцена сохранена:\n{out_path}")
+
+    def _toggle_cutout(self):
+        self.cutout_on.set(not bool(self.cutout_on.get()))
+        self._on_param_change()
 
 
 def main() -> int:
     root = tk.Tk()
-    BedSceneEditorApp(root)
-    root.mainloop()
-    return 0
+    try:
+        BedSceneEditorApp(root)
+        root.mainloop()
+        return 0
+    except Exception as exc:
+        messagebox.showerror("Ошибка запуска", str(exc))
+        return 1
 
 
 if __name__ == "__main__":

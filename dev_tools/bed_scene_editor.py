@@ -45,6 +45,46 @@ except ImportError:
 BG_GAME_W, BG_GAME_H = 1280, 720
 TARGET_SIZE = (420, 420)
 
+try:
+    import cv2
+    import numpy as np
+
+    try:
+        from dev_tools.morph_engine import apply_all_morphs_v2, detect_landmarks_live
+    except ImportError:
+        from morph_engine import apply_all_morphs_v2, detect_landmarks_live
+
+    FACE_AVAILABLE = True
+except ImportError:
+    FACE_AVAILABLE = False
+
+FACE_PARAM_DEFS: tuple[tuple[str, str, float, float, float, float], ...] = (
+    ("left_eye_size", "Размер левого глаза", -0.85, 0.95, 0.0, 0.02),
+    ("right_eye_size", "Размер правого глаза", -0.85, 0.95, 0.0, 0.02),
+    ("pupil_size", "Зрачки (в точку / расширить)", -0.95, 0.90, 0.0, 0.02),
+    ("eye_shift", "Посадка глаз (свести/развести)", -1.5, 1.5, 0.0, 0.05),
+    ("eye_y", "Высота глаз", -1.5, 1.5, 0.0, 0.05),
+    ("eye_slant", "Наклон уголков глаз", -1.5, 1.5, 0.0, 0.05),
+    ("brow_y", "Высота бровей", -1.5, 1.5, 0.0, 0.05),
+    ("brow_pinch", "Сведение бровей к переносице", -1.5, 1.5, 0.0, 0.05),
+    ("mouth_width", "Ширина рта", -1.2, 1.6, 0.0, 0.05),
+    ("mouth_curve", "Уголки губ (гримаса / улыбка)", -1.5, 1.6, 0.0, 0.05),
+    ("mouth_asym", "Перекос улыбки (лево/право)", -1.5, 1.5, 0.0, 0.05),
+    ("mouth_size", "Пухлость / размер рта", -0.8, 0.95, 0.0, 0.02),
+    ("nose_width", "Ширина крыльев носа", -1.5, 1.5, 0.0, 0.05),
+    ("nose_len", "Длина кончика носа", -1.5, 1.5, 0.0, 0.05),
+    ("face_asym", "Общий перекос половин лица", -1.5, 1.5, 0.0, 0.05),
+    ("crown_lift", "Высота лба / макушки", -0.6, 1.5, 0.0, 0.05),
+    ("skull_stretch", "Вытягивание всего черепа", -0.8, 1.5, 0.0, 0.05),
+    ("jaw_pull", "Вытягивание подбородка", -0.8, 1.6, 0.0, 0.05),
+    ("chin_point", "Заострение челюсти", -1.2, 1.5, 0.0, 0.05),
+    ("hollow_cheeks", "Впалые щеки", -1.0, 1.5, 0.0, 0.05),
+    ("cheek_width", "Ширина скул", -1.5, 1.5, 0.0, 0.05),
+    ("forehead_width", "Ширина лба / висков", -1.5, 1.5, 0.0, 0.05),
+    ("neck_width", "Толщина шеи", -1.2, 1.2, 0.0, 0.05),
+    ("shoulder_width", "Ширина плеч", -1.2, 1.2, 0.0, 0.05),
+)
+
 
 def _female_roster() -> list[tuple[str, str]]:
     return [(b["char_id"], b.get("name", b["char_id"])) for b in ROSTER_BLUEPRINTS if b.get("gender") == "F"]
@@ -72,6 +112,19 @@ class BedSceneEditorApp:
         self.cutout_on = tk.BooleanVar(value=True)
         self.cut_tolerance = tk.IntVar(value=40)
         self._last_cut_key: Optional[tuple] = None
+
+        self.face_vars: dict[str, tk.Variable] = {}
+        self.manual_strokes: list[dict] = []
+        self.landmarks: list = []
+        self.face_enabled = tk.BooleanVar(value=True)
+        self.show_points = tk.BooleanVar(value=False)
+        self.glasses_on = tk.BooleanVar(value=False)
+        self.brush_mode = tk.StringVar(value="move")
+        self.brush_radius = tk.DoubleVar(value=65.0)
+        self.brush_strength = tk.DoubleVar(value=0.55)
+        self.symmetry_on = tk.BooleanVar(value=True)
+        self.left_mode = tk.StringVar(value="crop")
+        self._src_view = (0, 0, 1.0)
 
         self.params = ImageEditParams(aspect_mode="square", archive_border=False, vignette=0.15, grain=0.06)
 
@@ -116,13 +169,28 @@ class BedSceneEditorApp:
         body.pack(fill=tk.BOTH, expand=True, padx=10, pady=8)
 
         left_frame = tk.LabelFrame(
-            body, text="Исходник и кадрирование (ЛКМ: двигать область, колесо: зум)", fg="#eadbb8", bg="#26221d"
+            body, text="Исходник и кадрирование (колесо: зум)", fg="#eadbb8", bg="#26221d"
         )
         left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 6))
-        self.src_canvas = tk.Canvas(left_frame, bg="#171411", highlightthickness=0, width=420, height=420)
+
+        mode_bar = tk.Frame(left_frame, bg="#26221d")
+        mode_bar.pack(fill=tk.X, padx=6, pady=(4, 0))
+        for val, txt in (("crop", "Режим: кадр"), ("brush", "Режим: кисть-лицо")):
+            tk.Radiobutton(
+                mode_bar, text=txt, variable=self.left_mode, value=val,
+                command=self._on_left_mode_change, bg="#26221d", fg="#eadbb8", selectcolor="#3a332b",
+            ).pack(side=tk.LEFT, padx=6)
+        if FACE_AVAILABLE:
+            tk.Button(mode_bar, text="⌫ Отменить мазок", command=self._undo_stroke, bg="#3b3b3b", fg="#fff").pack(side=tk.RIGHT, padx=3)
+            tk.Button(mode_bar, text="Очистить мазки", command=self._clear_strokes, bg="#5a2d2d", fg="#fff").pack(side=tk.RIGHT, padx=3)
+        else:
+            tk.Label(mode_bar, text="(mediapipe/cv2 не установлены — лицо недоступно)", fg="#b8aa8f", bg="#26221d").pack(side=tk.RIGHT)
+
+        self.src_canvas = tk.Canvas(left_frame, bg="#171411", highlightthickness=0, width=420, height=420, cursor="crosshair")
         self.src_canvas.pack(fill=tk.BOTH, expand=True, padx=6, pady=6)
         self.src_canvas.bind("<ButtonPress-1>", self._on_src_press)
         self.src_canvas.bind("<B1-Motion>", self._on_src_drag)
+        self.src_canvas.bind("<ButtonRelease-1>", self._on_src_release)
         self.src_canvas.bind("<MouseWheel>", self._on_src_wheel)
         self.src_canvas.bind("<Button-4>", lambda e: self._nudge_zoom(0.1))
         self.src_canvas.bind("<Button-5>", lambda e: self._nudge_zoom(-0.1))
@@ -201,6 +269,53 @@ class BedSceneEditorApp:
         self._add_slider(self.ctrl, "Период (сек):", self.var_period, 0.2, 3.0, 0.05)
         self._add_slider(self.ctrl, "Масштаб головы:", self.var_scale, 0.2, 3.0, 0.05)
 
+        if FACE_AVAILABLE:
+            tk.Label(
+                self.ctrl, text="── ЛИЦО (468 точек, MediaPipe) ──",
+                fg="#38f29e", bg="#26221d", font=("Arial", 9, "bold"), anchor="w",
+            ).pack(fill=tk.X, padx=8, pady=(10, 2))
+            tk.Checkbutton(
+                self.ctrl, text="Показать точки лица", variable=self.show_points,
+                command=self._refresh_preview, bg="#26221d", fg="#eadbb8", selectcolor="#3a332b", anchor="w",
+            ).pack(fill=tk.X, padx=8)
+            tk.Checkbutton(
+                self.ctrl, text="Очки ботаника / интеллигента", variable=self.glasses_on,
+                command=self._refresh_preview, bg="#26221d", fg="#eadbb8", selectcolor="#3a332b", anchor="w",
+            ).pack(fill=tk.X, padx=8)
+            tk.Button(self.ctrl, text="Сбросить морфы лица", command=self._reset_face, bg="#5a2d2d", fg="#fff").pack(
+                fill=tk.X, padx=8, pady=4
+            )
+
+            tk.Label(
+                self.ctrl, text="Кисть Liquify (режим «кисть-лицо» слева)",
+                fg="#cbb892", bg="#26221d", font=("Arial", 9, "bold"), anchor="w",
+            ).pack(fill=tk.X, padx=8, pady=(6, 2))
+            brush_row = tk.Frame(self.ctrl, bg="#26221d")
+            brush_row.pack(fill=tk.X, padx=8)
+            for val, txt in (("move", "Тянуть"), ("bulge", "Раздуть"), ("pinch", "Сжать")):
+                tk.Radiobutton(
+                    brush_row, text=txt, variable=self.brush_mode, value=val,
+                    bg="#26221d", fg="#eadbb8", selectcolor="#3a332b",
+                ).pack(side=tk.LEFT, padx=2)
+            self._add_slider(self.ctrl, "Радиус кисти:", self.brush_radius, 15.0, 220.0, 1.0)
+            self._add_slider(self.ctrl, "Сила кисти:", self.brush_strength, 0.1, 1.5, 0.05)
+            tk.Checkbutton(
+                self.ctrl, text="Симметрия (зеркалить мазок)", variable=self.symmetry_on,
+                bg="#26221d", fg="#eadbb8", selectcolor="#3a332b", anchor="w",
+            ).pack(fill=tk.X, padx=8)
+
+            for key, label, lo, hi, default, res in FACE_PARAM_DEFS:
+                var = tk.DoubleVar(value=default)
+                self.face_vars[key] = var
+                self._add_var_slider(self.ctrl, label, var, lo, hi, res)
+
+            self.face_vars["glasses"] = self.glasses_on
+        elif self.char_id:
+            tk.Label(
+                self.ctrl, text="(Face-морфы выключены: поставь requirements-dev)",
+                fg="#b8aa8f", bg="#26221d", anchor="w", wraplength=280,
+            ).pack(fill=tk.X, padx=8, pady=(10, 2))
+
         tk.Label(self.ctrl, text="Текст сцены:", fg="#cbb892", bg="#26221d", anchor="w").pack(fill=tk.X, padx=8, pady=(8, 0))
         self.entry_text = tk.Entry(self.ctrl, bg="#171411", fg="#f3e6c8", insertbackground="#fff")
         self.entry_text.pack(fill=tk.X, padx=8, pady=2)
@@ -228,6 +343,92 @@ class BedSceneEditorApp:
             bg="#26221d", fg="#eadbb8", highlightthickness=0, length=150, showvalue=False, command=lambda _v: cmd(),
         )
         slider.pack(side=tk.RIGHT, fill=tk.X, expand=True)
+
+    def _add_var_slider(self, parent, label: str, var, lo: float, hi: float, res: float):
+        row = tk.Frame(parent, bg="#26221d")
+        row.pack(fill=tk.X, padx=8, pady=2)
+        tk.Label(row, text=label, fg="#cbb892", bg="#26221d", anchor="w").pack(fill=tk.X)
+        tk.Scale(
+            row, variable=var, from_=lo, to=hi, resolution=res, orient="horizontal",
+            bg="#26221d", fg="#eadbb8", highlightthickness=0, troughcolor="#3a332b",
+            command=lambda _v: self._refresh_preview_debounced(),
+        ).pack(fill=tk.X)
+
+    def _refresh_preview_debounced(self):
+        if self._preview_job is not None:
+            self.root.after_cancel(self._preview_job)
+        self._preview_job = self.root.after(60, self._refresh_preview)
+
+    # ------------------------------------------------------- лицо (morph_engine)
+
+    def _pil_to_bgra(self, img):
+        arr = np.array(img.convert("RGBA"))
+        return cv2.cvtColor(arr, cv2.COLOR_RGBA2BGRA)
+
+    def _bgra_to_pil(self, bgra):
+        arr = cv2.cvtColor(bgra, cv2.COLOR_BGRA2RGBA)
+        return self._Image.fromarray(arr, mode="RGBA")
+
+    def _detect_landmarks(self, pil_img) -> None:
+        if not FACE_AVAILABLE:
+            return
+        try:
+            self.landmarks = detect_landmarks_live(self._pil_to_bgra(pil_img)) or []
+        except Exception as exc:
+            self.landmarks = []
+            self.status_lbl.config(text=f"Не удалось найти лицо: {exc}")
+
+    def _face_params(self) -> dict:
+        params = {k: float(v.get()) for k, v in self.face_vars.items() if k != "glasses"}
+        params["glasses"] = bool(self.glasses_on.get())
+        return params
+
+    def _face_active(self) -> bool:
+        if not FACE_AVAILABLE or not bool(self.face_enabled.get()):
+            return False
+        if self.manual_strokes or bool(self.glasses_on.get()):
+            return True
+        return any(abs(v) > 1e-6 for v in self._face_params().values() if isinstance(v, float))
+
+    def _apply_face_morph(self, pil_img):
+        if not self._face_active():
+            return pil_img
+        bgra = self._pil_to_bgra(pil_img)
+        morphed, self.landmarks = apply_all_morphs_v2(bgra, self.landmarks, self._face_params(), self.manual_strokes)
+        return self._bgra_to_pil(morphed)
+
+    def _reset_face(self):
+        for key, _label, _lo, _hi, default, _res in FACE_PARAM_DEFS:
+            self.face_vars[key].set(default)
+        self.glasses_on.set(False)
+        self.manual_strokes.clear()
+        self._refresh_preview()
+
+    def _undo_stroke(self):
+        if self.manual_strokes:
+            self.manual_strokes.pop()
+            self._refresh_preview()
+
+    def _clear_strokes(self):
+        if self.manual_strokes:
+            self.manual_strokes.clear()
+            self._refresh_preview()
+
+    def _on_left_mode_change(self):
+        if self.left_mode.get() == "brush" and FACE_AVAILABLE and self.src_image is not None and not self.landmarks:
+            self._detect_landmarks(self.src_image)
+        if self.left_mode.get() != "brush":
+            self.status_lbl.config(text="Режим кадра")
+        elif self.landmarks:
+            self.status_lbl.config(
+                text=f"Кисть: тяни мышкой по лицу ({self.brush_mode.get().capitalize()}), режим/радиус/сила — в панели лица, точек: {len(self.landmarks)}"
+            )
+        else:
+            self.status_lbl.config(text="Лицо не найдено — нужен dev_tools/face_landmarker.task; мазок применится после распознавания")
+
+    def _src_to_img(self, cx, cy):
+        ox, oy, scale = self._src_view
+        return (cx - ox) / max(1e-5, scale), (cy - oy) / max(1e-5, scale)
 
     # ------------------------------------------------------------- данные
 
@@ -266,6 +467,10 @@ class BedSceneEditorApp:
             self.src_image = None
             self.status_lbl.config(text="Фото не задано — откройте файл или загрузите изображение")
         self._last_cut_key = None
+        self.manual_strokes.clear()
+        self.landmarks = []
+        if FACE_AVAILABLE and self.src_image is not None:
+            self._detect_landmarks(self.src_image)
         self._refresh_preview()
 
     def _entry_from_fields(self):
@@ -333,7 +538,8 @@ class BedSceneEditorApp:
         if self.src_image is None:
             return
 
-        self.processed_rgba = process_image(self.src_image, self.params, target_size=TARGET_SIZE)
+        base_img = self._apply_face_morph(self.src_image)
+        self.processed_rgba = process_image(base_img, self.params, target_size=TARGET_SIZE)
         cut = self._apply_cutout(self.processed_rgba)
 
         cw = max(320, self.src_canvas.winfo_width() or 420)
@@ -347,12 +553,18 @@ class BedSceneEditorApp:
         self._tk_src = self._ImageTk.PhotoImage(src_thumb)
         self.src_canvas.delete("all")
         self.src_canvas.create_image(ox, oy, anchor=tk.NW, image=self._tk_src)
+        self._src_view = (ox, oy, scale)
         l, t, r, b = compute_crop_box(
             self.src_image.width, self.src_image.height, 1.0, self.params.zoom, self.params.pan_x, self.params.pan_y
         )
         self.src_canvas.create_rectangle(
             ox + l * scale, oy + t * scale, ox + r * scale, oy + b * scale, outline="#38f29e", width=2
         )
+        if bool(self.show_points.get()) and self.landmarks:
+            for px, py in self.landmarks:
+                cx = ox + px * scale
+                cy = oy + py * scale
+                self.src_canvas.create_oval(cx - 1, cy - 1, cx + 1, cy + 1, fill="#00ff88", outline="")
 
         self._draw_out_canvas(cut)
 
@@ -434,11 +646,16 @@ class BedSceneEditorApp:
     # --------------------------------------------------------- взаимодействие
 
     def _on_src_press(self, event):
+        if self.left_mode.get() == "brush" and FACE_AVAILABLE:
+            self._drag_origin = self._src_to_img(event.x, event.y)
+            return
         self._drag_origin = (event.x, event.y)
         self._drag_start_pan = (self.params.pan_x, self.params.pan_y)
 
     def _on_src_drag(self, event):
         if self._drag_origin is None:
+            return
+        if self.left_mode.get() == "brush" and FACE_AVAILABLE:
             return
         dx = event.x - self._drag_origin[0]
         dy = event.y - self._drag_origin[1]
@@ -447,6 +664,40 @@ class BedSceneEditorApp:
         if self._preview_job is not None:
             self.root.after_cancel(self._preview_job)
         self._preview_job = self.root.after(20, self._refresh_preview)
+
+    def _on_src_release(self, event):
+        if self.left_mode.get() != "brush" or not FACE_AVAILABLE or self._drag_origin is None:
+            self._drag_origin = None
+            return
+        start_x, start_y = self._drag_origin
+        self._drag_origin = None
+        end_x, end_y = self._src_to_img(event.x, event.y)
+        mode = self.brush_mode.get()
+        rad = float(self.brush_radius.get())
+        strength = float(self.brush_strength.get())
+        sym = bool(self.symmetry_on.get())
+        w = self.src_image.width
+
+        if mode == "move":
+            sx, sy = end_x - start_x, end_y - start_y
+            if abs(sx) < 1 and abs(sy) < 1:
+                return
+            self.manual_strokes.append(
+                {"center": (start_x, start_y), "radius": rad, "mode": "move", "strength": 1.0, "shift": (sx, sy)}
+            )
+            if sym:
+                self.manual_strokes.append(
+                    {"center": (w - start_x, start_y), "radius": rad, "mode": "move", "strength": 1.0, "shift": (-sx, sy)}
+                )
+        else:
+            self.manual_strokes.append({"center": (end_x, end_y), "radius": rad, "mode": mode, "strength": strength})
+            if sym:
+                self.manual_strokes.append(
+                    {"center": (w - end_x, end_y), "radius": rad, "mode": mode, "strength": strength}
+                )
+        if not self.landmarks:
+            self.status_lbl.config(text="Лицо не найдено — нужен dev_tools/face_landmarker.task (мазок применится, как только лицо распознается)")
+        self._refresh_preview()
 
     def _on_src_wheel(self, event):
         self._nudge_zoom(0.1 if event.delta > 0 else -0.1)
@@ -492,7 +743,8 @@ class BedSceneEditorApp:
             messagebox.showwarning("Нет персонажа", "Персонаж не выбран.")
             return
         self._entry_from_fields()
-        processed = process_image(self.src_image, self.params, target_size=TARGET_SIZE)
+        base_img = self._apply_face_morph(self.src_image)
+        processed = process_image(base_img, self.params, target_size=TARGET_SIZE)
         final_img = self._apply_cutout(processed) if bool(self.cutout_on.get()) else processed.convert("RGBA")
         out_dir = self.asset_root / "desk_ready" / "bed"
         out_dir.mkdir(parents=True, exist_ok=True)

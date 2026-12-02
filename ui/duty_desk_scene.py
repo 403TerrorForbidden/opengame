@@ -322,11 +322,11 @@ class DutyDeskScene:
             sp = arcade.Sprite(tex)
             note_cfg = self.desk_cfg.get("anonymous_note")
             if isinstance(note_cfg, dict):
-                bx = float(note_cfg.get("x", 770.0))
-                by = float(note_cfg.get("y", 195.0))
+                bx = float(note_cfg.get("x", 938.0))
+                by = float(note_cfg.get("y", 356.0))
                 sc = float(note_cfg.get("scale", 1.0))
             else:
-                bx, by, sc = 770.0, 195.0, 1.0
+                bx, by, sc = 938.0, 356.0, 1.0
             sp.center_x = bx
             sp.center_y = by + self.desk_offset_y
             sp.scale = sc

@@ -58,7 +58,7 @@ class NoteOverlay:
         w, h = tex.image.size
         mx, my = w // 2, h // 2
         self._panel_wh = (mx, my)
-        boxes = [(0, my, mx, h), (mx, my, w, h), (0, 0, mx, my), (mx, 0, w, my)]
+        boxes = [(0, 0, mx, my), (mx, 0, w, my), (0, my, mx, h), (mx, my, w, h)]
         self._panel_texs = [_panel_texture(tex.image, box) for box in boxes]
 
     def update(self, dt: float) -> None:

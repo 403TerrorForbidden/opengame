@@ -321,6 +321,7 @@ class GameState:
     gromov_notes: list[str] = field(default_factory=list)
     act_events_triggered: list[str] = field(default_factory=list)
     pending_crisis_text: str = ""
+    pending_crisis_id: str = ""
 
     cult_site_index: int = 1  # 0: западное капище, 1: северная печь, 2: восточная мельница
     known_cult_site_ray: int = 0  # Луч (1..3), вычисленный следствием

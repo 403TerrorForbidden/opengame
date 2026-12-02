@@ -117,6 +117,7 @@ class DutyView(arcade.View):
             self.state,
             self.screen_w,
             self.screen_h,
+            loader=self.loader,
         )
 
     def _build_notebook_overlay(self) -> None:

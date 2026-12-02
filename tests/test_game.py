@@ -611,6 +611,8 @@ class TestKolobokGame(unittest.TestCase):
     def test_numpy_sound_synthesizer_builds_all_wavs(self):
         from core.sound_synth import SoundSynthesizer
         synth = SoundSynthesizer()
+        for name in SoundSynthesizer._SOUND_SPECS:
+            getattr(synth, name)
         expected_files = {
             "sad_intro.wav", "revolver_shot.wav", "day_ambient.wav", "night_ambient.wav",
             "typewriter_click.wav", "drawer_slide.wav", "ink_stamp.wav", "paper_flip.wav",

@@ -13,6 +13,8 @@ GL-контекст здесь недоступен, поэтому провер
 
 from __future__ import annotations
 
+import sys
+import types
 import unittest
 import unittest.mock
 
@@ -369,6 +371,66 @@ class RevealHeadCacheTest(unittest.TestCase):
         warm = t._partial_prefix_image(n)
         self.assertEqual(cold[0].tobytes(), warm[0].tobytes())
         self.assertEqual(cold[1], warm[1])
+
+
+class RevealFrameStateTest(unittest.TestCase):
+    def test_frame_rgba_matches_full_compose(self):
+        t = _make_reveal(TEXT, width=560)
+        total = t.reveal_total
+        for n in (1, total // 4, total // 2, total - 1, total):
+            t.reveal(n)
+            frame = t._frame_rgba(n)
+            ref = t._compose_prefix_image(n)
+            self.assertIsNotNone(frame)
+            self.assertIsNone(ImageChops.difference(frame, ref).getbbox())
+
+    def test_frame_rgba_no_new_images_while_typing(self):
+        t = _make_reveal(TEXT, width=560)
+        t.reveal(1)
+        t._frame_rgba(1)
+        counter = {"n": 0}
+        real_new = Image.new
+
+        def counting_new(*a, **kw):
+            counter["n"] += 1
+            return real_new(*a, **kw)
+
+        ui_reveal = RevealText._frame_rgba.__globals__
+        old_img = ui_reveal["Image"]
+        ui_reveal["Image"] = types.SimpleNamespace(
+            new=counting_new,
+            Resampling=Image.Resampling,
+            Image=Image.Image,
+        )
+        try:
+            line_idx, _ = t._locate_reveal(1)
+            t._head_image(line_idx)
+            t._line_strip(line_idx)
+            counter["n"] = 0
+            for k in range(2, 30):
+                t.reveal(k)
+                t._frame_rgba(k)
+            self.assertEqual(counter["n"], 0,
+                             "внутри строки не должно создаваться новых изображений")
+        finally:
+            ui_reveal["Image"] = old_img
+
+    def test_frame_texture_persistent_object(self):
+        g = RevealText._frame_texture.__globals__
+        old_arcade = g["arcade"]
+        g["arcade"] = FakeArcade
+        try:
+            t = _make_reveal(TEXT, width=560)
+            t.reveal(3)
+            rgba = t._frame_rgba(3)
+            tex1 = t._frame_texture(rgba)
+            self.assertIsNotNone(tex1)
+            t.reveal(6)
+            rgba2 = t._frame_rgba(6)
+            tex2 = t._frame_texture(rgba2)
+            self.assertIs(tex1, tex2, "объект текстуры должен быть постоянным")
+        finally:
+            g["arcade"] = old_arcade
 
 
 if __name__ == "__main__":

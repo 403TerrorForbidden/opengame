@@ -8,9 +8,14 @@
 дрожание исключено по построению.
 
 Чтобы не платить за весь блок, рендерится только полоса текущей строки (её холст
-фиксирован), завершённые строки берутся из кэша готовых полос, и всё склеивается
-в одну текстуру размером с финальный кадр. Допечатка — тот же путь, что у
-CrispTextPil: последний кадр печатной машинки попиксельно совпадает с финальным.
+фиксирован), завершённые строки берутся из кэша готовых полос, и всё собирается
+НА МЕСТЕ в постоянный RGBA-холст. Текстура кадра тоже постоянная: объект
+arcade.Texture создаётся один раз на страницу, а пиксели каждого кадра заливаются
+в уже выделенный слот дефолтного атласа (atlas.write_image). Новых текстурных
+объектов на символ не появляется — именно их массовое добавление в атлас
+вызывало периодические rebuild()/resize() атласа (фризы ~0.5 с). Допечатка —
+тот же путь, что у CrispTextPil: последний кадр печатной машинки попиксельно
+совпадает с финальным.
 
 Если блок ещё не подготовлен (prepare не вызывался), шаг печати падает обратно
 на штатный путь CrispTextPil с эфемерным кэшем префиксов.
@@ -73,10 +78,10 @@ class RevealText(CrispTextPil):
         self._full_entry: tuple[Any, int, int] | None = None
         self._strip_cache: dict[tuple[int, int], Any] = {}
         self._head_cache: dict[int, Any] = {}
-        self._head_tex_cache: dict[int, Any] = {}
-        self._strip_tex: Any = None
+        self._alpha_canvas: Any = None
+        self._rgba_canvas: Any = None
         self._frame_n = -1
-        self._frame_h = -1
+        self._frame_uploaded = False
         self._frame_tex: Any = None
         super().__init__(
             text,
@@ -131,10 +136,13 @@ class RevealText(CrispTextPil):
         self._full_entry = None
         self._strip_cache.clear()
         self._head_cache.clear()
-        self._head_tex_cache.clear()
-        self._strip_tex = None
+        self._reset_frame_state()
+
+    def _reset_frame_state(self) -> None:
+        self._alpha_canvas = None
+        self._rgba_canvas = None
         self._frame_n = -1
-        self._frame_h = -1
+        self._frame_uploaded = False
         self._frame_tex = None
 
     def _restart_reveal(self) -> None:
@@ -208,9 +216,7 @@ class RevealText(CrispTextPil):
         self._geo_sig = sig
         self._full_entry = entry
         self._strip_cache.clear()
-        self._frame_n = -1
-        self._frame_h = -1
-        self._frame_tex = None
+        self._reset_frame_state()
 
     def _compute_geometry(self) -> Any:
         """Геометрия финального кадра из той же раскладки, которой рисуется блок."""
@@ -357,12 +363,11 @@ class RevealText(CrispTextPil):
         return rgba
 
     def _partial_prefix_image(self, n: int) -> tuple[Any, int] | None:
-        """Кадр печати, обрезанный снизу до конца текущей строки.
+        """Референсный кадр печати, обрезанный снизу до конца текущей строки.
 
-        Ниже активной строки холст прозрачен и до конца страницы не меняется,
-        поэтому в текстуру уходит только напечатанная часть: загрузка GPU
-        на каждый символ падает в 4-5 раз. Пиксели — ровно верхняя часть
-        полного холста (та же сетка), верхний край совпадает с финальным кадром.
+        В отрисовке больше не участвует (см. _frame_rgba), но остаётся как
+        эталон для тестов: пиксели — ровно верхняя часть полного холста
+        (та же сетка), верхний край совпадает с финальным кадром.
 
         Возвращает (RGBA-изображение, высота обрезки в target-px) или None.
         """
@@ -387,9 +392,9 @@ class RevealText(CrispTextPil):
         return rgba, part_h
 
     def _prefix_texture(self, n: int) -> tuple[Any, int] | None:
-        """Текстура частичного кадра печати (кэш на текущий n).
+        """Текстура кадра печати (кэш на текущий n).
 
-        Возвращает (текстура, высота обрезки в target-px) или None.
+        Возвращает (текстура, высота полного холста в target-px) или None.
         """
         geo = self._geo
         if geo is None or arcade is None or Image is None:
@@ -397,27 +402,90 @@ class RevealText(CrispTextPil):
         line_idx, _chars = self._locate_reveal(n)
         if line_idx >= len(geo.rows):
             return None
-        part_h = max(1, geo.rows[line_idx][1])
-        if self._frame_n == n and self._frame_h == part_h and self._frame_tex is not None:
-            return self._frame_tex, part_h
-        pt = self._partial_prefix_image(n)
-        if pt is None:
+        rgba = self._frame_rgba(n)
+        if rgba is None:
             return None
-        rgba, part_h = pt
-        try:
-            tex = arcade.Texture(rgba)
-        except Exception:
-            try:
-                buf = io.BytesIO()
-                rgba.save(buf, format="PNG")
-                buf.seek(0)
-                tex = arcade.load_texture(buf)
-            except Exception:
-                return None
+        tex = self._frame_texture(rgba)
+        if tex is None:
+            return None
+        return tex, geo.target_h
+
+    def _frame_rgba(self, n: int) -> Any:
+        """RGBA-холст кадра печати, собираемый НА МЕСТЕ в постоянных буферах.
+
+        Ни одного нового изображения на символ не создаётся: шапка завершённых
+        строк кладётся сверху, область ниже активной строки очищается, префикс
+        активной строки кладётся на своё место. Прошлый кадр перезаписывается
+        полностью: префикс строки монотонно растёт, а при смене строки всё
+        ниже y0 очищается — пиксели всегда равны верхней части референсной
+        _compose_prefix_image, в том числе при откате n назад.
+        """
+        geo = self._geo
+        if geo is None or Image is None:
+            return None
+        if self._frame_n == n and self._rgba_canvas is not None:
+            return self._rgba_canvas
+        line_idx, chars = self._locate_reveal(n)
+        if line_idx >= len(geo.rows):
+            return None
+        ac = self._alpha_canvas
+        if ac is None or ac.size != (geo.target_w, geo.target_h):
+            ac = Image.new("L", (geo.target_w, geo.target_h), 0)
+            self._alpha_canvas = ac
+            self._rgba_canvas = None
+        head = self._head_image(line_idx)
+        if head is not None:
+            ac.paste(head, (0, 0))
+            below = head.height
+        else:
+            below = geo.rows[line_idx][0]
+        if below < ac.height:
+            ac.paste(0, (0, below, geo.target_w, ac.height))
+        if chars > 0:
+            strip = self._line_prefix_crop(line_idx, chars)
+            if strip is not None:
+                ac.paste(strip, (0, geo.rows[line_idx][0]))
+        rgba = self._rgba_canvas
+        rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
+        if rgba is None or rgba.size != ac.size:
+            rgba = Image.new("RGBA", ac.size, (rgb[0], rgb[1], rgb[2], 0))
+            self._rgba_canvas = rgba
+        rgba.putalpha(ac)
         self._frame_n = n
-        self._frame_h = part_h
-        self._frame_tex = tex
-        return tex, part_h
+        self._frame_uploaded = False
+        return rgba
+
+    def _frame_texture(self, rgba: Any) -> Any:
+        """Постоянная текстура кадра: пиксели обновляются в атласе на месте.
+
+        Объект arcade.Texture создаётся один раз на страницу текста. Далее
+        atlas.add() каждый кадр проходит по быстрому пути (текстура уже
+        зарегистрирована), а пиксели заливаются atlas.write_image() в уже
+        выделенный слот — атлас не растёт, rebuild()/resize() не запускаются.
+        Если окна/атласа нет (тесты, headless), обновление тихо пропускается:
+        пиксели зальёт сам draw_texture_rect при первом реальном draw.
+        """
+        tex = self._frame_tex
+        if tex is None:
+            tex = self._make_texture(rgba)
+            if tex is None:
+                return None
+            self._frame_tex = tex
+            return tex
+        if self._frame_uploaded:
+            return tex
+        try:
+            atlas = arcade.get_window().ctx.default_atlas
+            _slot, region = atlas.add(tex)
+            atlas.write_image(rgba, region.x, region.y)
+            try:
+                tex.image = rgba
+            except Exception:
+                pass
+            self._frame_uploaded = True
+        except Exception:
+            pass
+        return tex
 
     def _make_texture(self, img: Any) -> Any:
         try:
@@ -431,25 +499,6 @@ class RevealText(CrispTextPil):
             except Exception:
                 return None
 
-    def _head_texture(self, line_idx: int) -> Any:
-        """Текстура шапки завершённых строк (один upload на смену строки)."""
-        cached = self._head_tex_cache.get(line_idx)
-        if cached is not None:
-            return cached
-        head = self._head_image(line_idx)
-        if head is None:
-            return None
-        rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
-        rgba = Image.new("RGBA", head.size, (rgb[0], rgb[1], rgb[2], 0))
-        rgba.putalpha(head)
-        tex = self._make_texture(rgba)
-        if tex is None:
-            return None
-        if len(self._head_tex_cache) >= 8:
-            self._head_tex_cache.clear()
-        self._head_tex_cache[line_idx] = tex
-        return tex
-
     def _safe_draw_texture(self, tex: Any, rect: Any, kwargs: dict[str, Any]) -> bool:
         try:
             arcade.draw_texture_rect(tex, rect, **kwargs)
@@ -458,59 +507,44 @@ class RevealText(CrispTextPil):
         return True
 
     def _draw_prefix_frame(self) -> bool:
-        """Рисует печать двумя слоями в float-геометрии без округлений.
+        """Рисует печать ОДНИМ прямоугольником в геометрии финального кадра.
 
-        Слой 1 — «шапка» завершённых строк (текстура меняется только на смене
-        строки), слой 2 — узкий префикс активной строки (обновляется каждый
-        символ). Высоты и позиции считаются в долях логического холста БЕЗ
-        round: масштаб текселей обоих слоёв в точности равен масштабу полного
-        холста, поэтому блок не «ходит» вверх-вниз на смене строки, а за кадр
-        загружается лишь полоска шириной в напечатанный префикс.
+        Кадр собирается на месте в постоянных буферах (_frame_rgba) и заливается
+        в постоянную текстуру (_frame_texture): на каждый символ не создаётся ни
+        изображений, ни объектов arcade.Texture — их массовое добавление в
+        дефолтный атлас вызывало периодические rebuild()/resize() атласа
+        (фризы ~0.5 с). Прямоугольник отрисовки в точности равен прямоугольнику
+        финального кадра, поэтому вертикальное хождение и расхождение с финалом
+        исключены по построению.
         """
         geo = self._geo
         if arcade is None or geo is None or Image is None:
             return False
-        line_idx, chars = self._locate_reveal(self._reveal_n)
-        if line_idx >= len(geo.rows):
-            return False
         alpha = int(self.color[3]) if len(self.color) >= 4 else 255
         if alpha <= 0:
             return True
-        rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
-        scale_y = geo.logical_h / geo.target_h
-        scale_x = geo.logical_w / geo.target_w
-        left, bottom = self._anchor_left_bottom(geo.logical_w, geo.logical_h)
-        canvas_top = bottom + geo.logical_h
+        rgba = self._frame_rgba(self._reveal_n)
+        if rgba is None:
+            return False
+        tex = self._frame_texture(rgba)
+        if tex is None:
+            return False
         params = _get_draw_rect_params()
         kwargs: dict[str, Any] = {}
         if "alpha" in params:
             kwargs["alpha"] = alpha
         if "pixelated" in params and _get_pixel_ratio() <= 1.05:
             kwargs["pixelated"] = True
-        y0, y1 = geo.rows[line_idx]
-        if y0 > 0:
-            tex = self._head_texture(line_idx)
-            if tex is not None:
-                head_lh = y0 * scale_y
-                rect = arcade.XYWH(
-                    left + geo.logical_w / 2.0, canvas_top - head_lh / 2.0, geo.logical_w, head_lh
-                )
-                if not self._safe_draw_texture(tex, rect, kwargs):
-                    return False
-        if chars > 0:
-            strip = self._line_prefix_crop(line_idx, chars)
-            if strip is not None:
-                rgba = Image.new("RGBA", strip.size, (rgb[0], rgb[1], rgb[2], 0))
-                rgba.putalpha(strip)
-                self._strip_tex = self._make_texture(rgba)
-                if self._strip_tex is None:
-                    return False
-                strip_lh = (y1 - y0) * scale_y
-                strip_lw = strip.width * scale_x
-                top = canvas_top - y0 * scale_y
-                rect = arcade.XYWH(left + strip_lw / 2.0, top - strip_lh / 2.0, strip_lw, strip_lh)
-                if not self._safe_draw_texture(self._strip_tex, rect, kwargs):
-                    return False
+        left, bottom = self._anchor_left_bottom(geo.logical_w, geo.logical_h)
+        rect = arcade.XYWH(
+            left + geo.logical_w / 2.0,
+            bottom + geo.logical_h / 2.0,
+            geo.logical_w,
+            geo.logical_h,
+        )
+        if not self._safe_draw_texture(tex, rect, kwargs):
+            return False
+        line_idx, _chars = self._locate_reveal(self._reveal_n)
         nxt = line_idx + 1
         if nxt < len(geo.rows):
             self._line_strip(nxt)

@@ -182,7 +182,7 @@ class TypewriterDialogueBox:
     def update(self, dt: float) -> None:
         target = self._wrapped_full_text or self.full_text
         if self._next_warm_pending and len(target) > 0:
-            if self.shown_chars >= len(target) * 0.25:
+            if self.shown_chars >= len(target):
                 self._next_warm_pending = False
                 if self.has_more_pages():
                     self._next_text.set_full(self.pages[self.page_idx + 1])

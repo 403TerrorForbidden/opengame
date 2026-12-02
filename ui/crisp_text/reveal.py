@@ -72,6 +72,9 @@ class RevealText(CrispTextPil):
         self._geo_sig: tuple | None = None
         self._full_entry: tuple[Any, int, int] | None = None
         self._strip_cache: dict[tuple[int, int], Any] = {}
+        self._head_cache: dict[int, Any] = {}
+        self._head_tex_cache: dict[int, Any] = {}
+        self._strip_tex: Any = None
         self._frame_n = -1
         self._frame_h = -1
         self._frame_tex: Any = None
@@ -127,6 +130,9 @@ class RevealText(CrispTextPil):
         self._geo_sig = None
         self._full_entry = None
         self._strip_cache.clear()
+        self._head_cache.clear()
+        self._head_tex_cache.clear()
+        self._strip_tex = None
         self._frame_n = -1
         self._frame_h = -1
         self._frame_tex = None
@@ -306,6 +312,29 @@ class RevealText(CrispTextPil):
             return None
         return strip.crop((0, 0, crop_w, strip.height))
 
+    def _head_image(self, line_idx: int) -> Any:
+        """Alpha-маска завершённых строк, ровно до начала активной строки.
+
+        Строится один раз на смену строки и кэшируется: на каждый символ печать
+        переиспользует готовую шапку вместо переклейки всех завершённых полос.
+        """
+        geo = self._geo
+        if geo is None or Image is None or line_idx <= 0:
+            return None
+        cached = self._head_cache.get(line_idx)
+        if cached is not None:
+            return cached
+        head_h = max(1, geo.rows[line_idx][0])
+        img = Image.new("L", (geo.target_w, head_h), 0)
+        for idx in range(line_idx):
+            strip = self._line_strip(idx)
+            if strip is not None:
+                img.paste(strip, (0, geo.rows[idx][0]))
+        if len(self._head_cache) >= 16:
+            self._head_cache.clear()
+        self._head_cache[line_idx] = img
+        return img
+
     def _compose_prefix_image(self, n: int) -> Any:
         """Собирает кадр печати (RGBA цели) из полос завершённых строк и префикса текущей."""
         geo = self._geo
@@ -315,10 +344,9 @@ class RevealText(CrispTextPil):
         if line_idx >= len(geo.rows):
             return None
         alpha = Image.new("L", (geo.target_w, geo.target_h), 0)
-        for idx in range(line_idx):
-            strip = self._line_strip(idx)
-            if strip is not None:
-                alpha.paste(strip, (0, geo.rows[idx][0]))
+        head = self._head_image(line_idx)
+        if head is not None:
+            alpha.paste(head, (0, 0))
         if chars > 0:
             strip = self._line_prefix_crop(line_idx, chars)
             if strip is not None:
@@ -341,15 +369,21 @@ class RevealText(CrispTextPil):
         geo = self._geo
         if geo is None or Image is None:
             return None
-        line_idx, _chars = self._locate_reveal(n)
+        line_idx, chars = self._locate_reveal(n)
         if line_idx >= len(geo.rows):
             return None
         part_h = max(1, geo.rows[line_idx][1])
-        rgba = self._compose_prefix_image(n)
-        if rgba is None:
-            return None
-        if part_h < rgba.height:
-            rgba = rgba.crop((0, 0, rgba.width, part_h))
+        canvas = Image.new("L", (geo.target_w, part_h), 0)
+        head = self._head_image(line_idx)
+        if head is not None:
+            canvas.paste(head, (0, 0))
+        if chars > 0:
+            strip = self._line_prefix_crop(line_idx, chars)
+            if strip is not None:
+                canvas.paste(strip, (0, geo.rows[line_idx][0]))
+        rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
+        rgba = Image.new("RGBA", (geo.target_w, part_h), (rgb[0], rgb[1], rgb[2], 0))
+        rgba.putalpha(canvas)
         return rgba, part_h
 
     def _prefix_texture(self, n: int) -> tuple[Any, int] | None:
@@ -385,40 +419,99 @@ class RevealText(CrispTextPil):
         self._frame_tex = tex
         return tex, part_h
 
-    def _draw_prefix_frame(self) -> bool:
-        """Рисует частичный кадр печати: верх холста на месте финального кадра,
+    def _make_texture(self, img: Any) -> Any:
+        try:
+            return arcade.Texture(img)
+        except Exception:
+            try:
+                buf = io.BytesIO()
+                img.save(buf, format="PNG")
+                buf.seek(0)
+                return arcade.load_texture(buf)
+            except Exception:
+                return None
 
-        поэтому якорь не плывёт, а масштаб текселей совпадает с полным холстом.
+    def _head_texture(self, line_idx: int) -> Any:
+        """Текстура шапки завершённых строк (один upload на смену строки)."""
+        cached = self._head_tex_cache.get(line_idx)
+        if cached is not None:
+            return cached
+        head = self._head_image(line_idx)
+        if head is None:
+            return None
+        rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
+        rgba = Image.new("RGBA", head.size, (rgb[0], rgb[1], rgb[2], 0))
+        rgba.putalpha(head)
+        tex = self._make_texture(rgba)
+        if tex is None:
+            return None
+        if len(self._head_tex_cache) >= 8:
+            self._head_tex_cache.clear()
+        self._head_tex_cache[line_idx] = tex
+        return tex
+
+    def _safe_draw_texture(self, tex: Any, rect: Any, kwargs: dict[str, Any]) -> bool:
+        try:
+            arcade.draw_texture_rect(tex, rect, **kwargs)
+        except Exception:
+            return False
+        return True
+
+    def _draw_prefix_frame(self) -> bool:
+        """Рисует печать двумя слоями в float-геометрии без округлений.
+
+        Слой 1 — «шапка» завершённых строк (текстура меняется только на смене
+        строки), слой 2 — узкий префикс активной строки (обновляется каждый
+        символ). Высоты и позиции считаются в долях логического холста БЕЗ
+        round: масштаб текселей обоих слоёв в точности равен масштабу полного
+        холста, поэтому блок не «ходит» вверх-вниз на смене строки, а за кадр
+        загружается лишь полоска шириной в напечатанный префикс.
         """
         geo = self._geo
-        if arcade is None or geo is None:
+        if arcade is None or geo is None or Image is None:
             return False
-        pt = self._prefix_texture(self._reveal_n)
-        if pt is None:
-            return False
-        tex, part_h = pt
-        if tex is None or part_h <= 0:
+        line_idx, chars = self._locate_reveal(self._reveal_n)
+        if line_idx >= len(geo.rows):
             return False
         alpha = int(self.color[3]) if len(self.color) >= 4 else 255
         if alpha <= 0:
             return True
+        rgb = (int(self.color[0]), int(self.color[1]), int(self.color[2]))
+        scale_y = geo.logical_h / geo.target_h
+        scale_x = geo.logical_w / geo.target_w
         left, bottom = self._anchor_left_bottom(geo.logical_w, geo.logical_h)
         canvas_top = bottom + geo.logical_h
-        part_lh = max(1, int(round(part_h * geo.logical_h / geo.target_h)))
-        rect = arcade.XYWH(
-            left + geo.logical_w / 2.0, canvas_top - part_lh / 2.0, geo.logical_w, part_lh
-        )
         params = _get_draw_rect_params()
         kwargs: dict[str, Any] = {}
         if "alpha" in params:
             kwargs["alpha"] = alpha
         if "pixelated" in params and _get_pixel_ratio() <= 1.05:
             kwargs["pixelated"] = True
-        try:
-            arcade.draw_texture_rect(tex, rect, **kwargs)
-        except Exception:
-            return False
-        nxt = self._locate_reveal(self._reveal_n)[0] + 1
+        y0, y1 = geo.rows[line_idx]
+        if y0 > 0:
+            tex = self._head_texture(line_idx)
+            if tex is not None:
+                head_lh = y0 * scale_y
+                rect = arcade.XYWH(
+                    left + geo.logical_w / 2.0, canvas_top - head_lh / 2.0, geo.logical_w, head_lh
+                )
+                if not self._safe_draw_texture(tex, rect, kwargs):
+                    return False
+        if chars > 0:
+            strip = self._line_prefix_crop(line_idx, chars)
+            if strip is not None:
+                rgba = Image.new("RGBA", strip.size, (rgb[0], rgb[1], rgb[2], 0))
+                rgba.putalpha(strip)
+                self._strip_tex = self._make_texture(rgba)
+                if self._strip_tex is None:
+                    return False
+                strip_lh = (y1 - y0) * scale_y
+                strip_lw = strip.width * scale_x
+                top = canvas_top - y0 * scale_y
+                rect = arcade.XYWH(left + strip_lw / 2.0, top - strip_lh / 2.0, strip_lw, strip_lh)
+                if not self._safe_draw_texture(self._strip_tex, rect, kwargs):
+                    return False
+        nxt = line_idx + 1
         if nxt < len(geo.rows):
             self._line_strip(nxt)
         return True

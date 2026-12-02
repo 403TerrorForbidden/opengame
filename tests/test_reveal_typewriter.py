@@ -331,5 +331,45 @@ class RevealPartialFrameTest(unittest.TestCase):
         self.assertGreater(band.getbbox() is not None, False)
 
 
+
+
+class RevealHeadCacheTest(unittest.TestCase):
+    def test_head_matches_compose_region(self):
+        t = _make_reveal(TEXT, scale=1.0, width=560)
+        total = t.reveal_total
+        n = max(1, total - 2)
+        line_idx, _ = t._locate_reveal(n)
+        if line_idx <= 0:
+            self.skipTest("single-line text")
+        head = t._head_image(line_idx)
+        self.assertIsNotNone(head)
+        full = t._compose_prefix_image(n).split()[3]
+        region = full.crop((0, 0, full.width, head.height))
+        self.assertEqual(head.height, region.height)
+        self.assertEqual(head.tobytes(), region.tobytes())
+
+    def test_head_is_cached_per_line(self):
+        t = _make_reveal(TEXT, scale=1.25, width=560)
+        total = t.reveal_total
+        line_idx, _ = t._locate_reveal(total - 1)
+        if line_idx <= 0:
+            self.skipTest("single-line text")
+        first = t._head_image(line_idx)
+        again = t._head_image(line_idx)
+        self.assertIs(first, again)
+
+    def test_partial_independent_of_head_cache_order(self):
+        t = _make_reveal(TEXT, scale=1.0, width=560)
+        total = t.reveal_total
+        n = max(1, total // 2)
+        cold = t._partial_prefix_image(n)
+        self.assertIsNotNone(cold)
+        line_idx, _ = t._locate_reveal(n)
+        t._head_image(line_idx)
+        warm = t._partial_prefix_image(n)
+        self.assertEqual(cold[0].tobytes(), warm[0].tobytes())
+        self.assertEqual(cold[1], warm[1])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,7 @@
 from core.entities import GameState
 from core.event_bus import EventBus
 from core.generator import create_new_game
+from core.night.crises import ignore_pending_crisis
 from core.night_sim import resolve_night_phase
 from core.rules import (
     check_council_standing,
@@ -171,7 +172,13 @@ class GameFlowController:
     def run_night_and_next_morning(self) -> list[str]:
         if not self.state:
             return []
+        crisis_result = ignore_pending_crisis(self.state)
         logs = resolve_night_phase(self.state)
+        if crisis_result:
+            line = f"КРИЗИС ПРОИГНОРИРОВАН: {crisis_result}"
+            logs.insert(0, line)
+            if self.state.night_log is not logs:
+                self.state.night_log.insert(0, line)
         if self._check_win_loss_conditions():
             return logs
         self.db.save_game(self.state)

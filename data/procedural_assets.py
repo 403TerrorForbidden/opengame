@@ -329,9 +329,15 @@ def build_gunsmoke_puff_bytes(size: int = 128) -> bytes:
     return _encode_png(build_gunsmoke_puff_image(size))
 
 
-def _load_pt_font(font_dir: Path | None, size: int):
+def _load_pt_font(font_dir: Path | None, size: int, monospace: bool = False):
+    """TTF-шрифт высокого качества: печатная машина (PTMono) либо книжная серия PT."""
     if font_dir is not None:
-        for fname in ("PTSerif-Regular.ttf", "PTSans-Regular.ttf", "PTSerif-Bold.ttf"):
+        candidates = (
+            ("PTMono-Regular.ttf", "PTSerif-Regular.ttf", "PTSans-Regular.ttf")
+            if monospace
+            else ("PTSerif-Regular.ttf", "PTMono-Regular.ttf", "PTSans-Regular.ttf")
+        )
+        for fname in candidates:
             fpath = Path(font_dir) / fname
             if fpath.exists():
                 try:
@@ -372,46 +378,74 @@ def build_unfolded_note_image(
     font_dir: Path | None = None,
     width: int = 560,
     height: int = 430,
+    scale: int = 2,
 ) -> "Image.Image":
-    """Развёрнутая пожелтевшая записка с заломами сгибов и рукописным текстом задачи."""
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    """Развёрнутая пожелтевшая записка с заломами сгибов и печатным текстом задачи.
+
+    Рендерится в scale-кратном разрешении (суперсэмплинг), чтобы при выводе в size
+    scale:1 текст оставался чётким при любом pixel ratio окна.
+    """
+    scale = max(1, min(4, int(scale)))
+    W, H = width * scale, height * scale
+    margin = 12 * scale
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    margin = 12
     draw.rectangle(
-        (margin, margin, width - margin, height - margin),
+        (margin, margin, W - margin, H - margin),
         fill=(225, 205, 154, 255),
         outline=(118, 93, 56, 255),
-        width=3,
+        width=3 * scale,
     )
     for i in range(8):
         a = max(0, 34 - i * 4)
         draw.rectangle(
-            (margin + i, margin + i, width - margin - i, height - margin - i),
+            (margin + i * scale, margin + i * scale, W - margin - i * scale, H - margin - i * scale),
             outline=(176, 146, 90, a),
             width=1,
         )
-    cx, cy = width // 2, height // 2
+    cx, cy = W // 2, H // 2
     fold = (158, 132, 86, 150)
-    draw.line((cx, margin + 3, cx, height - margin - 3), fill=fold, width=2)
-    draw.line((margin + 3, cy, width - margin - 3, cy), fill=fold, width=2)
-    draw.line((cx + 1, margin + 3, cx + 1, height - margin - 3), fill=(240, 226, 182, 130), width=1)
-    draw.line((margin + 3, cy + 1, width - margin - 3, cy + 1), fill=(240, 226, 182, 130), width=1)
+    draw.line((cx, margin + 3 * scale, cx, H - margin - 3 * scale), fill=fold, width=2 * scale)
+    draw.line((margin + 3 * scale, cy, W - margin - 3 * scale, cy), fill=fold, width=2 * scale)
+    draw.line(
+        (cx + scale, margin + 3 * scale, cx + scale, H - margin - 3 * scale),
+        fill=(240, 226, 182, 130),
+        width=scale,
+    )
+    draw.line(
+        (margin + 3 * scale, cy + scale, W - margin - 3 * scale, cy + scale),
+        fill=(240, 226, 182, 130),
+        width=scale,
+    )
 
     if text:
-        font = _load_pt_font(font_dir, 21)
-        inner_w = width - 2 * margin - 64
-        avg_char_w = max(6, int(font.size * 0.52))
-        chars_per_line = max(16, inner_w // avg_char_w)
-        wrapped = "\n".join(textwrap.wrap(text, width=chars_per_line))
+        base_size = 21 * scale
+        inner_w = W - 2 * margin - 64 * scale
+        inner_h = H - 2 * margin - 48 * scale
+        font = None
+        wrapped = ""
+        size = base_size
+        while size >= 13 * scale:
+            font = _load_pt_font(font_dir, size, monospace=True)
+            avg_char_w = max(6, int(font.size * 0.6))
+            chars_per_line = max(16, inner_w // avg_char_w)
+            wrapped = "\n".join(textwrap.wrap(text, width=chars_per_line))
+            n_lines = wrapped.count("\n") + 1
+            line_h = int(font.size * 1.45)
+            if n_lines * line_h <= inner_h:
+                break
+            size -= 2 * scale
         draw.multiline_text(
-            (width // 2, cy),
+            (W // 2, cy),
             wrapped,
             fill=(54, 38, 25, 235),
             font=font,
             anchor="mm",
             align="center",
-            spacing=10,
+            spacing=int(font.size * 0.45),
         )
+    if scale > 1:
+        img = img.resize((width, height), Image.LANCZOS)
     return img
 
 

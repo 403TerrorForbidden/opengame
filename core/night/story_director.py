@@ -2,6 +2,7 @@
 
 from core.content.dialogues import ACT_EVENTS, STORY_LEADS
 
+from ..night.crises import CRISIS_CHOICES
 from ..models.entities import GameState, Lead
 
 
@@ -61,6 +62,7 @@ def advance_story_director(state: GameState, logs: list[str]) -> None:
         triggered = state.act_events_triggered
 
     state.pending_crisis_text = ""
+    state.pending_crisis_id = ""
     for ev_id, ev in ACT_EVENTS.items():
         if ev_id in triggered:
             continue
@@ -68,6 +70,8 @@ def advance_story_director(state: GameState, logs: list[str]) -> None:
             triggered.append(ev_id)
             logs.append(f"[{ev['title']}] {ev['log']}")
             state.pending_crisis_text = ev["crisis_text"]
+            if ev_id in CRISIS_CHOICES:
+                state.pending_crisis_id = ev_id
             if ev_id == "act2_film_developed":
                 discover_lead(state, "lead_film_paramedic")
             elif ev_id == "act2_bread_scare":

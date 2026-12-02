@@ -138,6 +138,7 @@ class DatabaseManager:
             gromov_notes=data.get("gromov_notes", []),
             act_events_triggered=data.get("act_events_triggered", []),
             pending_crisis_text=data.get("pending_crisis_text", ""),
+            pending_crisis_id=data.get("pending_crisis_id", ""),
             cult_site_index=data.get("cult_site_index", 1),
             known_cult_site_ray=data.get("known_cult_site_ray", 0),
             sector_sightings=sector_sightings,

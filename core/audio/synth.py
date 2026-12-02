@@ -38,24 +38,34 @@ class SoundSynthesizer:
         self.knock_sfx: Any = None
         self.radio_sfx: Any = None
         self.ritual_drone: Any = None
-        self._build_sounds()
 
-    def _build_sounds(self) -> None:
-        self.intro_music = self._load_or_generate("sad_intro.wav", self._gen_sad_intro)
-        self.shot_sfx = self._load_or_generate("revolver_shot.wav", self._gen_gunshot)
-        self.day_ambient = self._load_or_generate("day_ambient.wav", self._gen_day_ambient)
-        self.night_ambient = self._load_or_generate("night_ambient.wav", self._gen_night_ambient)
-        self.typewriter_sfx = self._load_or_generate("typewriter_click.wav", self._gen_typewriter)
-        self.drawer_sfx = self._load_or_generate("drawer_slide.wav", self._gen_drawer)
-        self.stamp_sfx = self._load_or_generate("ink_stamp.wav", self._gen_stamp)
-        self.paper_sfx = self._load_or_generate("paper_flip.wav", self._gen_paper)
-        self.phone_sfx = self._load_or_generate("rotary_phone.wav", self._gen_phone_dial)
-        self.cock_sfx = self._load_or_generate("revolver_cock.wav", self._gen_revolver_cock)
-        self.bell_sfx = self._load_or_generate("council_bell.wav", self._gen_bell)
-        self.cell_bell_sfx = self._load_or_generate("cell_bell.wav", self._gen_cell_bell)
-        self.knock_sfx = self._load_or_generate("window_knock.wav", self._gen_window_knock)
-        self.radio_sfx = self._load_or_generate("radio_static.wav", self._gen_radio_static)
-        self.ritual_drone = self._load_or_generate("ritual_drone.wav", self._gen_ritual_drone)
+    # Ленивая сборка: каждый звук синтезируется при первом запросе (без спайка в один кадр).
+    _SOUND_SPECS: dict[str, tuple[str, str]] = {
+        "intro_music": ("sad_intro.wav", "_gen_sad_intro"),
+        "shot_sfx": ("revolver_shot.wav", "_gen_gunshot"),
+        "day_ambient": ("day_ambient.wav", "_gen_day_ambient"),
+        "night_ambient": ("night_ambient.wav", "_gen_night_ambient"),
+        "typewriter_sfx": ("typewriter_click.wav", "_gen_typewriter"),
+        "drawer_sfx": ("drawer_slide.wav", "_gen_drawer"),
+        "stamp_sfx": ("ink_stamp.wav", "_gen_stamp"),
+        "paper_sfx": ("paper_flip.wav", "_gen_paper"),
+        "phone_sfx": ("rotary_phone.wav", "_gen_phone_dial"),
+        "cock_sfx": ("revolver_cock.wav", "_gen_revolver_cock"),
+        "bell_sfx": ("council_bell.wav", "_gen_bell"),
+        "cell_bell_sfx": ("cell_bell.wav", "_gen_cell_bell"),
+        "knock_sfx": ("window_knock.wav", "_gen_window_knock"),
+        "radio_sfx": ("radio_static.wav", "_gen_radio_static"),
+        "ritual_drone": ("ritual_drone.wav", "_gen_ritual_drone"),
+    }
+
+    def __getattr__(self, name: str) -> Any:
+        spec = SoundSynthesizer._SOUND_SPECS.get(name)
+        if spec is None:
+            raise AttributeError(name)
+        filename, gen_name = spec
+        sound = self._load_or_generate(filename, getattr(self, gen_name))
+        setattr(self, name, sound)
+        return sound
 
     @classmethod
     def _fallback_tone(cls, filename: str) -> list[float]:

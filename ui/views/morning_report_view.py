@@ -2,6 +2,7 @@ import arcade
 
 from core.audio_manager import AudioManager
 from core.entities import GameState
+from core.night.crises import get_crisis_choices, resolve_crisis
 from core.rules import get_ritual_stage_info
 from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
@@ -220,7 +221,7 @@ class MorningReportView(arcade.View):
         inc_hint = f" (На смене ждут заявления: {inc_count})" if inc_count else ""
         crisis = getattr(state, "pending_crisis_text", "").strip()
         if crisis:
-            note_str = f"[СОБЫТИЕ АКТА {act_num}] {crisis}{inc_hint}"
+            note_str = f"[СОБЫТИЕ АКТА {act_num}] {crisis} Выберите решение — оно определит последствия.{inc_hint}"
             note_col = PALETTE["stamp_red"]
             note_bold = True
         elif state.active_note:
@@ -259,6 +260,35 @@ class MorningReportView(arcade.View):
             font_name=FONT_HEADER,
         )
         self.page_btn.visible = len(self.pages) > 1
+
+        self.pending_crisis_id = (getattr(state, "pending_crisis_id", "") or "").strip()
+        self.crisis_choices = (
+            get_crisis_choices(self.pending_crisis_id) if self.pending_crisis_id else []
+        )
+        self.crisis_btns: list[UIButton] = []
+        if self.crisis_choices:
+            bx, by, bw, bh = self.note_box
+            n = len(self.crisis_choices)
+            btn_w = min(300, (bw - 40 - (n - 1) * 12) // n)
+            btn_h = 26
+            total = n * btn_w + (n - 1) * 12
+            start_x = bx + (bw - total) // 2
+            for i, choice in enumerate(self.crisis_choices):
+                btn = UIButton(
+                    start_x + i * (btn_w + 12),
+                    by + 6,
+                    btn_w,
+                    btn_h,
+                    choice["label"],
+                    f"crisis:{choice['key']}",
+                    bg_color=PALETTE["paper_dark"],
+                    hover_color=PALETTE["paper"],
+                    text_color=PALETTE["stamp_red"],
+                    font_size=12,
+                    font_name=FONT_HEADER,
+                )
+                self.crisis_btns.append(btn)
+
         self.next_btn = UIButton(
             int(n_btn[0]),
             int(n_btn[1]),
@@ -273,6 +303,7 @@ class MorningReportView(arcade.View):
             font_name=FONT_HEADER,
         )
         self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
+        self.next_btn.visible = not self.crisis_btns
 
         self._start_report_page(self.full_report)
         self._apply_reveal(0)
@@ -333,6 +364,9 @@ class MorningReportView(arcade.View):
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         self.next_btn.on_mouse_motion(x, y)
         self.page_btn.on_mouse_motion(x, y)
+        for btn in self.crisis_btns:
+            if btn.visible:
+                btn.on_mouse_motion(x, y)
         px, py, pw, ph = self.paper_rect
         fx, fy, fw, fh = self.findings_box
         nx, ny, nw, nh = self.note_box
@@ -348,14 +382,33 @@ class MorningReportView(arcade.View):
             ],
         )
 
+    def _handle_crisis_press(self, x: float, y: float) -> bool:
+        if not self.crisis_btns:
+            return False
+        for btn, choice in zip(self.crisis_btns, self.crisis_choices):
+            if btn.visible and btn.contains(x, y):
+                result = resolve_crisis(self.state, self.pending_crisis_id, choice["key"])
+                if result:
+                    self.audio.play_sfx("stamp", volume=0.5)
+                    for b in self.crisis_btns:
+                        b.visible = False
+                    self.crisis_btns = []
+                    self.note_txt.text = f"[РЕШЕНИЕ ПРИНЯТО] {result}"
+                    self.note_txt.color = PALETTE["ink"]
+                    self.next_btn.visible = True
+                return True
+        return False
+
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
         if self._is_typing:
             self._reveal_all()
             return
+        if self._handle_crisis_press(x, y):
+            return
         if self.page_btn.contains(x, y):
             self._next_report_page()
             return
-        if self.next_btn.contains(x, y):
+        if self.next_btn.contains(x, y) and self.next_btn.visible:
             self.audio.play_sfx("paper", volume=0.5)
             self.on_continue()
 
@@ -365,7 +418,7 @@ class MorningReportView(arcade.View):
                 self._reveal_all()
             elif self.page_idx + 1 < len(self.pages):
                 self._next_report_page()
-            else:
+            elif not self.crisis_btns:
                 self.audio.play_sfx("paper", volume=0.5)
                 self.on_continue()
 
@@ -405,6 +458,8 @@ class MorningReportView(arcade.View):
         self.findings_header.draw()
         self.findings_txt.draw()
         self.note_txt.draw()
+        for btn in self.crisis_btns:
+            btn.draw()
         self.page_btn.draw()
         self.next_btn.draw()
         self.tooltip.draw()

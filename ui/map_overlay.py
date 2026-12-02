@@ -1,5 +1,6 @@
 import io
 import math
+from typing import TYPE_CHECKING
 
 import arcade
 
@@ -8,6 +9,10 @@ from core.entities import GameState
 from data.config_loader import get_ui_layout_section
 from data.map_canvas import build_map_background_image, encode_png_bytes, resolve_map_symbol
 from ui import map_links
+
+if TYPE_CHECKING:
+    from ui.texture_loader import TextureLoader
+
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -32,6 +37,7 @@ class MapOverlay:
         state: GameState,
         screen_w: int,
         screen_h: int,
+        loader: "TextureLoader | None" = None,
     ):
         self.texture = map_texture
         self.map_data = map_data if isinstance(map_data, dict) else {}
@@ -41,12 +47,10 @@ class MapOverlay:
         self.screen_w = screen_w
         self.screen_h = screen_h
         self.hovered_obj: dict | None = None
-        self.show_tracks = True
         self.tooltip = HoverTooltip(screen_w, screen_h)
 
         lay = get_ui_layout_section("map_overlay")
         cb = lay.get("close_btn", [screen_w - 175, screen_h - 54, 150, 38])
-        tb = lay.get("tracks_btn", [26, screen_h - 54, 290, 38])
         sl_pos = lay.get("sector_lbl_pos", [332, screen_h - 35])
         mt_pos = lay.get("map_title_pos", [66, screen_h - 92])
         lg_pos = lay.get("legend_pos", [screen_w // 2, 54])
@@ -65,21 +69,7 @@ class MapOverlay:
             font_size=12,
             font_name=FONT_BOOK,
         )
-        self.tracks_btn = UIButton(
-            int(tb[0]),
-            int(tb[1]),
-            int(tb[2]),
-            int(tb[3]),
-            "Следы по блокноту: ВКЛ",
-            "toggle_tracks",
-            bg_color=PALETTE["baize"],
-            hover_color=PALETTE["baize_hover"],
-            border_color=PALETTE["gold"],
-            text_color=PALETTE["paper"],
-            font_size=12,
-            font_name=FONT_BOOK,
-        )
-        lb = lay.get("links_btn", [tb[0] + tb[2] + 14, tb[1], 230, tb[3]])
+        lb = lay.get("links_btn", [26, screen_h - 54, 230, 38])
         self.links_btn = UIButton(
             int(lb[0]),
             int(lb[1]),
@@ -248,10 +238,18 @@ class MapOverlay:
         # Кэш статического фона: сетка, река, эллипсы, линии к штабу и объекты.
         self._static_bg_tex: arcade.Texture | None = None
         self._static_bg_tried = False
+        self._bg_img_future = None
+        if loader is not None and hasattr(loader, "source"):
+            proven_snapshot = set(getattr(state, "proven_cult_ids", ()) or ())
+            try:
+                self._bg_img_future = loader.source.submit(
+                    self._build_static_bg_image, proven_snapshot
+                )
+            except Exception:
+                self._bg_img_future = None
 
     def on_mouse_motion(self, x: float, y: float) -> None:
         self.close_btn.on_mouse_motion(x, y)
-        self.tracks_btn.on_mouse_motion(x, y)
         self.links_btn.on_mouse_motion(x, y)
         self.hovered_obj = None
         for obj in reversed(self.objects):
@@ -266,9 +264,7 @@ class MapOverlay:
         extras = [
             (self.sector_lbl, (332, self.screen_h - 54, self.screen_w - 190, self.screen_h - 16)),
         ]
-        self.tooltip.update_from_items(
-            [self.close_btn, self.tracks_btn, self.links_btn], x, y, extra_texts=extras
-        )
+        self.tooltip.update_from_items([self.close_btn, self.links_btn], x, y, extra_texts=extras)
 
     def _set_link_mode(self, enabled: bool) -> None:
         self.link_mode = enabled
@@ -282,10 +278,6 @@ class MapOverlay:
             return False
         if self.link_mode and self._handle_link_click(x, y):
             return True
-        if self.tracks_btn.contains(x, y):
-            self.show_tracks = not self.show_tracks
-            self.tracks_btn.set_label(f"Следы по блокноту: {'ВКЛ' if self.show_tracks else 'ВЫКЛ'}")
-            return False
         return self.close_btn.contains(x, y)
 
     def _handle_link_click(self, x: float, y: float) -> bool:
@@ -345,48 +337,8 @@ class MapOverlay:
             )
             self.link_hint_lbl.draw()
 
-    def _resolve_fact_destination(self, loc_type: str, ray: int) -> tuple[float, float] | None:
-        if loc_type in self._loc_points:
-            return self._loc_points[loc_type]
-        if loc_type == "sighting":
-            return self._type_ray_points.get(("cult", ray)) or self._type_ray_points.get(
-                ("intel", ray)
-            )
-        if (loc_type, ray) in self._type_ray_points:
-            return self._type_ray_points[(loc_type, ray)]
-        return self._type_ray_points.get(("cult", ray))
-
-    def _draw_recorded_tracks(self) -> None:
-        if not self.show_tracks:
-            return
-        seen_pairs = set()
-        for f in self.state.facts[-18:]:
-            if f.location_type not in (
-                "sighting",
-                "shrine",
-                "bakery",
-                "glade",
-                "barn",
-                "cellar",
-                "shed",
-                "archive",
-                "lab",
-                "clinic",
-            ):
-                continue
-            ch = self.state.characters.get(f.subject_id)
-            dest = self._resolve_fact_destination(f.location_type, f.ray)
-            if not ch or ch.house_x <= 0 or not dest:
-                continue
-            key = (ch.char_id, round(dest[0]), round(dest[1]))
-            if key in seen_pairs:
-                continue
-            seen_pairs.add(key)
-            tx, ty = round(dest[0]), round(dest[1])
-            hx, hy = round(ch.house_x), round(ch.house_y)
-            arcade.draw_line(hx, hy, tx, ty, (*PALETTE["stamp_red"], 180), 2)
-            arcade.draw_circle_filled(tx, ty, 6, PALETTE["stamp_red"])
-
+    def _draw_cult_site_mark(self) -> None:
+        """Отмечает только доказанно известный сектовский объект — нити игрок тянет сам."""
         if self.state.known_cult_site_ray in (1, 2, 3):
             cult_pt = self._type_ray_points.get(("cult", self.state.known_cult_site_ray))
             if cult_pt:
@@ -397,31 +349,48 @@ class MapOverlay:
                     round(cult_pt[0]), round(cult_pt[1]), 26, PALETTE["gold"], 2
                 )
 
-    def _build_static_bg(self) -> arcade.Texture | None:
-        """Однократно рендерит статический фон карты в текстуру (PIL), чтобы не рисовать сотни линий каждый кадр."""
+    def _build_static_bg_image(self, proven_cult_ids: set[str] | None = None):
+        """PIL-рендер статического фона карты (потокобезопасно: снапшот множества улик)."""
         try:
-            img = build_map_background_image(
+            return build_map_background_image(
                 map_data=self.map_data,
                 objects=self.objects,
                 house_resident_map=self.house_resident_map,
-                proven_cult_ids=self.state.proven_cult_ids,
+                proven_cult_ids=proven_cult_ids
+                if proven_cult_ids is not None
+                else set(self.state.proven_cult_ids),
                 screen_w=self.screen_w,
                 screen_h=self.screen_h,
                 palette=PALETTE,
             )
-            if img is None:
-                return None
-            try:
-                return arcade.Texture(img)
-            except Exception:
-                return arcade.load_texture(io.BytesIO(encode_png_bytes(img)))
         except Exception:
             return None
+
+    def _build_static_bg(self) -> arcade.Texture | None:
+        """Собирает текстуру фона из готового PIL-изображения (только в главном потоке)."""
+        img = None
+        fut = getattr(self, "_bg_img_future", None)
+        if fut is not None:
+            if not fut.done():
+                return None
+            try:
+                img = fut.result()
+            except Exception:
+                img = None
+            self._bg_img_future = None
+        else:
+            img = self._build_static_bg_image()
+        if img is None:
+            return None
+        try:
+            return arcade.Texture(img)
+        except Exception:
+            return arcade.load_texture(io.BytesIO(encode_png_bytes(img)))
 
     def _draw_topographic_canvas(self) -> None:
         if not self._static_bg_tried:
             self._static_bg_tex = self._build_static_bg()
-            self._static_bg_tried = True
+            self._static_bg_tried = self._static_bg_tex is not None
 
         if self._static_bg_tex is not None:
             center_y = 40 + (self.screen_h - 110) / 2
@@ -523,7 +492,7 @@ class MapOverlay:
         else:
             self._draw_topographic_canvas()
 
-        self._draw_recorded_tracks()
+        self._draw_cult_site_mark()
         self._draw_manual_links()
         ray_names = {
             1: "ЗАПАД (Капище в чаще)",
@@ -584,6 +553,5 @@ class MapOverlay:
             self.tip_desc.x, self.tip_desc.y = bx + 14, by + bh - 44
             self.tip_desc.draw()
 
-        self.tracks_btn.draw()
         self.close_btn.draw()
         self.tooltip.draw()

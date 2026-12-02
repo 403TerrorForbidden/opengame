@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,7 @@ class AudioManager:
         self._user_cue_mtime: float = -1.0
         self._players: list[Any] = []
         self._prune_scheduled = False
+        self._last_play_ts: dict[str, float] = {}
 
     # ---- учёт pyglet-плееров: сильные ссылки + своевременная чистка ----------
 
@@ -127,25 +129,26 @@ class AudioManager:
 
         synth = self._get_synth()
         if synth:
-            mapping = {
-                "intro_sad": synth.intro_music,
-                "gunshot": synth.shot_sfx,
-                "revolver_shot": synth.shot_sfx,
-                "day_ambient": synth.day_ambient,
-                "night_ambient": synth.night_ambient,
-                "typewriter": synth.typewriter_sfx,
-                "drawer": synth.drawer_sfx,
-                "stamp": synth.stamp_sfx,
-                "paper": synth.paper_sfx,
-                "phone_dial": synth.phone_sfx,
-                "cock": synth.cock_sfx,
-                "bell": synth.bell_sfx,
-                "window_knock": synth.knock_sfx,
-                "radio_static": synth.radio_sfx,
-                "ritual_drone": synth.ritual_drone,
-                "cell_bell": synth.cell_bell_sfx,
+            makers = {
+                "intro_sad": lambda: synth.intro_music,
+                "gunshot": lambda: synth.shot_sfx,
+                "revolver_shot": lambda: synth.shot_sfx,
+                "day_ambient": lambda: synth.day_ambient,
+                "night_ambient": lambda: synth.night_ambient,
+                "typewriter": lambda: synth.typewriter_sfx,
+                "drawer": lambda: synth.drawer_sfx,
+                "stamp": lambda: synth.stamp_sfx,
+                "paper": lambda: synth.paper_sfx,
+                "phone_dial": lambda: synth.phone_sfx,
+                "cock": lambda: synth.cock_sfx,
+                "bell": lambda: synth.bell_sfx,
+                "window_knock": lambda: synth.knock_sfx,
+                "radio_static": lambda: synth.radio_sfx,
+                "ritual_drone": lambda: synth.ritual_drone,
+                "cell_bell": lambda: synth.cell_bell_sfx,
             }
-            snd = mapping.get(name)
+            maker = makers.get(name)
+            snd = maker() if maker else None
             if snd:
                 self._cache[name] = snd
                 return snd
@@ -184,7 +187,16 @@ class AudioManager:
         self._prune()
         self._primed = True
 
+    def _pass_dedup(self, name: str, min_interval: float = 0.05) -> bool:
+        """Глушит спам одинаковых звуков в одном кадре (защита от треска плееров)."""
+        now = time.monotonic()
+        last = self._last_play_ts.get(name)
+        self._last_play_ts[name] = now
+        return last is None or (now - last) >= min_interval
+
     def play_once(self, name: str, volume: float = 0.55) -> None:
+        if not self._pass_dedup(name):
+            return
         snd = self._get_sound(name)
         if not snd:
             return
@@ -233,6 +245,8 @@ class AudioManager:
             return 0.6
 
     def play_sfx(self, sfx_name: str, volume: float = 0.6) -> None:
+        if not self._pass_dedup(sfx_name):
+            return
         snd = self._get_sound(sfx_name)
         if snd:
             try:

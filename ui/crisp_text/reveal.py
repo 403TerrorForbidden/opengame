@@ -73,6 +73,7 @@ class RevealText(CrispTextPil):
         self._full_entry: tuple[Any, int, int] | None = None
         self._strip_cache: dict[tuple[int, int], Any] = {}
         self._frame_n = -1
+        self._frame_h = -1
         self._frame_tex: Any = None
         super().__init__(
             text,
@@ -127,6 +128,7 @@ class RevealText(CrispTextPil):
         self._full_entry = None
         self._strip_cache.clear()
         self._frame_n = -1
+        self._frame_h = -1
         self._frame_tex = None
 
     def _restart_reveal(self) -> None:
@@ -201,6 +203,7 @@ class RevealText(CrispTextPil):
         self._full_entry = entry
         self._strip_cache.clear()
         self._frame_n = -1
+        self._frame_h = -1
         self._frame_tex = None
 
     def _compute_geometry(self) -> Any:
@@ -325,16 +328,48 @@ class RevealText(CrispTextPil):
         rgba.putalpha(alpha)
         return rgba
 
-    def _prefix_texture(self, n: int) -> tuple[Any, int, int] | None:
-        """Текстура кадра печати размером с финальный блок (кэш на текущий n)."""
+    def _partial_prefix_image(self, n: int) -> tuple[Any, int] | None:
+        """Кадр печати, обрезанный снизу до конца текущей строки.
+
+        Ниже активной строки холст прозрачен и до конца страницы не меняется,
+        поэтому в текстуру уходит только напечатанная часть: загрузка GPU
+        на каждый символ падает в 4-5 раз. Пиксели — ровно верхняя часть
+        полного холста (та же сетка), верхний край совпадает с финальным кадром.
+
+        Возвращает (RGBA-изображение, высота обрезки в target-px) или None.
+        """
         geo = self._geo
-        if geo is None or arcade is None or Image is None:
+        if geo is None or Image is None:
             return None
-        if self._frame_n == n and self._frame_tex is not None:
-            return self._frame_tex, geo.logical_w, geo.logical_h
+        line_idx, _chars = self._locate_reveal(n)
+        if line_idx >= len(geo.rows):
+            return None
+        part_h = max(1, geo.rows[line_idx][1])
         rgba = self._compose_prefix_image(n)
         if rgba is None:
             return None
+        if part_h < rgba.height:
+            rgba = rgba.crop((0, 0, rgba.width, part_h))
+        return rgba, part_h
+
+    def _prefix_texture(self, n: int) -> tuple[Any, int] | None:
+        """Текстура частичного кадра печати (кэш на текущий n).
+
+        Возвращает (текстура, высота обрезки в target-px) или None.
+        """
+        geo = self._geo
+        if geo is None or arcade is None or Image is None:
+            return None
+        line_idx, _chars = self._locate_reveal(n)
+        if line_idx >= len(geo.rows):
+            return None
+        part_h = max(1, geo.rows[line_idx][1])
+        if self._frame_n == n and self._frame_h == part_h and self._frame_tex is not None:
+            return self._frame_tex, part_h
+        pt = self._partial_prefix_image(n)
+        if pt is None:
+            return None
+        rgba, part_h = pt
         try:
             tex = arcade.Texture(rgba)
         except Exception:
@@ -346,24 +381,33 @@ class RevealText(CrispTextPil):
             except Exception:
                 return None
         self._frame_n = n
+        self._frame_h = part_h
         self._frame_tex = tex
-        return tex, geo.logical_w, geo.logical_h
+        return tex, part_h
 
     def _draw_prefix_frame(self) -> bool:
-        """Рисует кадр печати той же геометрией якоря, что и финальный кадр."""
-        if arcade is None:
+        """Рисует частичный кадр печати: верх холста на месте финального кадра,
+
+        поэтому якорь не плывёт, а масштаб текселей совпадает с полным холстом.
+        """
+        geo = self._geo
+        if arcade is None or geo is None:
             return False
         pt = self._prefix_texture(self._reveal_n)
         if pt is None:
             return False
-        tex, lw, lh = pt
-        if tex is None or lw <= 0 or lh <= 0:
+        tex, part_h = pt
+        if tex is None or part_h <= 0:
             return False
         alpha = int(self.color[3]) if len(self.color) >= 4 else 255
         if alpha <= 0:
             return True
-        left, bottom = self._anchor_left_bottom(lw, lh)
-        rect = arcade.XYWH(left + lw / 2.0, bottom + lh / 2.0, lw, lh)
+        left, bottom = self._anchor_left_bottom(geo.logical_w, geo.logical_h)
+        canvas_top = bottom + geo.logical_h
+        part_lh = max(1, int(round(part_h * geo.logical_h / geo.target_h)))
+        rect = arcade.XYWH(
+            left + geo.logical_w / 2.0, canvas_top - part_lh / 2.0, geo.logical_w, part_lh
+        )
         params = _get_draw_rect_params()
         kwargs: dict[str, Any] = {}
         if "alpha" in params:
@@ -374,6 +418,9 @@ class RevealText(CrispTextPil):
             arcade.draw_texture_rect(tex, rect, **kwargs)
         except Exception:
             return False
+        nxt = self._locate_reveal(self._reveal_n)[0] + 1
+        if nxt < len(geo.rows):
+            self._line_strip(nxt)
         return True
 
     @property

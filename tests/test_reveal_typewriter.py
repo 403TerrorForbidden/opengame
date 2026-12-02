@@ -255,9 +255,19 @@ class FakeTexture:
 class FakeArcade:
     Texture = FakeTexture
 
+    drawn_calls: list = []
+
     @staticmethod
     def load_texture(buf):
         return FakeTexture(None)
+
+    @staticmethod
+    def XYWH(x, y, w, h):
+        return (x, y, w, h)
+
+    @staticmethod
+    def draw_texture_rect(tex, rect, **kwargs):
+        FakeArcade.drawn_calls.append((tex, rect, kwargs))
 
 
 class RevealPrepareCacheTest(unittest.TestCase):
@@ -429,6 +439,30 @@ class RevealFrameStateTest(unittest.TestCase):
             rgba2 = t._frame_rgba(6)
             tex2 = t._frame_texture(rgba2)
             self.assertIs(tex1, tex2, "объект текстуры должен быть постоянным")
+        finally:
+            g["arcade"] = old_arcade
+
+
+class RevealCompleteFrameTest(unittest.TestCase):
+    def test_completion_draw_keeps_prefix_texture_no_switch(self):
+        """\u041f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0439 \u043a\u0430\u0434\u0440 \u043f\u0435\u0447\u0430\u0442\u0438 \u0438 \u0444\u0438\u043d\u0430\u043b \u0440\u0438\u0441\u0443\u044e\u0442\u0441\u044f \u043e\u0434\u043d\u043e\u0439 \u043f\u043e\u0441\u0442\u043e\u044f\u043d\u043d\u043e\u0439 \u0442\u0435\u043a\u0441\u0442\u0443\u0440\u043e\u0439 \u0432 \u043e\u0434\u0438\u043d\u0430\u043a\u043e\u0432\u043e\u043c \u043f\u0440\u044f\u043c\u043e\u0443\u0433\u043e\u043b\u044c\u043d\u0438\u043a\u0435."""
+        g = RevealText.draw.__globals__
+        old_arcade = g["arcade"]
+        FakeArcade.drawn_calls = []
+        g["arcade"] = FakeArcade
+        try:
+            t = _make_reveal(TEXT, width=560)
+            total = len(t._full_display)
+            t.reveal(total - 1)
+            t.draw()
+            self.assertEqual(len(FakeArcade.drawn_calls), 1)
+            tex_before, rect_before, _kw = FakeArcade.drawn_calls[0]
+            t.reveal(total)
+            t.draw()
+            self.assertEqual(len(FakeArcade.drawn_calls), 2)
+            tex_after, rect_after, _kw2 = FakeArcade.drawn_calls[1]
+            self.assertIs(tex_after, tex_before, "\u0444\u0438\u043d\u0430\u043b \u0434\u043e\u043b\u0436\u0435\u043d \u0440\u0438\u0441\u043e\u0432\u0430\u0442\u044c\u0441\u044f \u0442\u043e\u0439 \u0436\u0435 \u0442\u0435\u043a\u0441\u0442\u0443\u0440\u043e\u0439 \u0431\u0435\u0437 \u043f\u0435\u0440\u0435\u043a\u043b\u044e\u0447\u0435\u043d\u0438\u044f")
+            self.assertEqual(rect_after, rect_before, "\u043f\u0440\u044f\u043c\u043e\u0443\u0433\u043e\u043b\u044c\u043d\u0438\u043a \u043d\u0435 \u0434\u043e\u043b\u0436\u0435\u043d \u0441\u0434\u0432\u0438\u0433\u0430\u0442\u044c\u0441\u044f \u043d\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u0438")
         finally:
             g["arcade"] = old_arcade
 

@@ -1,4 +1,7 @@
+import hashlib
 import io
+from collections import deque
+from concurrent.futures import Future
 
 import arcade
 
@@ -21,6 +24,9 @@ class TextureLoader:
         self._textures: dict[str, arcade.Texture] = {}
         self._tex_missing: set[str] = set()
         self._gpu_done: set[str] = set()
+        self._outline_futures: dict[str, Future] = {}
+        self._gpu_warm_queue: deque[arcade.Texture] = deque()
+        self._gpu_warm_queued: set[int] = set()
 
     @property
     def asset_dir(self):
@@ -337,6 +343,99 @@ class TextureLoader:
         tex = self._pil_to_texture(proc.build_gunsmoke_puff_image(size=size))
         self._textures[key] = tex
         return tex
+
+    def get_folded_note_texture(self) -> arcade.Texture:
+        """Сложенная записка — квадратик на столе (кэшируется один раз)."""
+        key = "proc_folded_note:v1"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(proc.build_folded_note_image())
+        self._textures[key] = tex
+        return tex
+
+    def get_unfolded_note_texture(self, text: str) -> arcade.Texture:
+        """Развёрнутая записка с текстом задачи; кэш на уникальный текст."""
+        digest = hashlib.md5(text.encode("utf-8")).hexdigest()[:10]
+        key = f"proc_unfolded_note:{digest}"
+        if key in self._textures:
+            return self._textures[key]
+        tex = self._pil_to_texture(
+            proc.build_unfolded_note_image(text, font_dir=self.source.asset_dir / "fonts")
+        )
+        self._textures[key] = tex
+        return tex
+
+    def request_contour_highlight_texture(
+        self,
+        tex: arcade.Texture,
+        cache_key: str,
+        color: tuple[int, int, int, int] = (232, 178, 84, 240),
+        width: int = 4,
+    ) -> bool:
+        """
+        Ставит PIL-генерацию обводки в фоновый поток (без блокировки кадра).
+
+        Результат собирается в drain_deferred(): там же создаётся arcade.Texture и
+        текстура ставится в очередь GPU-прогрева. Пока обводка не готова,
+        get_cached_contour() возвращает None и отрисовка спокойно обходится без неё.
+        """
+        full_key = f"contour:{cache_key}:{width}:{color}"
+        if full_key in self._textures or full_key in self._outline_futures:
+            return False
+        pil_img = getattr(tex, "image", None)
+        if pil_img is None:
+            return False
+        self._outline_futures[full_key] = self.source.submit(
+            proc.build_contour_outline_image, pil_img, color, width
+        )
+        return True
+
+    def get_cached_contour(
+        self,
+        cache_key: str,
+        color: tuple[int, int, int, int] = (232, 178, 84, 240),
+        width: int = 4,
+    ) -> arcade.Texture | None:
+        """Возвращает только уже готовую обводку, без генерации в кадре."""
+        return self._textures.get(f"contour:{cache_key}:{width}:{color}")
+
+    def queue_gpu_warm(self, tex: arcade.Texture | None) -> None:
+        """Откладывает заливку текстуры в атлас до ближайшего drain_deferred()."""
+        if tex is None or id(tex) in self._gpu_warm_queued:
+            return
+        self._gpu_warm_queued.add(id(tex))
+        self._gpu_warm_queue.append(tex)
+
+    def drain_deferred(self, max_items: int = 2) -> int:
+        """
+        Собирает готовые фоновые обводки и порциями заливает очередь в GPU-атлас.
+
+        Дешёв при пустых очередях — можно звать каждый кадр из on_update.
+        """
+        processed = 0
+        if self._outline_futures:
+            for full_key, fut in list(self._outline_futures.items()):
+                if not fut.done():
+                    continue
+                del self._outline_futures[full_key]
+                try:
+                    img = fut.result()
+                except Exception as exc:
+                    logger.warning("contour async '%s': %s", full_key, exc)
+                    continue
+                if img is None:
+                    continue
+                try:
+                    out_tex = self._pil_to_texture(img)
+                    self._textures[full_key] = out_tex
+                    self.queue_gpu_warm(out_tex)
+                except Exception as exc:
+                    logger.warning("contour tex '%s': %s", full_key, exc)
+        while self._gpu_warm_queue and processed < max_items:
+            tex = self._gpu_warm_queue.popleft()
+            self.gpu_warm_textures([tex])
+            processed += 1
+        return processed
 
     def get_contour_highlight_texture(
         self,

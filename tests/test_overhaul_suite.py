@@ -1,3 +1,4 @@
+import importlib.util
 import json
 import random
 import sys
@@ -488,7 +489,7 @@ class OverhaulGameTests(unittest.TestCase):
         self.assertNotIn("Патр:", hud_src)
         # Патроны перенесены на стол, подсветка предметов идёт по альфа-контуру, а не жёлтым квадратом
         self.assertIn('"bullets"', desk_src)
-        self.assertIn("get_contour_highlight_texture", desk_src)
+        self.assertIn("request_contour_highlight_texture", desk_src)
         self.assertNotIn("draw_lrbt_rectangle_outline", desk_src)
 
     def test_has_key_silent_search_even_when_resident_home(self):
@@ -642,7 +643,7 @@ class OverhaulGameTests(unittest.TestCase):
                 stub.key = types.SimpleNamespace(ESCAPE=0, SPACE=0, ENTER=0)  # type: ignore[attr-defined]
                 sys.modules["arcade"] = stub
                 added_stubs.append("arcade")
-        if "PIL" not in sys.modules:
+        if "PIL" not in sys.modules and importlib.util.find_spec("PIL") is None:
             try:
                 importlib.import_module("PIL")
             except ImportError:
@@ -817,7 +818,7 @@ class OverhaulGameTests(unittest.TestCase):
                 sys.modules["arcade"] = stub
                 added_stubs.append("arcade")
 
-            if "PIL" not in sys.modules:
+            if "PIL" not in sys.modules and importlib.util.find_spec("PIL") is None:
                 pil_mod = types.ModuleType("PIL")
                 pil_img = types.ModuleType("PIL.Image")
                 pil_draw = types.ModuleType("PIL.ImageDraw")
@@ -853,6 +854,18 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_contour_highlight_texture(self, *_a, **_kw):
                     return None
 
+                def request_contour_highlight_texture(self, *_a, **_kw):
+                    return False
+
+                def get_cached_contour(self, *_a, **_kw):
+                    return None
+
+                def queue_gpu_warm(self, *_a, **_kw):
+                    return None
+
+                def drain_deferred(self, *_a, **_kw):
+                    return 0
+
                 def get_soviet_paper_texture(self, *_a, **_kw):
                     return None
 
@@ -873,6 +886,11 @@ class OverhaulGameTests(unittest.TestCase):
 
                 def get_svg_divider(self, *_a, **_kw):
                     return None
+                def get_folded_note_texture(self, *_a, **_kw):
+                    return sys.modules["arcade"].Texture()
+
+                def get_unfolded_note_texture(self, *_a, **_kw):
+                    return sys.modules["arcade"].Texture()
 
                 def make_window_fallback_texture(self, *_a, **_kw):
                     return sys.modules["arcade"].Texture()
@@ -1103,7 +1121,7 @@ class OverhaulGameTests(unittest.TestCase):
                 sys.modules["arcade"] = stub
                 added_stubs.append("arcade")
 
-        if "PIL" not in sys.modules:
+        if "PIL" not in sys.modules and importlib.util.find_spec("PIL") is None:
             pil_mod = types.ModuleType("PIL")
             for sub in ("Image", "ImageDraw", "ImageEnhance"):
                 m = types.ModuleType(f"PIL.{sub}")
@@ -1131,12 +1149,18 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_first_prop_texture(self, *_a, **_kw): return None
                 def get_character_texture(self, *_a, **_kw): return None
                 def get_contour_highlight_texture(self, *_a, **_kw): return None
+                def request_contour_highlight_texture(self, *_a, **_kw): return False
+                def get_cached_contour(self, *_a, **_kw): return None
+                def queue_gpu_warm(self, *_a, **_kw): return None
+                def drain_deferred(self, *_a, **_kw): return 0
                 def get_lamp_vignette_texture(self, *_a, **_kw): return None
                 def get_bullets_prop_texture(self, *_a, **_kw): return None
                 def get_soviet_paper_texture(self, *_a, **_kw): return None
                 def get_svg_soviet_emblem(self, *_a, **_kw): return None
                 def get_svg_wax_seal(self, *_a, **_kw): return None
                 def get_svg_divider(self, *_a, **_kw): return None
+                def get_folded_note_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
+                def get_unfolded_note_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
                 def make_window_fallback_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
                 def make_fallback_card_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
 
@@ -1398,7 +1422,7 @@ class OverhaulGameTests(unittest.TestCase):
                 sys.modules["arcade"] = stub
                 added_stubs.append("arcade")
 
-        if "PIL" not in sys.modules:
+        if "PIL" not in sys.modules and importlib.util.find_spec("PIL") is None:
             pil_mod = types.ModuleType("PIL")
             for sub in ("Image", "ImageDraw", "ImageEnhance"):
                 m = types.ModuleType(f"PIL.{sub}")
@@ -1426,6 +1450,8 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_svg_soviet_emblem(self, *_a, **_kw): return None
                 def get_svg_wax_seal(self, *_a, **_kw): return None
                 def get_svg_divider(self, *_a, **_kw): return None
+                def get_folded_note_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
+                def get_unfolded_note_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
                 def make_fallback_card_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
 
             # 5b) Не-explicit_cult шантаж культиста не сливает луч и не доказывает культ; поручение (errand) честно признаётся при доверии
@@ -1740,7 +1766,7 @@ class OverhaulGameTests(unittest.TestCase):
                 sys.modules["arcade"] = stub
                 added_stubs.append("arcade")
 
-        if "PIL" not in sys.modules:
+        if "PIL" not in sys.modules and importlib.util.find_spec("PIL") is None:
             pil_mod = types.ModuleType("PIL")
             for sub in ("Image", "ImageDraw", "ImageEnhance"):
                 m = types.ModuleType(f"PIL.{sub}")
@@ -1767,6 +1793,10 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_character_texture(self, *_a, **_kw): return None
                 def get_court_character_texture(self, *_a, **_kw): return None
                 def get_contour_highlight_texture(self, *_a, **_kw): return None
+                def request_contour_highlight_texture(self, *_a, **_kw): return False
+                def get_cached_contour(self, *_a, **_kw): return None
+                def queue_gpu_warm(self, *_a, **_kw): return None
+                def drain_deferred(self, *_a, **_kw): return 0
                 def get_lamp_vignette_texture(self, *_a, **_kw): return None
                 def get_gunsmoke_puff_texture(self, *_a, **_kw): return None
                 def get_bullets_prop_texture(self, *_a, **_kw): return None
@@ -1774,6 +1804,8 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_svg_soviet_emblem(self, *_a, **_kw): return None
                 def get_svg_wax_seal(self, *_a, **_kw): return None
                 def get_svg_divider(self, *_a, **_kw): return None
+                def get_folded_note_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
+                def get_unfolded_note_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
                 def make_window_fallback_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
                 def make_fallback_card_texture(self, *_a, **_kw): return sys.modules["arcade"].Texture()
                 def poll_ready(self): pass

@@ -57,6 +57,7 @@ class DutyDeskScene:
         self.window_sprites = arcade.SpriteList()
         self.desk_sprites = arcade.SpriteList()
         self.interactive_props: list[tuple[str, arcade.Sprite]] = []
+        self.note_sprite: arcade.Sprite | None = None
 
         self._bullets_count = max(0, int(initial_bullets))
         self._bullets_sprite: arcade.Sprite | None = None
@@ -215,7 +216,9 @@ class DutyDeskScene:
         return f"desk:{name}:{id(sp.texture)}"
 
     def _warm_hover_outline(self, name: str, sp: arcade.Sprite) -> None:
-        self.loader.get_contour_highlight_texture(
+        if sp.texture is None:
+            return
+        self.loader.request_contour_highlight_texture(
             sp.texture,
             self._outline_cache_id(name, sp),
             color=_HOVER_OUTLINE_COLOR,
@@ -309,6 +312,34 @@ class DutyDeskScene:
             self.desk_sprites.append(sp)
             self._bullets_sprite = sp
             self.interactive_props.append((name, sp))
+
+    def sync_note_prop(self, has_note: bool) -> None:
+        """Квадратик сложенной записки на столе: появляется, только если записка пришла."""
+        if not self._ready:
+            return
+        if has_note and self.note_sprite is None:
+            tex = self.loader.get_folded_note_texture()
+            sp = arcade.Sprite(tex)
+            note_cfg = self.desk_cfg.get("anonymous_note")
+            if isinstance(note_cfg, dict):
+                bx = float(note_cfg.get("x", 770.0))
+                by = float(note_cfg.get("y", 195.0))
+                sc = float(note_cfg.get("scale", 1.0))
+            else:
+                bx, by, sc = 770.0, 195.0, 1.0
+            sp.center_x = bx
+            sp.center_y = by + self.desk_offset_y
+            sp.scale = sc
+            self.desk_sprites.append(sp)
+            self.interactive_props.append(("anonymous_note", sp))
+            self.note_sprite = sp
+            self._warm_hover_outline("anonymous_note", sp)
+        elif not has_note and self.note_sprite is not None:
+            self.desk_sprites.remove(self.note_sprite)
+            self.interactive_props = [
+                (name, sp) for name, sp in self.interactive_props if name != "anonymous_note"
+            ]
+            self.note_sprite = None
 
     def sync_bullets(self, count: int) -> None:
         safe_count = max(0, int(count))
@@ -409,9 +440,15 @@ class DutyDeskScene:
         self.desk_sprites.draw()
         if self.hovered_sprite is not None and self.hovered_prop is not None:
             sp = self.hovered_sprite
-            outline_tex = self.loader.get_contour_highlight_texture(
+            outline_cache_id = self._outline_cache_id(self.hovered_prop, sp)
+            self.loader.request_contour_highlight_texture(
                 sp.texture,
-                self._outline_cache_id(self.hovered_prop, sp),
+                outline_cache_id,
+                color=_HOVER_OUTLINE_COLOR,
+                width=_HOVER_OUTLINE_WIDTH,
+            )
+            outline_tex = self.loader.get_cached_contour(
+                outline_cache_id,
                 color=_HOVER_OUTLINE_COLOR,
                 width=_HOVER_OUTLINE_WIDTH,
             )

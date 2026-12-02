@@ -200,18 +200,14 @@ class EvidenceDrawerWidget:
             self.clue_sprites.append(sp)
             self.clue_map.append((cl, sp))
 
-        warm_texs: list[arcade.Texture] = []
         for cl, sp in self.clue_map:
             if sp.texture is None:
                 continue
             cache_id = f"clue:{cl.clue_id}:{id(sp.texture)}"
-            outline = self.loader.get_contour_highlight_texture(
+            self.loader.request_contour_highlight_texture(
                 sp.texture, cache_id, color=(232, 178, 84, 240), width=4
             )
-            if outline is not None:
-                warm_texs.append(outline)
-        if warm_texs:
-            self.loader.gpu_warm_textures(warm_texs)
+            self.loader.queue_gpu_warm(sp.texture)
 
         self.page_txt.text = f"{self.page + 1} / {self.total_pages}" if self.total_pages > 1 else ""
         if self.is_open:
@@ -300,8 +296,11 @@ class EvidenceDrawerWidget:
         if self.is_open and self.hovered_clue is not None and self.hovered_clue_sprite is not None:
             sp = self.hovered_clue_sprite
             cache_id = f"clue:{self.hovered_clue.clue_id}:{id(sp.texture)}"
-            outline_tex = self.loader.get_contour_highlight_texture(
+            self.loader.request_contour_highlight_texture(
                 sp.texture, cache_id, color=(232, 178, 84, 240), width=4
+            )
+            outline_tex = self.loader.get_cached_contour(
+                cache_id, color=(232, 178, 84, 240), width=4
             )
             if outline_tex is not None:
                 hl = self._hover_outline_sprite

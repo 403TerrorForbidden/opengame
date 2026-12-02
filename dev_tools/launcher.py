@@ -91,7 +91,7 @@ def _run_tk_hub() -> None:
 
     root = tk.Tk()
     root.title("Панель редакторов — Свидетели Колобка")
-    root.geometry("800x680")
+    root.geometry("840x700")
     root.configure(bg="#201d19")
 
     tk.Label(
@@ -135,11 +135,6 @@ def _run_tk_hub() -> None:
         card = tk.Frame(frame, bg="#2b2620", highlightbackground="#5a4c3b", highlightthickness=1, pady=6, padx=10)
         card.pack(fill=tk.X, pady=4)
 
-        left = tk.Frame(card, bg="#2b2620")
-        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        tk.Label(left, text=tool["title"], fg="#f4e6c2", bg="#2b2620", font=("Arial", 10, "bold"), anchor="w").pack(fill=tk.X)
-        tk.Label(left, text=f"{tool['desc']}  →  {tool['output']}", fg="#b8aa8f", bg="#2b2620", font=("Arial", 8), anchor="w").pack(fill=tk.X)
-
         tk.Button(
             card,
             text="Открыть",
@@ -147,7 +142,21 @@ def _run_tk_hub() -> None:
             bg="#356847",
             fg="#ffffff",
             width=10,
-        ).pack(side=tk.RIGHT, padx=(10, 0))
+        ).pack(side=tk.RIGHT, padx=(10, 0), anchor="n")
+
+        left = tk.Frame(card, bg="#2b2620")
+        left.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        tk.Label(left, text=tool["title"], fg="#f4e6c2", bg="#2b2620", font=("Arial", 10, "bold"), anchor="w").pack(fill=tk.X)
+        tk.Label(
+            left,
+            text=f"{tool['desc']}  →  {tool['output']}",
+            fg="#b8aa8f",
+            bg="#2b2620",
+            font=("Arial", 8),
+            anchor="w",
+            wraplength=640,
+            justify=tk.LEFT,
+        ).pack(fill=tk.X)
 
     root.mainloop()
 

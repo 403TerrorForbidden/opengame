@@ -25,6 +25,7 @@ class TextureLoader:
         self._tex_missing: set[str] = set()
         self._gpu_done: set[str] = set()
         self._outline_futures: dict[str, Future] = {}
+        self._paper_futures: dict[str, Future] = {}
         self._gpu_warm_queue: deque[arcade.Texture] = deque()
         self._gpu_warm_queued: set[int] = set()
 
@@ -85,6 +86,27 @@ class TextureLoader:
         tex = self._pil_to_texture(proc.build_soviet_paper_image(width, height, tone))
         self._textures[key] = tex
         return tex
+
+    def request_soviet_paper_texture(self, width: int, height: int, tone: str = "paper") -> bool:
+        """
+        Ставит PIL-рендер бумаги в фоновый поток (результат собирается в drain_deferred).
+
+        Пока бумага не готова, get_cached_soviet_paper_texture() возвращает None и вьюха
+        спокойно рисует досье-панель без подложки.
+        """
+        key = f"proc_paper_v2:{width}x{height}:{tone}"
+        if key in self._textures or key in self._paper_futures:
+            return False
+        self._paper_futures[key] = self.source.submit(
+            proc.build_soviet_paper_image, width, height, tone
+        )
+        return True
+
+    def get_cached_soviet_paper_texture(
+        self, width: int, height: int, tone: str = "paper"
+    ) -> arcade.Texture | None:
+        """Возвращает только уже готовую бумагу, без генерации в кадре."""
+        return self._textures.get(f"proc_paper_v2:{width}x{height}:{tone}")
 
     def get_oak_desk_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
         key = f"proc_oak:{width}x{height}"
@@ -413,6 +435,24 @@ class TextureLoader:
         Дешёв при пустых очередях — можно звать каждый кадр из on_update.
         """
         processed = 0
+        if self._paper_futures:
+            for key, fut in list(self._paper_futures.items()):
+                if not fut.done():
+                    continue
+                del self._paper_futures[key]
+                try:
+                    img = fut.result()
+                except Exception as exc:
+                    logger.warning("paper async '%s': %s", key, exc)
+                    continue
+                if img is None:
+                    continue
+                try:
+                    tex = self._pil_to_texture(img)
+                    self._textures[key] = tex
+                    self.queue_gpu_warm(tex)
+                except Exception as exc:
+                    logger.warning("paper tex '%s': %s", key, exc)
         if self._outline_futures:
             for full_key, fut in list(self._outline_futures.items()):
                 if not fut.done():

@@ -869,6 +869,12 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_soviet_paper_texture(self, *_a, **_kw):
                     return None
 
+                def request_soviet_paper_texture(self, *_a, **_kw):
+                    return False
+
+                def get_cached_soviet_paper_texture(self, *_a, **_kw):
+                    return None
+
                 def get_lamp_vignette_texture(self, *_a, **_kw):
                     return None
 

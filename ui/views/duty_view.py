@@ -132,7 +132,7 @@ class DutyView(arcade.View):
 
     def _build_note_overlay(self) -> None:
         self._overlay_cache["note"] = NoteOverlay(
-            self.state, self.screen_w, self.screen_h, self.loader
+            self.state, self.screen_w, self.screen_h, self.loader, audio=self.audio
         )
 
     def warm_step(self) -> bool:

@@ -231,6 +231,8 @@ class CourtView(arcade.View):
     def on_update(self, delta_time: float) -> None:
         if not self._texts_warm:
             self._texts_warm = warm_objects(self, budget_ms=5.0)
+        if self.loader:
+            self.loader.drain_deferred(max_items=2)
         self.ink_stamp.update(delta_time)
         self._hud_refresh_acc += delta_time
         if self._hud_refresh_acc >= 0.5:
@@ -337,12 +339,14 @@ class CourtView(arcade.View):
         if self.selected_char_id:
             for cid, sp in self.resident_slots:
                 if cid == self.selected_char_id:
-                    outline_tex = self.loader.get_contour_highlight_texture(
-                        sp.texture,
-                        f"court:{cid}:{id(sp.texture)}",
-                        color=(232, 178, 84, 240),
-                        width=4,
+                    ckey = f"court:{cid}:{id(sp.texture)}"
+                    outline_tex = self.loader.get_cached_contour(
+                        ckey, color=(232, 178, 84, 240), width=4
                     )
+                    if outline_tex is None:
+                        self.loader.request_contour_highlight_texture(
+                            sp.texture, ckey, color=(232, 178, 84, 240), width=4
+                        )
                     if outline_tex is not None:
                         hl = self._sel_outline_sprite
                         hl.texture = outline_tex

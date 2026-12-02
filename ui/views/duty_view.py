@@ -18,6 +18,7 @@ from ui.duty_hud import DutyHUD
 from ui.effects import FirstPersonRevolverEffect
 from ui.evidence_drawer import EvidenceDrawerWidget
 from ui.crisp_text import warm_objects
+from ui.note_overlay import NoteOverlay
 from ui.overlays import DayPhoneOverlay, MapOverlay, NotebookOverlay
 from ui.widgets import InkStampEffect, TypewriterDialogueBox
 
@@ -80,6 +81,7 @@ class DutyView(arcade.View):
             self._build_map_overlay,
             self._build_notebook_overlay,
             self._build_phone_overlay,
+            self._build_note_overlay,
         ]
         self.win_cfg = win_cfg
         if not deferred_warm:
@@ -127,6 +129,11 @@ class DutyView(arcade.View):
             self.state, self.inter_ctrl, self.screen_w, self.screen_h
         )
 
+    def _build_note_overlay(self) -> None:
+        self._overlay_cache["note"] = NoteOverlay(
+            self.state, self.screen_w, self.screen_h, self.loader
+        )
+
     def warm_step(self) -> bool:
         if not self._built:
             if self.scene is not None and not self.scene.is_ready:
@@ -150,6 +157,7 @@ class DutyView(arcade.View):
         self._ensure_built()
         self.scene.hide_visitor()
         self.scene.sync_bullets(self.state.bullets)
+        self.scene.sync_note_prop(self.state.active_note is not None)
         self.hud.set_dialogue_choices([])
         self.hud.set_active_incident(None)
         self.dialogue_box.reset()
@@ -167,6 +175,7 @@ class DutyView(arcade.View):
         self.audio.play_music("day_ambient", volume=0.35)
         self._subscribe_events()
         self.scene.sync_bullets(self.state.bullets)
+        self.scene.sync_note_prop(self.state.active_note is not None)
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
         if self.state.last_night_findings:
             self.hud.show_toast(
@@ -286,6 +295,13 @@ class DutyView(arcade.View):
             if "phone" not in self._overlay_cache:
                 self._build_phone_overlay()
             self.active_overlay = self._overlay_cache["phone"]
+        elif ov == "note":
+            self.audio.play_sfx("paper", volume=0.45)
+            if "note" not in self._overlay_cache:
+                self._build_note_overlay()
+            note_ov = self._overlay_cache["note"]
+            note_ov.reset_animation()
+            self.active_overlay = note_ov
 
     def _set_camera_to_desk(self, to_desk: bool) -> None:
         self.looking_at_desk = to_desk
@@ -306,6 +322,7 @@ class DutyView(arcade.View):
         if self._poll_acc >= 0.2:
             self._poll_acc = 0.0
             self.loader.poll_ready()
+        self.loader.drain_deferred(max_items=2)
         self.audio.poll()
         if self._next_cue_timer is not None:
             self._next_cue_timer -= dt
@@ -319,6 +336,8 @@ class DutyView(arcade.View):
                 self._spawn_delay = None
                 self.inter_ctrl.call_next_in_queue()
         self.scene.update(dt)
+        if self.active_overlay is not None and hasattr(self.active_overlay, "update"):
+            self.active_overlay.update(dt)
         self.dialogue_box.update(dt)
         self.revolver_fx.update(dt)
         self.drawer.update(dt)

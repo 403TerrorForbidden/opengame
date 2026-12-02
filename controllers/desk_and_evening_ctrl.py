@@ -24,6 +24,8 @@ class DeskAndEveningController:
             self.bus.publish("OPEN_OVERLAY", overlay="map")
         elif "book" in key or "notebook" in key:
             self.bus.publish("OPEN_OVERLAY", overlay="notebook")
+        elif "note" in key:
+            self.bus.publish("OPEN_OVERLAY", overlay="note")
         elif "phone" in key:
             self.bus.publish("OPEN_OVERLAY", overlay="phone")
         elif "bullet" in key or "ammo" in key:

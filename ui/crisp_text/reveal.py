@@ -588,12 +588,10 @@ class RevealText(CrispTextPil):
         if total <= 0 or self._reveal_n <= 0:
             return
         self.ephemeral = self._reveal_n < total
-        if self._reveal_n >= total:
-            self._display_text = self._full_display
-            super().draw()
-            return
         if self._geo is not None and self._geo_sig == self._full_texture_sig():
             if self._draw_prefix_frame():
                 return
         self._display_text = self._full_display[: self._reveal_n]
+        if self._reveal_n >= total:
+            self._display_text = self._full_display
         super().draw()

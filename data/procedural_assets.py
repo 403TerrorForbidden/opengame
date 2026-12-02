@@ -1,4 +1,5 @@
 import io
+import textwrap
 from pathlib import Path
 
 try:
@@ -326,6 +327,92 @@ def build_gunsmoke_puff_image(size: int = 128) -> "Image.Image":
 
 def build_gunsmoke_puff_bytes(size: int = 128) -> bytes:
     return _encode_png(build_gunsmoke_puff_image(size))
+
+
+def _load_pt_font(font_dir: Path | None, size: int):
+    if font_dir is not None:
+        for fname in ("PTSerif-Regular.ttf", "PTSans-Regular.ttf", "PTSerif-Bold.ttf"):
+            fpath = Path(font_dir) / fname
+            if fpath.exists():
+                try:
+                    return ImageFont.truetype(str(fpath), size=max(12, int(size)))
+                except Exception:
+                    pass
+    try:
+        return ImageFont.load_default(size=max(12, int(size)))
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def build_folded_note_image(size: int = 84) -> "Image.Image":
+    """Сложенная вчетверо пожелтевшая записка — квадратик на столе следователя."""
+    w = max(44, int(size))
+    h = max(36, int(w * 0.84))
+    img = Image.new("RGBA", (w + 10, h + 10), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((7, 8, w + 6, h + 7), fill=(0, 0, 0, 60))
+    body = (219, 199, 150, 255)
+    edge = (122, 97, 58, 255)
+    draw.rectangle((4, 4, w + 3, h + 3), fill=body, outline=edge, width=2)
+    fold = (157, 130, 84, 190)
+    draw.line((4 + (w + 3) // 2, 6, 4 + (w + 3) // 2, h + 1), fill=fold, width=2)
+    draw.line((6, 4 + (h + 3) // 2, w + 1, 4 + (h + 3) // 2), fill=fold, width=2)
+    draw.line((7, 4 + (h + 3) // 2, w, 4 + (h + 3) // 2), fill=(238, 223, 178, 180), width=1)
+    corner = 15
+    draw.polygon(
+        [(w + 3, 4), (w + 3, 4 + corner), (w + 3 - corner, 4)],
+        fill=(234, 218, 170, 255),
+        outline=edge,
+    )
+    return img
+
+
+def build_unfolded_note_image(
+    text: str,
+    font_dir: Path | None = None,
+    width: int = 560,
+    height: int = 430,
+) -> "Image.Image":
+    """Развёрнутая пожелтевшая записка с заломами сгибов и рукописным текстом задачи."""
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    margin = 12
+    draw.rectangle(
+        (margin, margin, width - margin, height - margin),
+        fill=(225, 205, 154, 255),
+        outline=(118, 93, 56, 255),
+        width=3,
+    )
+    for i in range(8):
+        a = max(0, 34 - i * 4)
+        draw.rectangle(
+            (margin + i, margin + i, width - margin - i, height - margin - i),
+            outline=(176, 146, 90, a),
+            width=1,
+        )
+    cx, cy = width // 2, height // 2
+    fold = (158, 132, 86, 150)
+    draw.line((cx, margin + 3, cx, height - margin - 3), fill=fold, width=2)
+    draw.line((margin + 3, cy, width - margin - 3, cy), fill=fold, width=2)
+    draw.line((cx + 1, margin + 3, cx + 1, height - margin - 3), fill=(240, 226, 182, 130), width=1)
+    draw.line((margin + 3, cy + 1, width - margin - 3, cy + 1), fill=(240, 226, 182, 130), width=1)
+
+    if text:
+        font = _load_pt_font(font_dir, 21)
+        inner_w = width - 2 * margin - 64
+        avg_char_w = max(6, int(font.size * 0.52))
+        chars_per_line = max(16, inner_w // avg_char_w)
+        wrapped = "\n".join(textwrap.wrap(text, width=chars_per_line))
+        draw.multiline_text(
+            (width // 2, cy),
+            wrapped,
+            fill=(54, 38, 25, 235),
+            font=font,
+            anchor="mm",
+            align="center",
+            spacing=10,
+        )
+    return img
 
 
 def build_contour_outline_image(

@@ -279,6 +279,70 @@ def process_image(
     return img.convert("RGBA")
 
 
+SENTINEL_BG = (255, 0, 255)
+
+
+def auto_cutout_background(src_img: Any, tolerance: int = 40, feather: float = 1.2):
+    """
+    Автоматически вырезает однотонный фон: заливка от краёв кадра (PIL floodfill
+    с допуском), затем альфа-маска с лёгким эрозией/размытием краёв.
+    Возвращает RGBA; если фон занял почти весь кадр, возвращает исходник непрозрачным.
+    """
+    from PIL import Image, ImageDraw, ImageFilter
+
+    rgba = src_img.convert("RGBA")
+    w, h = rgba.size
+    if w < 3 or h < 3:
+        return rgba
+
+    work = rgba.convert("RGB")
+    thresh = max(0, int(tolerance))
+    seeds = (
+        (0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1),
+        (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2),
+    )
+    for seed in seeds:
+        if work.getpixel(seed) != SENTINEL_BG:
+            ImageDraw.floodfill(work, seed, SENTINEL_BG, thresh=thresh)
+
+    try:
+        import numpy as np
+
+        arr = np.array(work, dtype=np.uint8)
+        bg = (
+            (arr[:, :, 0] == SENTINEL_BG[0])
+            & (arr[:, :, 1] == SENTINEL_BG[1])
+            & (arr[:, :, 2] == SENTINEL_BG[2])
+        )
+        if float(bg.mean()) > 0.985:
+            return rgba
+        alpha = np.where(bg, 0, 255).astype(np.uint8)
+    except ImportError:
+        px = work.load()
+        removed = 0
+        alpha_img = Image.new("L", (w, h), 255)
+        apx = alpha_img.load()
+        for yy in range(h):
+            for xx in range(w):
+                if px[xx, yy] == SENTINEL_BG:
+                    apx[xx, yy] = 0
+                    removed += 1
+        if removed > 0.985 * w * h:
+            return rgba
+        alpha_img = alpha_img.filter(ImageFilter.MinFilter(3)).filter(
+            ImageFilter.GaussianBlur(feather)
+        )
+        rgba.putalpha(alpha_img)
+        return rgba
+
+    alpha_img = Image.fromarray(alpha, mode="L")
+    alpha_img = alpha_img.filter(ImageFilter.MinFilter(3)).filter(
+        ImageFilter.GaussianBlur(max(0.0, float(feather)))
+    )
+    rgba.putalpha(alpha_img)
+    return rgba
+
+
 def render_ending_dossier_preview(processed_img: Any, title: str, caption: str):
     """Собирает мини-превью карточки концовки (как фото смотрится на бланке постановления)."""
     from PIL import Image, ImageDraw

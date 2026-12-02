@@ -315,3 +315,33 @@ def _run_slide_in_checks() -> None:
     scene.set_emotion("vera", "afraid")
     assert scene.visitor_cur_y == hidden
     assert scene.visitor_sprite.visible
+
+
+# ---------------------------------------------------------------- автовырезание фона
+
+def test_auto_cutout_removes_uniform_background():
+    from PIL import Image
+
+    from dev_tools.image_processor import auto_cutout_background
+
+    img = Image.new("RGB", (64, 64), (200, 40, 40))
+    for y in range(20, 44):
+        for x in range(20, 44):
+            img.putpixel((x, y), (30, 160, 30))
+
+    out = auto_cutout_background(img, tolerance=40)
+    assert out.mode == "RGBA"
+    corner = out.getpixel((2, 2))
+    center = out.getpixel((32, 32))
+    assert corner[3] == 0
+    assert center[3] == 255
+
+
+def test_auto_cutout_keeps_full_frame_when_background_fills_all():
+    from PIL import Image
+
+    from dev_tools.image_processor import auto_cutout_background
+
+    img = Image.new("RGB", (48, 48), (10, 10, 10))
+    out = auto_cutout_background(img, tolerance=20)
+    assert out.getpixel((24, 24))[3] == 255

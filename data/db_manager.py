@@ -168,6 +168,11 @@ class DatabaseManager:
             psycho_blackmail_stage=data.get("psycho_blackmail_stage", 0),
             unseen_gromov=data.get("unseen_gromov", False),
             unseen_clues_count=data.get("unseen_clues_count", 0),
+            manual_map_links=[
+                [str(p[0]), str(p[1])]
+                for p in data.get("manual_map_links", [])
+                if isinstance(p, (list, tuple)) and len(p) == 2
+            ],
             save_version=data.get("save_version", 2),
         )
 

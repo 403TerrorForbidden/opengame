@@ -296,5 +296,40 @@ class RevealPrepareCacheTest(unittest.TestCase):
             g_text_pil["arcade"] = old_tp_arcade
 
 
+class RevealPartialFrameTest(unittest.TestCase):
+    def test_partial_is_top_crop_of_full_compose(self):
+        for scale in (1.0, 1.25):
+            t = _make_reveal(TEXT, scale=scale, width=560)
+            geo = t._geo
+            total = t.reveal_total
+            for n in (1, total // 3, total // 2, total - 1, total):
+                line_idx, _ = t._locate_reveal(n)
+                part_h = geo.rows[line_idx][1]
+                pt = t._partial_prefix_image(n)
+                self.assertIsNotNone(pt)
+                rgba, ph = pt
+                self.assertEqual(ph, part_h, f"scale={scale} n={n}")
+                full = t._compose_prefix_image(n)
+                self.assertEqual(rgba.width, full.width)
+                self.assertLessEqual(rgba.height, full.height)
+                self.assertEqual(
+                    rgba.tobytes(),
+                    full.crop((0, 0, full.width, rgba.height)).tobytes(),
+                    f"scale={scale} n={n}",
+                )
+
+    def test_partial_keeps_completed_lines(self):
+        t = _make_reveal(TEXT, scale=1.0, width=560)
+        geo = t._geo
+        total = t.reveal_total
+        line_idx, _ = t._locate_reveal(total - 1)
+        rgba, part_h = t._partial_prefix_image(total - 1)
+        self.assertGreaterEqual(part_h, geo.rows[line_idx - 1][1] if line_idx else 1)
+        alpha = rgba.split()[3]
+        y0, y1 = geo.rows[0]
+        band = alpha.crop((0, y0, alpha.width, y1))
+        self.assertGreater(band.getbbox() is not None, False)
+
+
 if __name__ == "__main__":
     unittest.main()

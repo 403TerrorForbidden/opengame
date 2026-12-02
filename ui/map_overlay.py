@@ -7,6 +7,7 @@ from core.content.config_defaults import DEFAULT_VILLAGE_OBJECTS
 from core.entities import GameState
 from data.config_loader import get_ui_layout_section
 from data.map_canvas import build_map_background_image, encode_png_bytes, resolve_map_symbol
+from ui import map_links
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -77,6 +78,35 @@ class MapOverlay:
             text_color=PALETTE["paper"],
             font_size=12,
             font_name=FONT_BOOK,
+        )
+        lb = lay.get("links_btn", [tb[0] + tb[2] + 14, tb[1], 230, tb[3]])
+        self.links_btn = UIButton(
+            int(lb[0]),
+            int(lb[1]),
+            int(lb[2]),
+            int(lb[3]),
+            "СВЯЗИ ДЕЛА: ВЫКЛ",
+            "toggle_links",
+            bg_color=PALETTE["panel_dark"],
+            hover_color=PALETTE["stamp_red"],
+            border_color=PALETTE["gold"],
+            text_color=PALETTE["paper"],
+            font_size=12,
+            font_name=FONT_BOOK,
+        )
+        self.link_mode = False
+        self._link_from: str | None = None
+        self._hover_link_idx: int = -1
+        self.link_hint_lbl = CrispText(
+            "",
+            int(lg_pos[0]),
+            82,
+            PALETTE["gold"],
+            12,
+            width=screen_w - 140,
+            anchor_x="center",
+            bold=True,
+            font_name=FONT_MONO,
         )
         self.sector_lbl = CrispText(
             "",
@@ -156,6 +186,11 @@ class MapOverlay:
                 if symbol != otype:
                     self._type_ray_points[(symbol, int(oray))] = (ox, oy)
 
+        self._node_points: dict[str, tuple[float, float]] = {}
+        for o in self.objects:
+            ox, oy = float(o.get("x", 0)), float(o.get("y", 0))
+            self._node_points[map_links.node_id(o)] = (ox, oy)
+
         self._obj_labels: list[CrispText] = []
         for o in self.objects:
             ox, oy = round(float(o.get("x", 0))), round(float(o.get("y", 0)))
@@ -217,22 +252,98 @@ class MapOverlay:
     def on_mouse_motion(self, x: float, y: float) -> None:
         self.close_btn.on_mouse_motion(x, y)
         self.tracks_btn.on_mouse_motion(x, y)
+        self.links_btn.on_mouse_motion(x, y)
         self.hovered_obj = None
         for obj in reversed(self.objects):
             if math.hypot(obj.get("x", 0) - x, obj.get("y", 0) - y) <= 24:
                 self.hovered_obj = obj
                 break
+        self._hover_link_idx = (
+            map_links.hit_link(self.state.manual_map_links, self._node_points, x, y)
+            if self.link_mode
+            else -1
+        )
         extras = [
             (self.sector_lbl, (332, self.screen_h - 54, self.screen_w - 190, self.screen_h - 16)),
         ]
-        self.tooltip.update_from_items([self.close_btn, self.tracks_btn], x, y, extra_texts=extras)
+        self.tooltip.update_from_items(
+            [self.close_btn, self.tracks_btn, self.links_btn], x, y, extra_texts=extras
+        )
+
+    def _set_link_mode(self, enabled: bool) -> None:
+        self.link_mode = enabled
+        self._link_from = None
+        self._hover_link_idx = -1
+        self.links_btn.set_label(f"СВЯЗИ ДЕЛА: {'ВКЛ' if enabled else 'ВЫКЛ'}")
 
     def on_mouse_press(self, x: float, y: float) -> bool:
+        if self.links_btn.contains(x, y):
+            self._set_link_mode(not self.link_mode)
+            return False
+        if self.link_mode and self._handle_link_click(x, y):
+            return True
         if self.tracks_btn.contains(x, y):
             self.show_tracks = not self.show_tracks
             self.tracks_btn.set_label(f"Следы по блокноту: {'ВКЛ' if self.show_tracks else 'ВЫКЛ'}")
             return False
         return self.close_btn.contains(x, y)
+
+    def _handle_link_click(self, x: float, y: float) -> bool:
+        """Клик в режиме связей: по стрелке — удалить, по объекту — начать/продолжить связь."""
+        links = self.state.manual_map_links
+        idx = map_links.hit_link(links, self._node_points, x, y)
+        if idx >= 0:
+            map_links.remove_link(links, idx)
+            self._link_from = None
+            return True
+        nid = map_links.hit_node(self._node_points, x, y)
+        if nid is None:
+            self._link_from = None
+            return False
+        if self._link_from is None or self._link_from == nid:
+            self._link_from = nid
+            return True
+        map_links.add_link(links, self._link_from, nid)
+        self._link_from = nid
+        return True
+
+    def _draw_arrowhead(self, ax: float, ay: float, bx: float, by: float, color: tuple) -> None:
+        ang = math.atan2(by - ay, bx - ax)
+        back = ang + math.pi
+        p2 = (bx + 11 * math.cos(back - 0.45), by + 11 * math.sin(back - 0.45))
+        p3 = (bx + 11 * math.cos(back + 0.45), by + 11 * math.sin(back + 0.45))
+        arcade.draw_polygon_filled([(bx, by), p2, p3], color)
+
+    def _draw_manual_links(self) -> None:
+        links = self.state.manual_map_links
+        if not links and not self.link_mode:
+            return
+        for i, pair in enumerate(links):
+            a = self._node_points.get(pair[0])
+            b = self._node_points.get(pair[1])
+            if a is None or b is None:
+                continue
+            ax, ay = round(a[0]), round(a[1])
+            bx, by = round(b[0]), round(b[1])
+            if i == self._hover_link_idx:
+                col = (*PALETTE["stamp_red"], 255)
+                width = 3
+            else:
+                col = (*PALETTE["gold"], 230)
+                width = 2
+            ang = math.atan2(by - ay, bx - ax)
+            arcade.draw_line(ax, ay, round(bx - 8 * math.cos(ang)), round(by - 8 * math.sin(ang)), col, width)
+            self._draw_arrowhead(ax, ay, bx, by, col)
+        if self.link_mode:
+            if self._link_from:
+                p = self._node_points.get(self._link_from)
+                if p:
+                    arcade.draw_circle_outline(round(p[0]), round(p[1]), 22, PALETTE["gold"], 3)
+            self.link_hint_lbl.text = (
+                "РЕЖИМ СВЯЗЕЙ: клик по объекту — начало стрелки, клик по второму — связь; "
+                "клик по стрелке — удалить"
+            )
+            self.link_hint_lbl.draw()
 
     def _resolve_fact_destination(self, loc_type: str, ray: int) -> tuple[float, float] | None:
         if loc_type in self._loc_points:
@@ -413,6 +524,7 @@ class MapOverlay:
             self._draw_topographic_canvas()
 
         self._draw_recorded_tracks()
+        self._draw_manual_links()
         ray_names = {
             1: "ЗАПАД (Капище в чаще)",
             2: "СЕВЕР (Потайная печь)",

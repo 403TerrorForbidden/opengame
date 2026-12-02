@@ -309,6 +309,7 @@ class GameState:
     clues: dict[str, Clue] = field(default_factory=dict)
     leads: dict[str, Lead] = field(default_factory=dict)
     facts: list[StatementFact] = field(default_factory=list)
+    manual_map_links: list[list[str]] = field(default_factory=list)
     proven_cult_ids: set[str] = field(default_factory=set)
     presented_council_clues: set[str] = field(default_factory=set)
     contradiction_targets: set[str] = field(default_factory=set)

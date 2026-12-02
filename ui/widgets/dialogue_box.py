@@ -1,7 +1,5 @@
 """Окно диалоговой стенограммы, баннер достижений и эффект сургучного/мастичного штампа."""
 
-import time
-
 try:
     import arcade
 except ImportError:  # pragma: no cover
@@ -14,8 +12,6 @@ from ui.widgets.primitives import draw_dossier_panel
 
 class TypewriterDialogueBox:
     """Протокол допроса на состаренной бумаге СССР 1986 г. с постраничной пагинацией."""
-
-    _MIN_UPDATE_INTERVAL = 0.045
 
     def __init__(self, x: float, y: float, w: float, h: float, dark_mode: bool = False):
         self.x = round(x)
@@ -30,7 +26,6 @@ class TypewriterDialogueBox:
         self.shown_chars = 0.0
         self.speed = 78.0
         self._last_shown_int = -1
-        self._last_text_push = 0.0
 
         hdr_y = self.y + self.h - 17
         hdr_col = PALETTE["amber_dial"] if self.dark_mode else PALETTE["red_dim"]
@@ -123,7 +118,6 @@ class TypewriterDialogueBox:
         self._wrapped_full_text = self.full_text
         self.shown_chars = 0.0
         self._last_shown_int = -1
-        self._last_text_push = time.monotonic()
         self.body_text.set_full(self._wrapped_full_text)
         self.body_text.prepare()
         self._next_warm_pending = self.has_more_pages()
@@ -147,7 +141,6 @@ class TypewriterDialogueBox:
         self._wrapped_full_text = ""
         self.shown_chars = 0.0
         self._last_shown_int = -1
-        self._last_text_push = time.monotonic()
         self.body_text.set_full("")
         self._next_text.set_full("")
         self._next_warm_pending = False
@@ -179,7 +172,6 @@ class TypewriterDialogueBox:
         if self.shown_chars < len(target):
             self.shown_chars = float(len(target))
             self._last_shown_int = len(target)
-            self._last_text_push = time.monotonic()
             self.body_text.reveal(len(target))
             return True
         if self.has_more_pages():
@@ -201,12 +193,7 @@ class TypewriterDialogueBox:
         n = int(self.shown_chars)
         if n == self._last_shown_int:
             return
-        now = time.monotonic()
-        is_final = n >= len(target)
-        if not is_final and now - self._last_text_push < self._MIN_UPDATE_INTERVAL:
-            return
         self._last_shown_int = n
-        self._last_text_push = now
         self.body_text.reveal(n)
 
     def draw(self) -> None:

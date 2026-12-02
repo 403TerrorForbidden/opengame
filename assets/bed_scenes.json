@@ -1,0 +1,11 @@
+{
+  "default": {
+    "x": 640,
+    "y": 350,
+    "scale": 1.0,
+    "amp": 9,
+    "period": 0.8,
+    "text": "ах ах..."
+  },
+  "characters": {}
+}

@@ -62,6 +62,7 @@ def run_full_integration_test():
     flow.proceed_to_day_duty()
     clue = next(iter(state.clues.values()))
     owner = state.characters[clue.target_id]
+    owner.player_relation = 85
     inter.call_resident_to_window(owner.char_id)
     inter.give_clue_to_visitor(clue.clue_id)
     assert owner.has_key is True, "Владелец должен был выдать ключ за возврат улики!"

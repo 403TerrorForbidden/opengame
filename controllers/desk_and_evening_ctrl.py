@@ -6,6 +6,7 @@ from core.rules import (
     is_faction_hostile,
     shift_faction_relation,
 )
+from core.rules.key_access import grant_key_if_trusted
 from data.db_manager import DatabaseManager
 from data.dialogue_db import HAYLOFT_ATMOSPHERE, HAYLOFT_SCENES
 
@@ -145,7 +146,7 @@ class DeskAndEveningController:
             if first_visit:
                 target.memory_flags.append("hayloft_visited")
                 target.player_relation = 100
-                target.has_key = True
+                grant_key_if_trusted(target)
             self.state.achievements_unlocked.add("hayloft_romance")
             self.db.unlock_achievement(
                 "hayloft_romance",

@@ -1,9 +1,12 @@
 import arcade
 
+import math
+
 from core.audio_manager import AudioManager
+from data.bed_scenes import bed_image_rel_path, get_bed_scene, load_bed_config
 from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
-from ui.crisp_text import wrap_text_by_pixel_width
+from ui.crisp_text import RevealText, wrap_text_by_pixel_width
 from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
 
 SCREEN_WIDTH = 1280
@@ -30,6 +33,7 @@ class HayloftView(arcade.View):
         loader: TextureLoader,
         audio: AudioManager,
         on_finish,
+        char_id: str = "",
     ):
         super().__init__()
         self.partner_name = partner_name
@@ -62,6 +66,48 @@ class HayloftView(arcade.View):
             sp.scale_x = self.screen_w / max(1, sp.width)
             sp.scale_y = self.screen_h / max(1, sp.height)
             self.bg_list.append(sp)
+
+        self.phase = "pages"
+        self._bed_sprite: arcade.Sprite | None = None
+        self._bed_list = arcade.SpriteList()
+        self._bed_t = 0.0
+        self._bed_base_y = 0.0
+        self._bed_amp = 0.0
+        self._bed_period = 0.8
+        self._bed_shown = 0.0
+        self._bed_last_int = -1
+        bed_scene = None
+        if char_id:
+            try:
+                cfg = load_bed_config(loader.source.asset_dir)
+                bed_scene = get_bed_scene(cfg, char_id, loader.source.asset_dir)
+            except Exception:
+                bed_scene = None
+        if bed_scene:
+            head_tex = loader.get_texture(bed_image_rel_path(char_id))
+            if head_tex is not None:
+                self._bed_sprite = arcade.Sprite(head_tex)
+                self._bed_sprite.center_x = float(bed_scene["x"])
+                self._bed_sprite.center_y = float(bed_scene["y"])
+                self._bed_sprite.scale = float(bed_scene.get("scale", 1.0))
+                self._bed_list.append(self._bed_sprite)
+                self._bed_base_y = float(bed_scene["y"])
+                self._bed_amp = float(bed_scene.get("amp", 9.0))
+                self._bed_period = max(0.2, float(bed_scene.get("period", 0.8)))
+                self.phase = "bed"
+                self.bed_txt = RevealText(
+                    "",
+                    self.text_panel[0] + 28,
+                    self.text_panel[1] + self.text_panel[3] - 36,
+                    PALETTE["paper"],
+                    16,
+                    width=max(320, self.text_panel[2] - 56),
+                    multiline=True,
+                    anchor_y="top",
+                    font_name=FONT_BODY,
+                )
+                self.bed_txt.set_full(str(bed_scene.get("text", "ах ах...")))
+                self.bed_txt.prepare()
 
         self.title_txt = CrispText(
             f"НОЧНОЙ СЕНОВАЛ // СВИДАНИЕ: {partner_name.upper()}",
@@ -124,11 +170,28 @@ class HayloftView(arcade.View):
             self.back_btn.set_label("Вернуться в кабинет >>")
 
     def _advance(self) -> None:
+        if self.phase == "bed":
+            self.phase = "pages"
+            return
         if self.page_idx + 1 < len(self.pages):
             self.page_idx += 1
             self._sync_page()
         else:
             self.on_finish()
+
+    def on_update(self, dt: float) -> None:
+        if self.phase != "bed" or self._bed_sprite is None:
+            return
+        self._bed_t += dt
+        offset = self._bed_amp * math.sin(2.0 * math.pi * self._bed_t / self._bed_period)
+        self._bed_sprite.center_y = self._bed_base_y + offset
+        full = self.bed_txt.full_text
+        if self._bed_shown < len(full):
+            self._bed_shown = min(float(len(full)), self._bed_shown + 7.0 * dt)
+            n = int(self._bed_shown)
+            if n != self._bed_last_int:
+                self._bed_last_int = n
+                self.bed_txt.reveal(n)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         self.back_btn.on_mouse_motion(x, y)
@@ -147,12 +210,18 @@ class HayloftView(arcade.View):
         self.clear()
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (10, 12, 18))
         self.bg_list.draw()
+        if self.phase == "bed":
+            self._bed_list.draw()
 
         px, py, pw, ph = self.text_panel
         arcade.draw_lrbt_rectangle_filled(px, px + pw, py, py + ph, (16, 14, 12, 232))
         arcade.draw_lrbt_rectangle_outline(px, px + pw, py, py + ph, PALETTE["gold"], 1)
 
         self.title_txt.draw()
+        if self.phase == "bed":
+            self.bed_txt.draw()
+            self.back_btn.draw()
+            return
         self.body_txt.draw()
         if self.page_txt.text:
             self.page_txt.draw()

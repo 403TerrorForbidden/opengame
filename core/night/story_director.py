@@ -1,6 +1,6 @@
 """Режиссёр 3 актов кампании, кризисных событий и предметных зацепок."""
 
-from core.content.dialogues import ACT_EVENTS, STORY_LEADS
+from core.content.dialogues import ACT_EVENT_VARIANTS, ACT_EVENTS, STORY_LEADS
 
 from ..night.crises import CRISIS_CHOICES
 from ..models.entities import GameState, Lead
@@ -37,6 +37,25 @@ def discover_lead(state: GameState, lead_id: str) -> Lead | None:
     return lead
 
 
+
+
+def _variant_for(ev_id: str, state: GameState) -> tuple[str, str] | None:
+    """Выбирает вариант текста бита, если мир реагирует на поведение игрока."""
+    variants = ACT_EVENT_VARIANTS.get(ev_id)
+    if not variants:
+        return None
+    proven = len(getattr(state, "proven_cult_ids", ()) or ()) >= 1
+    unjustified = bool(getattr(state, "unjustified_victims", None))
+    for cond_id in ("unjustified", "proven_cult"):
+        spec = variants.get(cond_id)
+        if not spec:
+            continue
+        if cond_id == "unjustified" and unjustified:
+            return spec["log"], spec["crisis_text"]
+        if cond_id == "proven_cult" and proven:
+            return spec["log"], spec["crisis_text"]
+    return None
+
 def advance_story_director(state: GameState, logs: list[str]) -> None:
     """Обновляет номер акта (1..3) и активирует кризисные события посёлка «Заря-12»."""
     seed_story_leads(state)
@@ -66,10 +85,19 @@ def advance_story_director(state: GameState, logs: list[str]) -> None:
     for ev_id, ev in ACT_EVENTS.items():
         if ev_id in triggered:
             continue
-        if state.day >= ev["min_day"] and state.act >= ev["act"]:
+        # Реакция на поведение: поджог вспыхивает раньше, если культ уже на взводе
+        early = (
+            ev_id == "act3_arson_attempt"
+            and state.day >= ev["min_day"] - 2
+            and (state.ritual_progress >= 55 or len(state.proven_cult_ids) >= 2)
+        )
+        if (state.day >= ev["min_day"] or early) and state.act >= ev["act"]:
             triggered.append(ev_id)
-            logs.append(f"[{ev['title']}] {ev['log']}")
-            state.pending_crisis_text = ev["crisis_text"]
+            variant = _variant_for(ev_id, state)
+            log_text = variant[0] if variant else ev["log"]
+            crisis_text = variant[1] if variant else ev["crisis_text"]
+            logs.append(f"[{ev['title']}] {log_text}")
+            state.pending_crisis_text = crisis_text
             if ev_id in CRISIS_CHOICES:
                 state.pending_crisis_id = ev_id
             if ev_id == "act2_film_developed":

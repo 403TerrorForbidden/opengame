@@ -11,6 +11,9 @@ from data.asset_loader import AsyncAssetLoader
 
 logger = get_logger(__name__)
 
+# Жёсткий потолок CPU-кэша текстур: страховка от медленного роста памяти за долгую смену.
+MAX_CACHED_TEXTURES = 256
+
 
 class TextureLoader:
     """Превращает ассеты из data-источника в arcade.Texture и греет GPU-атлас.
@@ -28,6 +31,22 @@ class TextureLoader:
         self._paper_futures: dict[str, Future] = {}
         self._gpu_warm_queue: deque[arcade.Texture] = deque()
         self._gpu_warm_queued: set[int] = set()
+
+    def _remember(self, key: str, tex: arcade.Texture) -> None:
+        """Кладёт текстуру в кэш с LRU-вытеснением (потолок MAX_CACHED_TEXTURES)."""
+        self._textures[key] = tex
+        if len(self._textures) <= MAX_CACHED_TEXTURES:
+            return
+        protected = set(self._paper_futures) | set(self._outline_futures)
+        # сначала вытесняем негретые (их дёшево перезагрузить из source)
+        evictable = [k for k in self._textures if k not in self._gpu_done and k not in protected and k != key]
+        for k in evictable[: len(self._textures) - MAX_CACHED_TEXTURES]:
+            self._textures.pop(k, None)
+        if len(self._textures) <= MAX_CACHED_TEXTURES:
+            return
+        evictable = [k for k in self._textures if k not in protected and k != key]
+        for k in evictable[: len(self._textures) - MAX_CACHED_TEXTURES]:
+            self._textures.pop(k, None)
 
     @property
     def asset_dir(self):
@@ -129,7 +148,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_soviet_paper_image(width, height, tone))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def request_soviet_paper_texture(self, width: int, height: int, tone: str = "paper") -> bool:
@@ -158,7 +177,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_oak_desk_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_baize_texture(self, width: int = 1280, height: int = 240) -> arcade.Texture:
@@ -166,7 +185,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_baize_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_lamp_vignette_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
@@ -174,7 +193,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_lamp_vignette_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     # ------------------------------------------------- векторная графика
@@ -187,7 +206,7 @@ class TextureLoader:
         if img is None:
             return None
         tex = self._pil_to_texture(img)
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_svg_soviet_emblem(self, size: int = 96) -> arcade.Texture | None:
@@ -216,7 +235,7 @@ class TextureLoader:
             raw = self.source.raw_buffer(key)
             try:
                 tex = arcade.load_texture(io.BytesIO(raw))
-                self._textures[key] = tex
+                self._remember(key, tex)
                 done += 1
             except Exception as exc:
                 logger.warning("materialize '%s': %s", key, exc)
@@ -286,7 +305,7 @@ class TextureLoader:
             logger.warning("decode '%s': %s", norm_key, exc)
             self._tex_missing.add(norm_key)
             return None
-        self._textures[norm_key] = tex
+        self._remember(norm_key, tex)
         return tex
 
     def get_first_prop_texture(self, subfolder: str = "props_ready") -> arcade.Texture | None:
@@ -361,7 +380,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_window_fallback_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def make_fallback_card_texture(
@@ -400,7 +419,7 @@ class TextureLoader:
             return self._textures[key]
         img = proc.build_bullets_prop_image(safe_count, font_dir=self.source.asset_dir / "fonts")
         tex = self._pil_to_texture(img)
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_gunsmoke_puff_texture(self, size: int = 128) -> arcade.Texture:
@@ -408,7 +427,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_gunsmoke_puff_image(size=size))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_folded_note_texture(self) -> arcade.Texture:
@@ -417,7 +436,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_folded_note_image())
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_unfolded_note_texture(self, text: str) -> arcade.Texture:
@@ -429,7 +448,7 @@ class TextureLoader:
         tex = self._pil_to_texture(
             proc.build_unfolded_note_image(text, font_dir=self.source.asset_dir / "fonts")
         )
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def request_contour_highlight_texture(
@@ -494,7 +513,7 @@ class TextureLoader:
                     continue
                 try:
                     tex = self._pil_to_texture(img)
-                    self._textures[key] = tex
+                    self._remember(key, tex)
                     self.queue_gpu_warm(tex)
                 except Exception as exc:
                     logger.warning("paper tex '%s': %s", key, exc)

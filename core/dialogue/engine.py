@@ -21,6 +21,7 @@ from core.dialogue.special_topics import (
     handle_gromov_oven_topic,
     handle_gromov_yeast_topic,
     handle_mood_topic,
+    handle_cult_dossier_topic,
     handle_reassure_topic,
     handle_specialist_topic,
     present_lead_to_visitor,
@@ -225,6 +226,11 @@ class DialogueEngine:
 
         if topic_id.startswith("specialist:"):
             res = handle_specialist_topic(self.state, visitor, topic_id)
+            if res is not None:
+                return res
+
+        if topic_id.startswith("cult_dossier:"):
+            res = handle_cult_dossier_topic(self.state, visitor, topic_id)
             if res is not None:
                 return res
 

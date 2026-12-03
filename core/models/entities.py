@@ -15,6 +15,7 @@ class Clue:
     verified_by_archivist: bool | None = None
     inspect_detail: str = ""
     examined: bool = False
+    day: int = 0  # день, когда улика найдена игроком (0 — старый сейв/не отмечена)
 
 
 @dataclass
@@ -48,6 +49,7 @@ class AnonymousNote:
     action_type: str  # "arrest_kpz" | "search_home"
     text: str
     completed: bool = False
+    day: int = 0  # день, когда записка получена (0 — старый сейв)
 
 
 @dataclass
@@ -64,6 +66,7 @@ class WindowIncident:
     reject_label: str
     resolved: bool = False
     target_ray: int = 0
+    target_lead_id: str = ""  # kind="lead_tip": зацепка, которую посетитель готов раскрыть
 
 
 @dataclass
@@ -335,6 +338,8 @@ class GameState:
     raid_gromov_rescued: bool = False
 
     active_note: AnonymousNote | None = None
+    last_note_reply: str = ""
+    last_note_reply_day: int = -1
     night_log: list[str] = field(default_factory=list)
     last_night_findings: list[str] = field(default_factory=list)
     council_feedback: str = ""

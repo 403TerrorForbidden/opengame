@@ -13,6 +13,7 @@ from core.content.dialogues.reactions import (
     get_unjustified_reaction,
 )
 from core.content.dialogues.stories import (
+    ACT_EVENT_VARIANTS,
     ACT_EVENTS,
     GROMOV_CHAPTERS,
     HAYLOFT_ATMOSPHERE,
@@ -38,6 +39,7 @@ from core.content.dialogues.voices import (
 
 __all__ = [
     "ACT_EVENTS",
+    "ACT_EVENT_VARIANTS",
     "ARCHIVIST_VERIFY_HINT",
     "ARC_STAGE_PROMPTS",
     "BASE_TOPICS_BY_CHAR",

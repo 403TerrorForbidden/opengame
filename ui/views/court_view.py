@@ -92,6 +92,11 @@ class CourtView(arcade.View):
             self.log_text.text = "Находки оперативников: " + " | ".join(
                 self.state.last_night_findings[:2]
             )
+        elif getattr(self.state, "last_note_reply", "") and (
+            self.state.day - getattr(self.state, "last_note_reply_day", -99) <= 1
+        ):
+            # Ответ анонимов на исполненную записку не должен теряться за прочими строками ночи.
+            self.log_text.text = self.state.last_note_reply
         else:
             self.log_text.text = "Сводка ночи: " + (
                 " | ".join(self.state.night_log[:2])

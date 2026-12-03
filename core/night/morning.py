@@ -61,6 +61,47 @@ def _generate_faction_note(state: GameState, living: list[Character]) -> None:
     )
 
 
+_BULLETIN_CALM = [
+    "На волне всё спокойно, товарищи: надой сдан, сепаратор работает, вечерний концерт хора отменён по погоде.",
+    "Передаём сводку погоды: ночью около нуля, туман с низин. Гражданам просим не гулять у мельницы без нужды.",
+]
+
+_BULLETIN_UNJUSTIFIED = [
+    "Слышим недовольные голоса трудящихся: у некоторых есть вопросы к новому начальнику смены. Спокойствие, только спокойствие.",
+    "В районе ходят разговоры о произволе при дознании. Редакция напоминает: ложный донос карается.",
+]
+
+_BULLETIN_PROVEN_CULT = [
+    "По нашим данным, ряд работников предприятия уличён в антиобщественной деятельности. Проверяйте печати и не принимайте подарков.",
+    "Поступали сигналы о странных собраниях. Граждане, сообщайте о вечерних гуденьях в дежурную часть — не молчите.",
+]
+
+_BULLETIN_LATE_RITUAL = [
+    "…пш-ш… …если вы слышите гуденье со стороны мельницы — это… пш-ш… это не трансформаторная… пш-ш…",
+    "Аварийная вставка: радиоточка в третьем десятом самопроизвольно включилась ночью. Соседи слышали гуденье и пение. Не выходите.",
+]
+
+
+def build_radio_bulletin(state: GameState) -> str | None:
+    """П1: утренний радиобюллетень «Лён-В» — мир комментирует поведение следователя.
+
+    Приоритет: поздний ритуал > неоправданные жертвы > доказанный культ > накал > спокойный фон.
+    Возвращает None в первый день (сводки ещё нет).
+    """
+    if state.day <= 1:
+        return None
+    if state.ritual_progress >= 70:
+        text = _BULLETIN_LATE_RITUAL[state.day % len(_BULLETIN_LATE_RITUAL)]
+    elif len(getattr(state, "unjustified_victims", ()) or ()) >= 1 and state.village_anger >= 45:
+        text = _BULLETIN_UNJUSTIFIED[state.day % len(_BULLETIN_UNJUSTIFIED)]
+    elif len(getattr(state, "proven_cult_ids", ()) or ()) >= 2:
+        text = _BULLETIN_PROVEN_CULT[state.day % len(_BULLETIN_PROVEN_CULT)]
+    elif state.village_anger >= 65:
+        text = "Радиоточка просит граждан сохранять бдительность: настроение в коллективе накалено, как кипятильник в красном уголке."
+    else:
+        text = _BULLETIN_CALM[state.day % len(_BULLETIN_CALM)]
+    return f"РАДИО «ЛЁН-В»: {text}"
+
 def apply_morning_transition(state: GameState, living: list[Character]) -> list[str]:
     """Завершает ночь, готовит новый день и возвращает утренние записи."""
     logs: list[str] = []
@@ -88,4 +129,7 @@ def apply_morning_transition(state: GameState, living: list[Character]) -> list[
     generate_daily_incidents(state)
     advance_gromov_story(state, logs)
     advance_story_director(state, logs)
+    bulletin = build_radio_bulletin(state)
+    if bulletin:
+        logs.append(bulletin)
     return logs

@@ -286,6 +286,8 @@ class DeskAndEveningController:
                 f"Оставили у порога бутылку первача и замолвим за тебя словечко на Совете»."
             )
             self.state.night_log.insert(0, reward_msg)
+            self.state.last_note_reply = reward_msg
+            self.state.last_note_reply_day = self.state.day
             self.bus.publish("NOTE_COMPLETED", faction=note.sender_faction)
             return reward_msg
         return None

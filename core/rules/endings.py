@@ -185,10 +185,23 @@ def compute_character_epilogues(state: GameState) -> list[str]:
         if ch.exiled:
             lines.append(f"• {ch.name}: выдворен(а) из «Зари-12» по постановлению Совета.")
             continue
-        if ch.layer2_faction == "cult":
+        if ch.in_kpz:
             lines.append(
-                f"• {ch.name} ({ch.layer2_role}): арестован(а) и этапирован(а) в областной следственный изолятор."
+                f"• {ch.name}: до финала отсидел(а) в КПЗ по вашему постановлению — и вышел(а) молча, глядя в стол."
             )
+            continue
+        if ch.layer2_faction == "cult":
+            proven = ch.char_id in getattr(state, "proven_cult_ids", ())
+            if proven:
+                lines.append(
+                    f"• {ch.name} ({ch.layer2_role}): арестован(а) и этапирован(а) в областной следственный изолятор. "
+                    "На допросах молчал(а) — и напевал(а) что-то без слов."
+                )
+            else:
+                lines.append(
+                    f"• {ch.name}: улик не хватило. Он(а) до сих пор живёт среди людей, печёт хлеб и здоровается за руку. "
+                    "Печь остыла — но, говорят, где-то в другом посёлке снова пахнет горелым сахаром."
+                )
             continue
 
         arc = PERSONAL_ARCS.get(cid, {})

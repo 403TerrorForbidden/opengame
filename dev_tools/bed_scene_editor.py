@@ -6,7 +6,8 @@
   2. «Лицо»     — умное распознавание 468 точек (MediaPipe, morph_engine):
      кисть Liquify (Тянуть/Раздуть/Сжать), 24 морфа, очки, точки лица.
   3. «Эффекты»  — полный пайплайн image_processor: палитры, тон, зерно,
-     виньетка, сканлайны + АВТОВЫРЕЗАНИЕ фона (rembg, как в media_stylizer).
+     виньетка, сканлайны + АВТОВЫРЕЗАНИЕ фона (rembg + refine как в
+     1_prepare_clean) с кнопками «Отменить вырезание фона» / «Вырезать заново».
   4. «Сцена»    — раскладка головы на сеновале, покачивание, текст.
 
 Результат: ``assets/desk_ready/bed/<char_id>.png`` и запись в
@@ -16,6 +17,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Optional
@@ -46,6 +48,7 @@ except ImportError:
 
 BG_GAME_W, BG_GAME_H = 1280, 720
 PREVIEW_MAX = 420
+PREVIEW_WORK_MAX = 900  # макс. сторона копии, на которой считаем превью (полный размер — при сохранении)
 
 try:
     import cv2
@@ -118,6 +121,8 @@ class BedSceneEditorApp:
         self.cut_tolerance = tk.IntVar(value=40)
         self._cut_cache_key: Optional[tuple] = None
         self._cut_cache_img = None
+        self._cut_gen = 0
+        self._cut_busy = False
 
         self.edit_mode = "crop"
         self.crop_rect: Optional[tuple[float, float, float, float]] = None
@@ -340,12 +345,29 @@ class BedSceneEditorApp:
             ("Сканлайны печати", self.var_scanlines),
             ("Архивная фото-рамка", self.var_border),
             ("Отразить по X", self.var_flip_x),
-            ("Вырезать фон (авто, rembg)", self.cutout_on),
         ):
             tk.Checkbutton(
                 chk, text=text, variable=var, command=self._on_param_change,
                 bg="#26221d", fg="#eadbb8", selectcolor="#3a332b", anchor="w",
             ).pack(side=tk.LEFT, padx=8)
+
+        cut_row = tk.Frame(tab, bg="#26221d")
+        cut_row.pack(fill=tk.X, padx=8, pady=(4, 2))
+        tk.Checkbutton(
+            cut_row, text="Вырезать фон (авто, rembg)", variable=self.cutout_on,
+            command=self._on_cut_change,
+            bg="#26221d", fg="#eadbb8", selectcolor="#3a332b", anchor="w",
+        ).pack(side=tk.LEFT, padx=8)
+        tk.Button(
+            cut_row, text="Отменить вырезание фона (вернуть фон)", command=self._cancel_cutout,
+            bg="#4a3b2a", fg="#f3e6c8", activebackground="#5a4832", activeforeground="#fff",
+            relief="flat", padx=10,
+        ).pack(side=tk.LEFT, padx=8)
+        tk.Button(
+            cut_row, text="Вырезать заново", command=self._redo_cutout,
+            bg="#4a3b2a", fg="#f3e6c8", activebackground="#5a4832", activeforeground="#fff",
+            relief="flat", padx=10,
+        ).pack(side=tk.LEFT, padx=8)
 
         self._add_slider(tab, "Допуск вырезания (фолбэк):", self.cut_tolerance, 5, 120, 1, on_change=self._on_cut_change)
 
@@ -545,6 +567,8 @@ class BedSceneEditorApp:
     def _reset_cut_cache(self):
         self._cut_cache_key = None
         self._cut_cache_img = None
+        self._cut_gen += 1  # сбрасываем ожидающие фоновые вырезания
+        self._cut_busy = False
 
     def _update_crop_info(self):
         if self.src_image is None:
@@ -689,13 +713,71 @@ class BedSceneEditorApp:
         self._cut_cache_key = key
         return out
 
+    def _cancel_cutout(self):
+        """Кнопка «Отменить вырезание фона»: выключает вырез и возвращает фон."""
+        self.cutout_on.set(False)
+        self._reset_cut_cache()
+        self._refresh_preview()
+        self.status_lbl.config(text="Вырезание фона отключено — фон полностью возвращён.")
+
+    def _redo_cutout(self):
+        self.cutout_on.set(True)
+        self._on_cut_change()
+
+    def _apply_cutout_async(self, preview):
+        """Вырезание фона без блокировки UI: тяжёлый rembg (и первый запуск
+        скачивает модель ~170 МБ) гоняется в фоновом потоке; пока он работает,
+        показывается превью без выреза. Возвращает картинку для отрисовки."""
+        if not bool(self.cutout_on.get()):
+            return preview
+        key = (int(self.cut_tolerance.get()), hash(preview.tobytes()))
+        if self._cut_cache_key == key and self._cut_cache_img is not None:
+            return self._cut_cache_img
+        if not self._cut_busy:
+            self._start_cut_worker(preview, key)
+        return preview
+
+    def _start_cut_worker(self, preview, key):
+        self._cut_busy = True
+        gen = self._cut_gen
+        tol = int(self.cut_tolerance.get())
+        self.status_lbl.config(text="Вырезаю фон… (первый запуск скачивает модель rembg ~170 МБ — окно ответит сразу после)")
+
+        def worker():
+            try:
+                out = auto_cutout_background(preview, tolerance=tol)
+            except Exception:
+                out = None
+            self.root.after(0, lambda: self._cut_worker_done(gen, key, out))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _cut_worker_done(self, gen, key, out):
+        self._cut_busy = False
+        if out is None or gen != self._cut_gen:
+            return
+        self._cut_cache_img = out
+        self._cut_cache_key = key
+        if self.src_image is not None:
+            self.status_lbl.config(text="Фон вырезан (rembg).")
+            self._draw_out_canvas()
+
     def _refresh_preview(self):
         self._preview_job = None
         if self.src_image is None:
             return
 
         base_img = self._apply_face_morph(self.src_image)
-        self.processed_rgba = process_image(base_img, self.params, target_size=None)
+        # Превью считаем на уменьшенной копии (полный размер — только при
+        # сохранении): process_image на фото 12 Мп в UI-потоке и «виснул».
+        work = base_img
+        if max(base_img.size) > PREVIEW_WORK_MAX:
+            k = PREVIEW_WORK_MAX / max(base_img.size)
+            work = base_img.resize(
+                (max(1, int(base_img.width * k)), max(1, int(base_img.height * k))),
+                self._Image.Resampling.BILINEAR,
+            )
+        self.processed_rgba = process_image(work, self.params, target_size=None)
 
         pw, ph = self.processed_rgba.size
         fit = min(PREVIEW_MAX / pw, PREVIEW_MAX / ph, 1.0)
@@ -705,7 +787,7 @@ class BedSceneEditorApp:
             )
         else:
             preview = self.processed_rgba
-        cut = self._apply_cutout(preview)
+        cut = self._apply_cutout_async(preview)
 
         cw = max(320, self.src_canvas.winfo_width() or 440)
         ch = max(260, self.src_canvas.winfo_height() or 420)
@@ -967,9 +1049,15 @@ class BedSceneEditorApp:
             messagebox.showwarning("Нет персонажа", "Персонаж не выбран.")
             return
         self._entry_from_fields()
-        base_img = self._apply_face_morph(self.src_image)
-        processed = process_image(base_img, self.params, target_size=None)
-        final_img = self._apply_cutout(processed) if bool(self.cutout_on.get()) else processed.convert("RGBA")
+        self.root.configure(cursor="watch")
+        self.status_lbl.config(text="Сохраняю: полный размер + вырезание фона…")
+        self.root.update_idletasks()
+        try:
+            base_img = self._apply_face_morph(self.src_image)
+            processed = process_image(base_img, self.params, target_size=None)
+            final_img = self._apply_cutout(processed) if bool(self.cutout_on.get()) else processed.convert("RGBA")
+        finally:
+            self.root.configure(cursor="")
         out_dir = self.asset_root / "desk_ready" / "bed"
         out_dir.mkdir(parents=True, exist_ok=True)
         out_path = out_dir / f"{self.char_id}.png"

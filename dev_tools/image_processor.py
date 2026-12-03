@@ -300,52 +300,45 @@ def _get_rembg_session(name: str):
 
 
 def _refine_cut_alpha(cut_rgba, src_rgba_pil=None):
-    """Чистка альфы как в media_stylizer / 5_desk_layout_editor: порог 135,
-    вычитание цвета фона по медиане углов, только крупные связные объекты,
-    лёгкое размытие краёв."""
+    """Чистка альфы — точный порт ``refine_human_alpha`` из dev_tools/1_prepare_clean.py:
+    низкий порог 90 (сохраняем края одежды/волос), закрытие мелких дыр MORPH_CLOSE
+    9×9 (без «прозрачных пятен» внутри силуэта), только самый крупный связный
+    объект (сам человек), лёгкое размытие краёв. ВАЖНО: никакого вычитания цвета
+    фона — оно пробивало дырки по коже лица, совпадающей по тону с фоном."""
     import numpy as np
     from PIL import Image, ImageFilter
 
     arr = np.array(cut_rgba)
     alpha = arr[:, :, 3]
-    mask = (alpha > 135).astype(np.uint8) * 255
 
-    if src_rgba_pil is not None and mask.any():
+    try:
         import cv2
 
-        rgb = np.array(src_rgba_pil.convert("RGB"), dtype=np.float32)
-        h, w = rgb.shape[:2]
-        corners = np.vstack(
-            [
-                rgb[:10, :10].reshape(-1, 3),
-                rgb[:10, w - 10:].reshape(-1, 3),
-                rgb[h - 10:, :10].reshape(-1, 3),
-                rgb[h - 10:, w - 10:].reshape(-1, 3),
-            ]
-        )
-        bg_color = np.median(corners, axis=0)
-        color_dist = np.linalg.norm(rgb - bg_color, axis=2)
-        mask[color_dist < 35.0] = 0
-
+        _, mask = cv2.threshold(alpha, 90, 255, cv2.THRESH_BINARY)
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
         num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
-        clean_mask = np.zeros_like(mask)
-        min_area = mask.size * 0.004
-        for lbl in range(1, num_labels):
-            if stats[lbl, cv2.CC_STAT_AREA] >= min_area:
-                clean_mask[labels == lbl] = 255
-        mask = clean_mask
+        if num_labels > 1:
+            largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+            mask = np.where(labels == largest, 255, 0).astype(np.uint8)
+        mask = cv2.GaussianBlur(mask, (3, 3), 0)
+    except ImportError:
+        # Pillow-фолбэк без cv2: порог + закрытие дыр Max/Min-фильтрами
+        mask_img = Image.fromarray(alpha, mode="L").point(lambda v: 255 if v > 90 else 0)
+        mask_img = mask_img.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(5))
+        mask = np.array(mask_img.filter(ImageFilter.GaussianBlur(1.0)), dtype=np.uint8)
 
-    mask_img = Image.fromarray(mask, mode="L").filter(ImageFilter.GaussianBlur(1.0))
-    arr[:, :, 3] = np.array(mask_img)
+    arr[:, :, 3] = mask
     return Image.fromarray(arr, mode="RGBA")
 
 
 def auto_cutout_background(src_img: Any, tolerance: int = 40, feather: float = 1.2):
     """
-    Автовырезание фона как в dev-инструментах: нейросеть rembg (u2net_human_seg,
-    фолбэк u2net) + чистка альфы (порог, вычитание фонового цвета по углам,
-    связные компоненты). Без rembg — фолбэк на заливку от краёв (floodfill).
-    Возвращает RGBA; если объект не найден, возвращает исходник непрозрачным.
+    Автовырезание фона как в 1_prepare_clean.py (портреты людей): нейросеть
+    rembg (u2net_human_seg, фолбэк u2net) + чистка альфы refine_human_alpha
+    (порог 90, закрытие дыр 9×9, крупнейший связный объект). Без rembg —
+    фолбэк на заливку от краёв (floodfill).
+    Возвращает RGBA; если объект не найден, возвращает источник непрозрачным.
     """
     rgba = src_img.convert("RGBA")
     w, h = rgba.size
@@ -360,7 +353,7 @@ def auto_cutout_background(src_img: Any, tolerance: int = 40, feather: float = 1
             from rembg import remove
 
             cut = remove(rgba, session=session)
-            refined = _refine_cut_alpha(cut, rgba)
+            refined = _refine_cut_alpha(cut)
             import numpy as np
 
             if float(np.array(refined)[:, :, 3].mean()) > 0.02:

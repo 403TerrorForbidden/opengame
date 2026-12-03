@@ -7,7 +7,14 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "face_landmarker.task"
+# Модель ищем рядом с dev_tools/ и в корне репозитория.
+def _find_landmarker_model() -> Path:
+    for cand in (BASE_DIR / "face_landmarker.task", BASE_DIR.parent / "face_landmarker.task", Path.cwd() / "face_landmarker.task"):
+        if cand.exists():
+            return cand
+    return BASE_DIR / "face_landmarker.task"
+
+MODEL_PATH = _find_landmarker_model()
 _DETECTOR = None
 
 ROOM_PALETTES = {

@@ -281,20 +281,101 @@ def process_image(
 
 SENTINEL_BG = (255, 0, 255)
 
+_REMBG_SESSIONS: Dict[str, Any] = {}
+
+
+def _get_rembg_session(name: str):
+    cached = _REMBG_SESSIONS.get(name)
+    if cached is not None:
+        return cached or None
+    try:
+        from rembg import new_session
+
+        session = new_session(name)
+        _REMBG_SESSIONS[name] = session
+        return session
+    except Exception:
+        _REMBG_SESSIONS[name] = False
+        return None
+
+
+def _refine_cut_alpha(cut_rgba, src_rgba_pil=None):
+    """Чистка альфы как в media_stylizer / 5_desk_layout_editor: порог 135,
+    вычитание цвета фона по медиане углов, только крупные связные объекты,
+    лёгкое размытие краёв."""
+    import numpy as np
+    from PIL import Image, ImageFilter
+
+    arr = np.array(cut_rgba)
+    alpha = arr[:, :, 3]
+    mask = (alpha > 135).astype(np.uint8) * 255
+
+    if src_rgba_pil is not None and mask.any():
+        import cv2
+
+        rgb = np.array(src_rgba_pil.convert("RGB"), dtype=np.float32)
+        h, w = rgb.shape[:2]
+        corners = np.vstack(
+            [
+                rgb[:10, :10].reshape(-1, 3),
+                rgb[:10, w - 10:].reshape(-1, 3),
+                rgb[h - 10:, :10].reshape(-1, 3),
+                rgb[h - 10:, w - 10:].reshape(-1, 3),
+            ]
+        )
+        bg_color = np.median(corners, axis=0)
+        color_dist = np.linalg.norm(rgb - bg_color, axis=2)
+        mask[color_dist < 35.0] = 0
+
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        clean_mask = np.zeros_like(mask)
+        min_area = mask.size * 0.004
+        for lbl in range(1, num_labels):
+            if stats[lbl, cv2.CC_STAT_AREA] >= min_area:
+                clean_mask[labels == lbl] = 255
+        mask = clean_mask
+
+    mask_img = Image.fromarray(mask, mode="L").filter(ImageFilter.GaussianBlur(1.0))
+    arr[:, :, 3] = np.array(mask_img)
+    return Image.fromarray(arr, mode="RGBA")
+
 
 def auto_cutout_background(src_img: Any, tolerance: int = 40, feather: float = 1.2):
     """
-    Автоматически вырезает однотонный фон: заливка от краёв кадра (PIL floodfill
-    с допуском), затем альфа-маска с лёгким эрозией/размытием краёв.
-    Возвращает RGBA; если фон занял почти весь кадр, возвращает исходник непрозрачным.
+    Автовырезание фона как в dev-инструментах: нейросеть rembg (u2net_human_seg,
+    фолбэк u2net) + чистка альфы (порог, вычитание фонового цвета по углам,
+    связные компоненты). Без rembg — фолбэк на заливку от краёв (floodfill).
+    Возвращает RGBA; если объект не найден, возвращает исходник непрозрачным.
     """
-    from PIL import Image, ImageDraw, ImageFilter
-
     rgba = src_img.convert("RGBA")
     w, h = rgba.size
     if w < 3 or h < 3:
         return rgba
 
+    for model in ("u2net_human_seg", "u2net"):
+        session = _get_rembg_session(model)
+        if session is None:
+            break
+        try:
+            from rembg import remove
+
+            cut = remove(rgba, session=session)
+            refined = _refine_cut_alpha(cut, rgba)
+            import numpy as np
+
+            if float(np.array(refined)[:, :, 3].mean()) > 0.02:
+                return refined
+        except Exception:
+            continue
+
+    return _floodfill_cutout(rgba, tolerance, feather)
+
+
+def _floodfill_cutout(rgba, tolerance: int, feather: float):
+    """Фолбэк без rembg: заливка однотонного фона от краёв кадра."""
+    from PIL import Image, ImageDraw, ImageFilter
+
+    w, h = rgba.size
     work = rgba.convert("RGB")
     thresh = max(0, int(tolerance))
     seeds = (
@@ -341,8 +422,6 @@ def auto_cutout_background(src_img: Any, tolerance: int = 40, feather: float = 1
     )
     rgba.putalpha(alpha_img)
     return rgba
-
-
 def render_ending_dossier_preview(processed_img: Any, title: str, caption: str):
     """Собирает мини-превью карточки концовки (как фото смотрится на бланке постановления)."""
     from PIL import Image, ImageDraw

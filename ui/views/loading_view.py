@@ -262,6 +262,29 @@ class LoadingView(arcade.View):
             self.loader.warm_procedural_textures()
         except Exception:
             pass
+        try:
+            self._preload_court_portraits()
+        except Exception:
+            pass
+
+    def _preload_court_portraits(self) -> None:
+        """Прогрев портретов Совета в фоне (до первого построения CourtView).
+
+        preload_court_textures() раньше нигде не вызывался, и каждый портрет
+        обрабатывался (PIL: crop/flip/brightness) синхронно при первой сборке
+        утреннего Совета. Здесь он ставится в фоновый пул лоадера заранее.
+        """
+        from data.config_loader import get_court_layout
+
+        layout = get_court_layout()
+        names = {
+            str(cfg.get("name"))
+            for cfg in layout.values()
+            if isinstance(cfg, dict) and cfg.get("name")
+        }
+        if names:
+            count = self.loader.preload_court_textures(names, layout)
+            logger.info("Прогрев портретов Совета поставлен в фон: %d", count)
 
     def _progress(self) -> tuple[int, int]:
         """(готово, всего) прямо по _futures — без завязки на форму ответов."""

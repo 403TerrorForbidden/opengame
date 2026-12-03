@@ -25,16 +25,23 @@ class AsyncAssetLoader:
         self._missing: set[str] = set()
 
     def queue_all_assets(self) -> int:
+        # "endings" нужен в прогреве: EndingView запрашивает фото финала через
+        # get_texture(), и без очереди оно декодируется синхронно прямо в кадре.
         count = 0
-        for sub in ("game_ready", "game_ready_recolored", "desk_ready", "props_ready"):
+        for sub in ("game_ready", "game_ready_recolored", "desk_ready", "props_ready", "endings"):
             folder = self.asset_dir / sub
             if not folder.exists():
                 continue
-            for png in folder.rglob("*.png"):
-                rel_key = png.relative_to(self.asset_dir).as_posix()
-                if rel_key not in self._futures:
-                    self._futures[rel_key] = self._executor.submit(self._read_png_bytes, png)
-                    count += 1
+            seen: set[Path] = set()
+            for pattern in ("*.png", "*.jpg", "*.jpeg"):
+                for png in folder.rglob(pattern):
+                    if png in seen:
+                        continue
+                    seen.add(png)
+                    rel_key = png.relative_to(self.asset_dir).as_posix()
+                    if rel_key not in self._futures:
+                        self._futures[rel_key] = self._executor.submit(self._read_png_bytes, png)
+                        count += 1
         return count
 
     @staticmethod

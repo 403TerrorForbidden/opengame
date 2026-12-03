@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageTk
-from dev_tools.morph_engine import apply_all_morphs_v2, apply_cabinet_style, ROOM_PALETTES
+from morph_engine import apply_all_morphs_v2, apply_cabinet_style, ROOM_PALETTES
 
 try:
     from dev_tools._common import find_asset_root

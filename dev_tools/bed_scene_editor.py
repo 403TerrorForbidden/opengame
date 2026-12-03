@@ -117,7 +117,8 @@ class BedSceneEditorApp:
         self.orig_image = None
         self.src_image = None
         self.processed_rgba = None
-        self.cutout_on = tk.BooleanVar(value=True)
+        self.cutout_on = tk.BooleanVar(value=False)  # Не вырезать фон повторно по умолчанию
+        self.raw_mode = tk.BooleanVar(value=True)    # Брать оригинал без фильтров и перекраски
         self.cut_tolerance = tk.IntVar(value=40)
         self._cut_cache_key: Optional[tuple] = None
         self._cut_cache_img = None
@@ -140,10 +141,18 @@ class BedSceneEditorApp:
         self.symmetry_on = tk.BooleanVar(value=True)
         self._src_view = (0, 0, 1.0)
 
-        self.params = ImageEditParams(aspect_mode="free", archive_border=False, vignette=0.15, grain=0.06)
+        self.params = ImageEditParams(aspect_mode="free", archive_border=False, vignette=0.0, grain=0.0)
 
         self.entry = dict(BED_DEFAULTS)
-        self.entry.update({"x": 640.0, "y": 350.0, "scale": 1.0, "amp": 9.0, "period": 0.8, "text": "ах ах..."})
+        self.entry.update({
+            "x": 640.0,
+            "y": 350.0,
+            "scale": 1.0,
+            "amp": 9.0,
+            "period": 0.8,
+            "wave": "sine",
+            "text": "ах ах...",
+        })
 
         self._tk_src = None
         self._tk_out = None
@@ -376,31 +385,59 @@ class BedSceneEditorApp:
         self.notebook.add(tab, text=" 4 Сцена (сеновал) ")
         tk.Label(
             tab,
-            text="На правом холсте: ЛКМ — двигать голову по сеновалу, колесо — масштаб. Панель ниже — покачивание и текст.",
+            text="На правом холсте: ЛКМ — двигать картинку, колесо — масштаб. Ниже — закон движения, скорость и размер.",
             fg="#cbb892", bg="#26221d", anchor="w", wraplength=900, justify=tk.LEFT,
-        ).pack(fill=tk.X, padx=10, pady=(8, 0))
+        ).pack(fill=tk.X, padx=10, pady=(8, 2))
 
         self.var_amp = tk.DoubleVar(value=self.entry["amp"])
-        self.var_period = tk.DoubleVar(value=self.entry["period"])
+        # Скорость в циклах/сек (Гц): чем больше, тем быстрее (period = 1 / speed)
+        init_speed = round(1.0 / max(0.05, float(self.entry["period"])), 2)
+        self.var_speed = tk.DoubleVar(value=init_speed)
         self.var_scale = tk.DoubleVar(value=self.entry["scale"])
+        self.var_wave = tk.StringVar(value=self._wave_label_from_id(self.entry.get("wave", "sine")))
+
         row = tk.Frame(tab, bg="#26221d")
-        row.pack(fill=tk.X, padx=10, pady=6)
+        row.pack(fill=tk.X, padx=10, pady=4)
         for label, var, lo, hi, res in (
-            ("Амплитуда:", self.var_amp, 0.0, 40.0, 0.5),
-            ("Период (сек):", self.var_period, 0.2, 3.0, 0.05),
-            ("Масштаб головы:", self.var_scale, 0.2, 3.0, 0.05),
+            ("Амплитуда (px):", self.var_amp, 0.0, 150.0, 1.0),
+            ("Скорость (Гц):", self.var_speed, 0.1, 5.0, 0.05),
+            ("Масштаб:", self.var_scale, 0.05, 4.0, 0.01),
         ):
             cell = tk.Frame(row, bg="#26221d")
             cell.pack(side=tk.LEFT, padx=8)
             tk.Label(cell, text=label, fg="#cbb892", bg="#26221d", anchor="w").pack(fill=tk.X)
             tk.Scale(
                 cell, variable=var, from_=lo, to=hi, resolution=res, orient="horizontal",
-                bg="#26221d", fg="#eadbb8", highlightthickness=0, troughcolor="#3a332b",
+                bg="#26221d", fg="#eadbb8", highlightthickness=0, troughcolor="#3a332b", length=180,
                 command=lambda _v: self._on_scene_change(),
             ).pack(fill=tk.X)
 
+        wrow = tk.Frame(tab, bg="#26221d")
+        wrow.pack(fill=tk.X, padx=10, pady=4)
+        tk.Label(wrow, text="Закон покачивания:", fg="#cbb892", bg="#26221d").pack(side=tk.LEFT)
+        wave_cb = ttk.Combobox(
+            wrow,
+            textvariable=self.var_wave,
+            values=[
+                "sine — Плавный синус",
+                "bounce — Удар вниз и мягкий отскок",
+                "pulse — Резкий толчок и пауза",
+                "sawtooth — Плавный подъём, резкий сброс",
+                "triangle — Равномерно вверх-вниз",
+            ],
+            state="readonly",
+            width=36,
+        )
+        wave_cb.pack(side=tk.LEFT, padx=8)
+        wave_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_scene_change())
+
+        tk.Checkbutton(
+            wrow, text="Без цветокоррекции (исходник 1 в 1)", variable=self.raw_mode,
+            command=self._refresh_preview, bg="#26221d", fg="#9fd9ad", selectcolor="#3a332b",
+        ).pack(side=tk.LEFT, padx=14)
+
         trow = tk.Frame(tab, bg="#26221d")
-        trow.pack(fill=tk.X, padx=10, pady=(0, 8))
+        trow.pack(fill=tk.X, padx=10, pady=(2, 8))
         tk.Label(trow, text="Текст сцены:", fg="#cbb892", bg="#26221d").pack(side=tk.LEFT)
         self.entry_text = tk.Entry(trow, bg="#171411", fg="#f3e6c8", insertbackground="#fff", width=48)
         self.entry_text.insert(0, self.entry["text"])
@@ -615,14 +652,15 @@ class BedSceneEditorApp:
         chars = cfg.get("characters", {})
         saved = chars.get(self.char_id)
         self.entry = dict(BED_DEFAULTS)
-        self.entry.update({"x": 640.0, "y": 350.0, "scale": 1.0, "amp": 9.0, "period": 0.8, "text": "ах ах..."})
+        self.entry.update({"x": 640.0, "y": 350.0, "scale": 1.0, "amp": 9.0, "period": 0.8, "wave": "sine", "text": "ах ах..."})
         if saved:
-            for key in ("x", "y", "scale", "amp", "period", "text"):
+            for key in ("x", "y", "scale", "amp", "period", "wave", "text"):
                 if key in saved:
                     self.entry[key] = saved[key]
         self.var_amp.set(float(self.entry["amp"]))
-        self.var_period.set(float(self.entry["period"]))
+        self.var_speed.set(round(1.0 / max(0.05, float(self.entry["period"])), 2))
         self.var_scale.set(float(self.entry["scale"]))
+        self.var_wave.set(self._wave_label_from_id(self.entry.get("wave", "sine")))
         self.entry_text.delete(0, tk.END)
         self.entry_text.insert(0, str(self.entry["text"]))
 
@@ -632,13 +670,13 @@ class BedSceneEditorApp:
         self.src_image = None
         if path and path.exists():
             try:
-                self.orig_image = self._Image.open(path).convert("RGB")
+                self.orig_image = self._Image.open(path).convert("RGBA")
                 self.src_image = self.orig_image.copy()
-                self.status_lbl.config(text=f"Загружено существующее фото: {rel}")
+                self.status_lbl.config(text=f"Загружено существующее фото (RGBA): {rel}")
             except Exception as exc:
                 self.status_lbl.config(text=f"Не удалось открыть {rel}: {exc}")
         else:
-            self.status_lbl.config(text="Фото не задано — откройте файл (вкладка «Область» для кадрирования)")
+            self.status_lbl.config(text="Фото не задано — откройте готовый PNG без фона")
         self._reset_cut_cache()
         self.crop_rect = None
         self._crop_drag = None
@@ -654,7 +692,7 @@ class BedSceneEditorApp:
         if not path:
             return
         try:
-            self.orig_image = self._Image.open(path).convert("RGB")
+            self.orig_image = self._Image.open(path).convert("RGBA")
             self.src_image = self.orig_image.copy()
         except Exception as exc:
             messagebox.showerror("Ошибка", f"Не удалось открыть файл:\n{exc}")
@@ -768,8 +806,6 @@ class BedSceneEditorApp:
             return
 
         base_img = self._apply_face_morph(self.src_image)
-        # Превью считаем на уменьшенной копии (полный размер — только при
-        # сохранении): process_image на фото 12 Мп в UI-потоке и «виснул».
         work = base_img
         if max(base_img.size) > PREVIEW_WORK_MAX:
             k = PREVIEW_WORK_MAX / max(base_img.size)
@@ -777,7 +813,11 @@ class BedSceneEditorApp:
                 (max(1, int(base_img.width * k)), max(1, int(base_img.height * k))),
                 self._Image.Resampling.BILINEAR,
             )
-        self.processed_rgba = process_image(work, self.params, target_size=None)
+
+        if bool(self.raw_mode.get()):
+            self.processed_rgba = work.convert("RGBA")
+        else:
+            self.processed_rgba = process_image(work, self.params, target_size=None)
 
         pw, ph = self.processed_rgba.size
         fit = min(PREVIEW_MAX / pw, PREVIEW_MAX / ph, 1.0)
@@ -839,6 +879,34 @@ class BedSceneEditorApp:
         scene.alpha_composite(head, (px, py))
         return scene
 
+    def _wave_label_from_id(self, wave_id: str) -> str:
+        mapping = {
+            "sine": "sine — Плавный синус",
+            "bounce": "bounce — Удар вниз и мягкий отскок",
+            "pulse": "pulse — Резкий толчок и пауза",
+            "sawtooth": "sawtooth — Плавный подъём, резкий сброс",
+            "triangle": "triangle — Равномерно вверх-вниз",
+        }
+        return mapping.get(str(wave_id).split()[0], "sine — Плавный синус")
+
+    def _calc_bob_offset(self, t: float) -> float:
+        import math
+
+        amp = float(self.entry["amp"])
+        period = max(0.05, float(self.entry["period"]))
+        phase = (t / period) % 1.0
+        wave = str(self.entry.get("wave", "sine")).split()[0]
+
+        if wave == "bounce":
+            return amp * abs(math.sin(math.pi * phase))
+        if wave == "pulse":
+            return amp * (math.sin(math.pi * phase) ** 4)
+        if wave == "sawtooth":
+            return amp * (2.0 * phase - 1.0)
+        if wave == "triangle":
+            return amp * (1.0 - 4.0 * abs(round(phase - 0.25) - (phase - 0.25)))
+        return amp * math.sin(2.0 * math.pi * phase)
+
     def _draw_out_canvas(self, cut_img=None):
         if self.src_image is None:
             return
@@ -846,9 +914,8 @@ class BedSceneEditorApp:
             cut_img = self._cut_cache_img or self.processed_rgba
             if cut_img is None:
                 return
-        import math
 
-        bob = float(self.entry["amp"]) * math.sin(2.0 * math.pi * self._anim_t / max(0.05, float(self.entry["period"])))
+        bob = self._calc_bob_offset(self._anim_t)
         scene = self._compose_scene(cut_img, bob)
 
         mw = max(340, self.out_canvas.winfo_width() or 520)
@@ -1037,8 +1104,10 @@ class BedSceneEditorApp:
 
     def _entry_from_fields(self):
         self.entry["amp"] = float(self.var_amp.get())
-        self.entry["period"] = float(self.var_period.get())
+        speed = max(0.05, float(self.var_speed.get()))
+        self.entry["period"] = round(1.0 / speed, 4)
         self.entry["scale"] = float(self.var_scale.get())
+        self.entry["wave"] = self.var_wave.get().split()[0]
         self.entry["text"] = self.entry_text.get()
 
     def _save(self):
@@ -1050,11 +1119,14 @@ class BedSceneEditorApp:
             return
         self._entry_from_fields()
         self.root.configure(cursor="watch")
-        self.status_lbl.config(text="Сохраняю: полный размер + вырезание фона…")
+        self.status_lbl.config(text="Сохраняю сцену…")
         self.root.update_idletasks()
         try:
             base_img = self._apply_face_morph(self.src_image)
-            processed = process_image(base_img, self.params, target_size=None)
+            if bool(self.raw_mode.get()):
+                processed = base_img.convert("RGBA")
+            else:
+                processed = process_image(base_img, self.params, target_size=None)
             final_img = self._apply_cutout(processed) if bool(self.cutout_on.get()) else processed.convert("RGBA")
         finally:
             self.root.configure(cursor="")
@@ -1071,6 +1143,7 @@ class BedSceneEditorApp:
                 "scale": float(self.entry["scale"]),
                 "amp": float(self.entry["amp"]),
                 "period": float(self.entry["period"]),
+                "wave": str(self.entry["wave"]),
                 "text": str(self.entry["text"]),
             },
         )

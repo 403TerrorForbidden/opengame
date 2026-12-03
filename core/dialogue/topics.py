@@ -182,6 +182,21 @@ def build_contextual_topics(
                 is_new=True,
             )
         )
+    elif visitor.layer2_faction == "cult" and f"cult_dossier:{visitor.char_id}" not in (
+        getattr(visitor, "memory_flags", []) or []
+    ):
+        topics.append(
+            DialogueTopic(
+                topic_id=f"cult_dossier:{visitor.char_id}",
+                button_label="О «хлебе» и ночном заказе"
+                if visitor.layer2_role == "Глава Культа"
+                else ("О свечах и Заказе" if visitor.layer2_role == "Брат Колобок" else "О печи и болтушке"),
+                full_title="Фирменный разговор с членом ячейки культа",
+                prompt_text="Между нами: что у вас за ночной заказ, свечи и сладкая болтушка? Говорите по совести.",
+                cost=0,
+                is_new=True,
+            )
+        )
     else:
         t2_id = f"mood:{visitor.char_id}:d{state.day}"
         t2_new = not has_rewarded_fn(visitor, f"dlg_reward:{t2_id}") and t2_id not in vtopics

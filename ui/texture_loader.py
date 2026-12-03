@@ -11,6 +11,9 @@ from data.asset_loader import AsyncAssetLoader
 
 logger = get_logger(__name__)
 
+# Жёсткий потолок CPU-кэша текстур: страховка от медленного роста памяти за долгую смену.
+MAX_CACHED_TEXTURES = 256
+
 
 class TextureLoader:
     """Превращает ассеты из data-источника в arcade.Texture и греет GPU-атлас.
@@ -28,6 +31,22 @@ class TextureLoader:
         self._paper_futures: dict[str, Future] = {}
         self._gpu_warm_queue: deque[arcade.Texture] = deque()
         self._gpu_warm_queued: set[int] = set()
+
+    def _remember(self, key: str, tex: arcade.Texture) -> None:
+        """Кладёт текстуру в кэш с LRU-вытеснением (потолок MAX_CACHED_TEXTURES)."""
+        self._textures[key] = tex
+        if len(self._textures) <= MAX_CACHED_TEXTURES:
+            return
+        protected = set(self._paper_futures) | set(self._outline_futures)
+        # сначала вытесняем негретые (их дёшево перезагрузить из source)
+        evictable = [k for k in self._textures if k not in self._gpu_done and k not in protected and k != key]
+        for k in evictable[: len(self._textures) - MAX_CACHED_TEXTURES]:
+            self._textures.pop(k, None)
+        if len(self._textures) <= MAX_CACHED_TEXTURES:
+            return
+        evictable = [k for k in self._textures if k not in protected and k != key]
+        for k in evictable[: len(self._textures) - MAX_CACHED_TEXTURES]:
+            self._textures.pop(k, None)
 
     @property
     def asset_dir(self):
@@ -52,7 +71,13 @@ class TextureLoader:
         return self.source.poll_ready()
 
     def warm_procedural_textures(self) -> int:
-        """Фоново прогревает тяжёлые процедурные текстуры, чтобы первый кадр не подвисал."""
+        """Фоново прогревает тяжёлые процедурные текстуры, чтобы первый кадр не подвисал.
+
+        Помимо базового набора греются ключи РОВНО тех размеров, которые
+        запрашивают вьюхи (ending/start_menu/raid/court): прогрев с другим
+        размером не попадает в кэш по ключу, и вьюха генерирует текстуру
+        заново уже в кадре (50-150 мс на каждую смену сцены).
+        """
         jobs = [
             (self.get_soviet_paper_texture, (920, 580, "paper")),
             (self.get_oak_desk_texture, (1280, 720)),
@@ -63,11 +88,50 @@ class TextureLoader:
             (self.get_svg_wax_seal, (132,)),
             (self.get_svg_divider, (560, 24)),
         ]
+        jobs.extend(self._view_exact_warm_jobs())
         count = 0
         for fn, args in jobs:
             self.source.submit(self._safe_warm, fn, args)
             count += 1
         return count
+
+    @staticmethod
+    def _view_exact_warm_jobs() -> list[tuple]:
+        """Ключи текстур с размерами, которые вьюхи реально запрашивают.
+
+        Размеры берутся из тех же конфигов, что и во вьюхах, поэтому при
+        смене screen/layout прогрев остаётся точным.
+        """
+        jobs: list[tuple] = []
+        try:
+            from data.config_loader import get_game_config, get_ui_layout_section
+
+            scr = get_game_config().get("screen", {})
+            w = int(scr.get("width", 1280))
+            h = int(scr.get("height", 720))
+            # lamp-виньетка: ending/evening/raid/morning_report просят (screen_w, screen_h)
+            jobs.append((TextureLoader.get_lamp_vignette_texture, (w, h)))
+            # бумага ending_view/start_menu_view: экран минус двойной отступ layout
+            for section in ("ending", "start_menu"):
+                margin = int(get_ui_layout_section(section).get("margin", 26))
+                jobs.append(
+                    (TextureLoader.get_soviet_paper_texture, (w - margin * 2, h - margin * 2, "paper"))
+                )
+            # бумага raid_view: paper_rect из layout, высота минус 30
+            pr = get_ui_layout_section("raid").get("paper_rect", [0, 0, 560, 380])
+            jobs.append(
+                (
+                    TextureLoader.get_soviet_paper_texture,
+                    (int(pr[2]), max(200, int(pr[3]) - 30), "paper"),
+                )
+            )
+            # сургуч/эмблема/разделитель в размерах ending_view и start_menu
+            jobs.append((TextureLoader.get_svg_wax_seal, (106,)))
+            jobs.append((TextureLoader.get_svg_soviet_emblem, (76,)))
+            jobs.append((TextureLoader.get_svg_divider, (560, 22)))
+        except Exception as exc:
+            logger.warning("view-exact warm jobs: %s", exc)
+        return jobs
 
     @staticmethod
     def _safe_warm(fn, args) -> None:
@@ -84,7 +148,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_soviet_paper_image(width, height, tone))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def request_soviet_paper_texture(self, width: int, height: int, tone: str = "paper") -> bool:
@@ -113,7 +177,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_oak_desk_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_baize_texture(self, width: int = 1280, height: int = 240) -> arcade.Texture:
@@ -121,7 +185,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_baize_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_lamp_vignette_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
@@ -129,7 +193,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_lamp_vignette_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     # ------------------------------------------------- векторная графика
@@ -142,7 +206,7 @@ class TextureLoader:
         if img is None:
             return None
         tex = self._pil_to_texture(img)
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_svg_soviet_emblem(self, size: int = 96) -> arcade.Texture | None:
@@ -171,7 +235,7 @@ class TextureLoader:
             raw = self.source.raw_buffer(key)
             try:
                 tex = arcade.load_texture(io.BytesIO(raw))
-                self._textures[key] = tex
+                self._remember(key, tex)
                 done += 1
             except Exception as exc:
                 logger.warning("materialize '%s': %s", key, exc)
@@ -241,7 +305,7 @@ class TextureLoader:
             logger.warning("decode '%s': %s", norm_key, exc)
             self._tex_missing.add(norm_key)
             return None
-        self._textures[norm_key] = tex
+        self._remember(norm_key, tex)
         return tex
 
     def get_first_prop_texture(self, subfolder: str = "props_ready") -> arcade.Texture | None:
@@ -316,7 +380,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_window_fallback_image(width, height))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def make_fallback_card_texture(
@@ -355,7 +419,7 @@ class TextureLoader:
             return self._textures[key]
         img = proc.build_bullets_prop_image(safe_count, font_dir=self.source.asset_dir / "fonts")
         tex = self._pil_to_texture(img)
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_gunsmoke_puff_texture(self, size: int = 128) -> arcade.Texture:
@@ -363,7 +427,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_gunsmoke_puff_image(size=size))
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_folded_note_texture(self) -> arcade.Texture:
@@ -372,7 +436,7 @@ class TextureLoader:
         if key in self._textures:
             return self._textures[key]
         tex = self._pil_to_texture(proc.build_folded_note_image())
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def get_unfolded_note_texture(self, text: str) -> arcade.Texture:
@@ -384,7 +448,7 @@ class TextureLoader:
         tex = self._pil_to_texture(
             proc.build_unfolded_note_image(text, font_dir=self.source.asset_dir / "fonts")
         )
-        self._textures[key] = tex
+        self._remember(key, tex)
         return tex
 
     def request_contour_highlight_texture(
@@ -449,7 +513,7 @@ class TextureLoader:
                     continue
                 try:
                     tex = self._pil_to_texture(img)
-                    self._textures[key] = tex
+                    self._remember(key, tex)
                     self.queue_gpu_warm(tex)
                 except Exception as exc:
                     logger.warning("paper tex '%s': %s", key, exc)

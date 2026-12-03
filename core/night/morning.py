@@ -3,11 +3,31 @@
 import random
 
 from ..models.entities import AnonymousNote, Character, GameState
-from ..rules.relations import shift_faction_relation
 from .gromov_story import advance_gromov_story
 from .incidents import generate_daily_incidents
 from .story_director import advance_story_director
+from ..rules.note_service import apply_note_rewards, note_satisfied
 
+
+
+def _note_sender_weights(state: GameState) -> tuple[float, float, float]:
+    """
+    Кто сегодня подкинул записку: случайное чередование фракций, зависящее
+    от коэффициентов влияния (faction_influence) и близости ритуала.
+    Вчерашний отправитель получает штраф — записки приходят от разных фракций.
+    """
+    inf = getattr(state, "faction_influence", None) or {}
+    w_moon = 25.0 + 0.5 * inf.get("moonshiners", 0)
+    w_int = 25.0 + 0.5 * inf.get("intelligentsia", 0)
+    w_cult = 20.0 + 0.35 * state.ritual_progress
+    prev = state.active_note.sender_faction if state.active_note else None
+    if prev == "moonshiners":
+        w_moon *= 0.4
+    elif prev == "intelligentsia":
+        w_int *= 0.4
+    elif prev == "cult":
+        w_cult *= 0.4
+    return (w_moon, w_int, w_cult)
 
 
 def _generate_faction_note(state: GameState, living: list[Character]) -> None:
@@ -21,16 +41,9 @@ def _generate_faction_note(state: GameState, living: list[Character]) -> None:
     """
     if not living:
         return
-    senders = ["moonshiners", "intelligentsia", "cult"]
-    weights = [35, 35, 30]
-    # Не дублируем вчерашнюю записку: та же фракция/цель подряд сбивает игрока
-    # с толку («я уже исполнил, а записка та же»). Исключаем прошлого отправителя.
-    prev_sender = (getattr(state, "last_note_key", "") or "").split(":", 1)[0]
-    if prev_sender in senders:
-        idx = senders.index(prev_sender)
-        senders.pop(idx)
-        weights.pop(idx)
-    sender = random.choices(senders, weights=weights, k=1)[0]
+    sender = random.choices(
+        ["moonshiners", "intelligentsia", "cult"], weights=_note_sender_weights(state), k=1
+    )[0]
     if sender == "moonshiners":
         pool = [c for c in living if c.layer1_faction == "intelligentsia"]
     elif sender == "intelligentsia":
@@ -71,15 +84,58 @@ def _generate_faction_note(state: GameState, living: list[Character]) -> None:
     action_hint = (
         "посади в КПЗ до конца сегодняшней смены"
         if act_type == "arrest_kpz"
-        else "обыщи его(её) избу сегодня ночью"
+        else "обыщи его(её) избу сегодня ночью (засчитывай улики, найденные после этой записки)"
     )
     state.last_note_key = f"{sender}:{t_char.char_id}"
     state.active_note = AnonymousNote(
         sender_faction=sender,
+        day=state.day,
         target_id=t_char.char_id,
         action_type=act_type,
         text=f"Анонимная записка под дверью: «Убери с дороги {t_char.name} — {action_hint}. Мы в долгу не останемся».",
     )
+
+
+_BULLETIN_CALM = [
+    "На волне всё спокойно, товарищи: надой сдан, сепаратор работает, вечерний концерт хора отменён по погоде.",
+    "Передаём сводку погоды: ночью около нуля, туман с низин. Гражданам просим не гулять у мельницы без нужды.",
+]
+
+_BULLETIN_UNJUSTIFIED = [
+    "Слышим недовольные голоса трудящихся: у некоторых есть вопросы к новому начальнику смены. Спокойствие, только спокойствие.",
+    "В районе ходят разговоры о произволе при дознании. Редакция напоминает: ложный донос карается.",
+]
+
+_BULLETIN_PROVEN_CULT = [
+    "По нашим данным, ряд работников предприятия уличён в антиобщественной деятельности. Проверяйте печати и не принимайте подарков.",
+    "Поступали сигналы о странных собраниях. Граждане, сообщайте о вечерних гуденьях в дежурную часть — не молчите.",
+]
+
+_BULLETIN_LATE_RITUAL = [
+    "…пш-ш… …если вы слышите гуденье со стороны мельницы — это… пш-ш… это не трансформаторная… пш-ш…",
+    "Аварийная вставка: радиоточка в третьем десятом самопроизвольно включилась ночью. Соседи слышали гуденье и пение. Не выходите.",
+]
+
+
+def build_radio_bulletin(state: GameState) -> str | None:
+    """П1: утренний радиобюллетень «Лён-В» — мир комментирует поведение следователя.
+
+    Приоритет: поздний ритуал > неоправданные жертвы > доказанный культ > накал > спокойный фон.
+    Возвращает None в первый день (сводки ещё нет).
+    """
+    if state.day <= 1:
+        return None
+    if state.ritual_progress >= 70:
+        text = _BULLETIN_LATE_RITUAL[state.day % len(_BULLETIN_LATE_RITUAL)]
+    elif len(getattr(state, "unjustified_victims", ()) or ()) >= 1 and state.village_anger >= 45:
+        text = _BULLETIN_UNJUSTIFIED[state.day % len(_BULLETIN_UNJUSTIFIED)]
+    elif len(getattr(state, "proven_cult_ids", ()) or ()) >= 2:
+        text = _BULLETIN_PROVEN_CULT[state.day % len(_BULLETIN_PROVEN_CULT)]
+    elif state.village_anger >= 65:
+        text = "Радиоточка просит граждан сохранять бдительность: настроение в коллективе накалено, как кипятильник в красном уголке."
+    else:
+        text = _BULLETIN_CALM[state.day % len(_BULLETIN_CALM)]
+    return f"РАДИО «ЛЁН-В»: {text}"
 
 
 def evaluate_note_completion(state: GameState) -> str | None:
@@ -87,9 +143,9 @@ def evaluate_note_completion(state: GameState) -> str | None:
     Проверяет, исполнил ли игрок требование активной анонимной записки.
 
     Вызывается и вечером (при уходе спать), и УТРОМ — до перехода на новый день:
-    требование «обыски избы» исполняется ночью, поэтому только утренняя проверка
-    ловит его выполнение. При успехе начисляет награду, помечает записку
-    исполненной и возвращает текст ответа фракции (None — если не исполнена).
+    требование «обыскай избу» исполняется ночью, поэтому только утренняя проверка
+    ловит его выполнение. При успехе начисляет награду (note_service), помечает
+    записку исполненной и возвращает текст ответа фракции (None — если не исполнена).
     """
     note = state.active_note
     if not note or note.completed:
@@ -97,44 +153,18 @@ def evaluate_note_completion(state: GameState) -> str | None:
     target = state.characters.get(note.target_id)
     if not target:
         return None
-
-    done = False
-    if (
-        note.action_type == "arrest_kpz"
-        and target.in_kpz
-        or note.action_type == "search_home"
-        and any(c.discovered_by_player for c in target.home_clues)
-    ):
-        done = True
-    if not done:
+    if not note_satisfied(state, note):
         return None
 
     note.completed = True
-    shift_faction_relation(state, note.sender_faction, +18)
-    if note.sender_faction in ("moonshiners", "intelligentsia"):
-        cur_inf = state.faction_influence.get(note.sender_faction, 0)
-        state.faction_influence[note.sender_faction] = min(100, cur_inf + 15)
-    state.vodka += 1
-    faction_names = {
-        "moonshiners": "Самогонщики",
-        "intelligentsia": "Кружок интеллигенции",
-        "cult": "Тайные доброжелатели",
-    }
-    fname = faction_names.get(note.sender_faction, "Доброжелатели")
-    if note.sender_faction in ("moonshiners", "intelligentsia"):
-        lev = f"{fname} усилились в Совете после вашего содействия по {target.name}."
-        if lev not in state.council_leverage_notes:
-            state.council_leverage_notes.append(lev)
-    reward_msg = (
-        f"ОТВЕТ НА ЗАПИСКУ ({fname}): «Слово держишь, начальник! "
-        f"Оставили у порога бутылку первача и замолвим за тебя словечко на Совете»."
-    )
+    reward_msg = apply_note_rewards(state, note, target.name)
     state.night_log.insert(0, reward_msg)
+    state.last_note_reply = reward_msg
+    state.last_note_reply_day = state.day
     # Ответ должен дожить до утренней сводки: вечернюю запись в night_log
     # ночная симуляция затирает полной заменой списка (см. phase.py).
     state.note_reply = reward_msg
     return reward_msg
-
 
 def apply_morning_transition(state: GameState, living: list[Character]) -> list[str]:
     """Завершает ночь, готовит новый день и возвращает утренние записи."""
@@ -150,10 +180,11 @@ def apply_morning_transition(state: GameState, living: list[Character]) -> list[
             c.in_kpz = False
             logs.append(f"{c.name} выпущен(а) из КПЗ наутро.")
 
+    # День инкрементируем до генерации записки: записка и ответ на прошлую
+    # должны быть датированы новым утром, а не вчерашним днём.
+    state.day += 1
     state.active_note = None
     _generate_faction_note(state, living)
-
-    state.day += 1
     state.calls_used_today = 0
     state.calls_left_today = 6
     state.call_queue.clear()
@@ -168,4 +199,7 @@ def apply_morning_transition(state: GameState, living: list[Character]) -> list[
     generate_daily_incidents(state)
     advance_gromov_story(state, logs)
     advance_story_director(state, logs)
+    bulletin = build_radio_bulletin(state)
+    if bulletin:
+        logs.append(bulletin)
     return logs

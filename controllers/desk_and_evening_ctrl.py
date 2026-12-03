@@ -4,7 +4,6 @@ from core.rules import (
     check_facts_contradiction,
     get_dominant_faction,
     is_faction_hostile,
-    shift_faction_relation,
 )
 from core.night.morning import evaluate_note_completion
 from core.rules.key_access import grant_key_if_trusted
@@ -64,6 +63,7 @@ class DeskAndEveningController:
                     description=f"Нестыковка: «{f1.summary}» против «{f2.summary}».",
                     inspect_detail="Предъявите рапорт на допросе или шантажируйте жителя, чтобы узнать, что он скрывает.",
                     discovered_by_player=True,
+                    day=self.state.day,
                 )
             self.bus.publish("CONTRADICTION_FOUND", subject_id=subj.char_id, clue_id=clue_id)
             return True

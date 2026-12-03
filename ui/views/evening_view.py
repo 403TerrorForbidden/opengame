@@ -80,7 +80,7 @@ class EveningView(arcade.View):
 
         crisis = getattr(self.state, "pending_crisis_text", "").strip()
         if self.state.active_note:
-            mark = " [ИСПОЛНЕНО]" if self.state.active_note.completed else " [ЖДЁТ ИСПОЛНЕНИЯ]"
+            mark = " [✗ ИСПОЛНЕНО]" if self.state.active_note.completed else " [ЖДЁТ ИСПОЛНЕНИЯ]"
             self.note_text.text = f"{self.state.active_note.text}{mark}"
         elif crisis:
             self.note_text.text = f"[СОБЫТИЕ АКТА {act_num}] {crisis}"

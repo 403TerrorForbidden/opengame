@@ -62,6 +62,7 @@ def run_detective_actions(
                                 description=f"{agent.name} зафиксировал визит на точку культа в {half}-ю пол. ночи.",
                                 inspect_detail="Официальный рапорт оперативника с координатами сектора и временем.",
                                 discovered_by_player=True,
+                                day=state.day,
                             )
                             state.proven_cult_ids.add(target.char_id)
                             if (
@@ -129,6 +130,7 @@ def run_detective_actions(
                 for cl in target.home_clues:
                     if not cl.discovered_by_player:
                         cl.discovered_by_player = True
+                        cl.day = state.day
                         found_any = True
                         finding = f"{agent.name} нашёл при обыске ({target.name}): «{cl.title}»"
                         state.last_night_findings.append(finding)
@@ -236,6 +238,7 @@ def run_detective_actions(
             ):
                 cl = undiscovered[0]
                 cl.discovered_by_player = True
+                cl.day = state.day
                 state.unseen_clues_count = int(getattr(state, "unseen_clues_count", 0)) + 1
                 msg = (
                     f"ПРОВЕРКА КЛАДОВОЙ ПО ЗАЯВЛЕНИЮ ({subj.name}): обнаружена вещь — «{cl.title}»!"

@@ -449,3 +449,81 @@ def present_lead_to_visitor(state: GameState, visitor: Character, lead_id: str) 
         text=f"Слышал краем уха про «{lead.title}», но подробности лучше уточнить у того, кто с этим связан.",
         emotion="neutral",
     )
+
+
+# Досье-сцены культовиков: культ назначается генератором случайно (layer2_faction == "cult"),
+# поэтому сцены привязаны к роли, а не к char_id. Роли задаёт core/world/generator.py.
+CULT_DOSSIERS: dict[str, dict[str, str]] = {
+    "Глава Культа": {
+        "scene": (
+            "«Хлеб — это не еда, товарищ уполномоченный. Хлеб — это договор. В тридцать четвёртом "
+            "здесь уже пробовали жить без договора — и половина ушла за околицу в болота. Я только возвращаю "
+            "долг, понимаете? Мука со дна ларей не пропадает, свечи не просто так тянут к мельнице...» "
+            "(Смотрит вам прямо в глаза и не спешит; руки чистые — слишком чистые для человека, "
+            "который «не причастен».)"
+        ),
+        "followup": (
+            "«Вы всё ещё ищете вора, начальник? А я говорю вам: ищите того, кто помнит вкус того хлеба. "
+            "Ваш предшественник тоже искал — до восьмого октября.»"
+        ),
+    },
+    "Брат Колобок": {
+        "scene": (
+            "«Я не сектант, я при деле! Свечи — это Заказ, поняли? Мне сказали принести — я принёс. "
+            "Кто сказал — не скажу, мне с семьёй тут жить. Но учтите: тот, кто мне заказал, шёпотом "
+            "говорит так, что все слушаются. Его слово для меня — как приказ по совхозу.» "
+            "«И вы бы, начальник, на северную просеку вечером не ходили. Там теперь хлеб пекут — и не для всех.»"
+        ),
+        "followup": (
+            "«Больше ничего не скажу. Хоть в КПЗ — слово дороже страха. Но вы углём у мельницы поищите: "
+            "там, где топчутся, хлеб не пахнет. Запомнили? Всё, я молчу.»"
+        ),
+    },
+    "Младший брат": {
+        "scene": (
+            "«Я... я только свечи носил(а)! Мне обещали, что мать вылечат, болтушкой этой сладкой... "
+            "Я не знал(а), что там внутри было! А когда у печи поют, у меня зубы ломит и в глазах мука. "
+            "Заберите меня в КПЗ, а? Только не оставляйте одного — они за теми, кто болтал, приходят.»"
+        ),
+        "followup": (
+            "«Глава сказал: кто проговорится, у того в пятницу имя в корке запекут. Вы меня защитите, а? "
+            "Я вам дорогу к печи покажу, только... только не ночью одного отпускайте.»"
+        ),
+    },
+}
+
+
+def handle_cult_dossier_topic(
+    state: GameState, visitor: Character, topic_id: str
+) -> DialogueTurn | None:
+    """Досье-сцена культовика: фирменная сцена по роли культа, одноразовая, далее — короткое эхо."""
+    if visitor.layer2_faction != "cult":
+        return None
+    dossier = CULT_DOSSIERS.get(visitor.layer2_role)
+    if not dossier:
+        return None
+    flags = ensure_memory_flags(visitor)
+    seen_key = f"cult_dossier:{visitor.char_id}"
+    if seen_key in flags:
+        ritual = int(getattr(state, "ritual_progress", 0))
+        if ritual >= 75:
+            txt = dossier["followup"] + " ...Печь уже гудит, слышите? Уже почти."
+            emo = "happy" if visitor.nerve_state != "cracked" else "afraid"
+        else:
+            txt = dossier["followup"]
+            emo = "afraid" if visitor.nerve_state in ("shaken", "cracked") else "neutral"
+        return DialogueTurn(
+            speaker_name=visitor.name,
+            text=txt,
+            emotion=emo,
+            speaker_id=visitor.char_id,
+            topic_id=topic_id,
+        )
+    flags.append(seen_key)
+    return DialogueTurn(
+        speaker_name=visitor.name,
+        text=dossier["scene"],
+        emotion="afraid" if visitor.layer2_role == "Младший брат" else "neutral",
+        speaker_id=visitor.char_id,
+        topic_id=topic_id,
+    )

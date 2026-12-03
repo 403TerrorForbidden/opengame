@@ -137,6 +137,19 @@ class DossierTabView:
             font_name=FONT_HEADER,
         )
 
+        self.contradict_howto_text = CrispText(
+            "ПОРЯДОК: противоречие → [!] зафиксировать → очная ставка → сомнение → Совет",
+            902,
+            48 + 18,
+            PALETTE["ink"],
+            11,
+            width=356,
+            multiline=True,
+            max_lines=2,
+            anchor_y="middle",
+            font_name=FONT_BODY,
+        )
+
         self.dossier_title = CrispText(
             "",
             474,
@@ -363,6 +376,8 @@ class DossierTabView:
             self.dossier_facts_body.draw()
         if self.auto_contradict_btn.visible:
             self.auto_contradict_btn.draw()
+            if not verdict_text.text:
+                self.contradict_howto_text.draw()
             if verdict_text.text:
                 verdict_text.x = 898
                 verdict_text.y = 66

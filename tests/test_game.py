@@ -12,6 +12,7 @@ from controllers.interrogation_ctrl import InterrogationController
 from core.entities import Clue, StatementFact
 from core.event_bus import EventBus
 from core.generator import create_new_game
+from core.night.morning import apply_morning_transition
 from core.night_sim import resolve_night_phase
 from core.rules import (
     check_council_standing,
@@ -373,6 +374,29 @@ class TestKolobokGame(unittest.TestCase):
         self.assertIsNotNone(msg)
         self.assertEqual(state.vodka, vodka_before + 1)
         self.assertTrue(state.active_note.completed)
+
+    def test_note_completion_checked_at_morning_transition(self):
+        """Требование «обыска избы» исполняется НОЧЬЮ — утром награда должна прийти."""
+        state = create_new_game()
+        resolve_night_phase(state)
+        self.assertIsNotNone(state.active_note)
+        note = state.active_note
+        target = state.characters[note.target_id]
+        # любая записка приводится к «обыску» и требование исполняется ночным обыском
+        note.action_type = "search_home"
+        target.home_clues[0].discovered_by_player = True
+        # прежний отправитель не должен повториться на следующее утро
+        prev_sender = note.sender_faction
+
+        logs = apply_morning_transition(state, list(state.characters.values()))
+        self.assertTrue(note.completed)
+        self.assertTrue(any("ОТВЕТ НА ЗАПИСКУ" in s for s in logs))
+        if state.active_note is not None:
+            self.assertNotEqual(state.active_note.sender_faction, prev_sender)
+            self.assertEqual(
+                state.last_note_key,
+                f"{state.active_note.sender_faction}:{state.active_note.target_id}",
+            )
 
     def test_honest_visit_alibi_at_trust(self):
         state = create_new_game()

@@ -6,6 +6,7 @@ from core.rules import (
     is_faction_hostile,
     shift_faction_relation,
 )
+from core.night.morning import evaluate_note_completion
 from core.rules.key_access import grant_key_if_trusted
 from data.db_manager import DatabaseManager
 from data.dialogue_db import HAYLOFT_ATMOSPHERE, HAYLOFT_SCENES
@@ -247,45 +248,13 @@ class DeskAndEveningController:
         return True, f"Тайный союзник устранил {target.name} в сумерках."
 
     def check_anonymous_note_completion(self) -> str | None:
-        note = self.state.active_note
-        if not note or note.completed:
-            return None
-
-        target = self.state.characters.get(note.target_id)
-        if not target:
-            return None
-
-        done = False
-        if (
-            note.action_type == "arrest_kpz"
-            and target.in_kpz
-            or note.action_type == "search_home"
-            and any(c.discovered_by_player for c in target.home_clues)
-        ):
-            done = True
-
-        if done:
-            note.completed = True
-            shift_faction_relation(self.state, note.sender_faction, +18)
-            if note.sender_faction in ("moonshiners", "intelligentsia"):
-                cur_inf = self.state.faction_influence.get(note.sender_faction, 0)
-                self.state.faction_influence[note.sender_faction] = min(100, cur_inf + 15)
-            self.state.vodka += 1
-            faction_names = {
-                "moonshiners": "Самогонщики",
-                "intelligentsia": "Кружок интеллигенции",
-                "cult": "Тайные доброжелатели",
-            }
-            fname = faction_names.get(note.sender_faction, "Доброжелатели")
-            if note.sender_faction in ("moonshiners", "intelligentsia"):
-                lev = f"{fname} усилились в Совете после вашего содействия по {target.name}."
-                if lev not in self.state.council_leverage_notes:
-                    self.state.council_leverage_notes.append(lev)
-            reward_msg = (
-                f"ОТВЕТ НА ЗАПИСКУ ({fname}): «Слово держишь, начальник! "
-                f"Оставили у порога бутылку первача и замолвим за тебя словечко на Совете»."
-            )
-            self.state.night_log.insert(0, reward_msg)
-            self.bus.publish("NOTE_COMPLETED", faction=note.sender_faction)
-            return reward_msg
-        return None
+        """
+        Проверка исполнения записки. Ядро логики — core.night.morning.
+        evaluate_note_completion; она же вызывается утром, поэтому требование
+        «обыска избы» (исполняется ночью) не теряется. Здесь — только событие
+        для UI.
+        """
+        msg = evaluate_note_completion(self.state)
+        if msg and self.state.active_note:
+            self.bus.publish("NOTE_COMPLETED", faction=self.state.active_note.sender_faction)
+        return msg

@@ -175,6 +175,7 @@ class DatabaseManager:
                 if isinstance(p, (list, tuple)) and len(p) == 2
             ],
             save_version=data.get("save_version", 2),
+            last_note_key=data.get("last_note_key", ""),
         )
 
         for inc_dict in data.get("daily_incidents", []):

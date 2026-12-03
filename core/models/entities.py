@@ -335,6 +335,7 @@ class GameState:
     raid_gromov_rescued: bool = False
 
     active_note: AnonymousNote | None = None
+    last_note_key: str = ""
     night_log: list[str] = field(default_factory=list)
     last_night_findings: list[str] = field(default_factory=list)
     council_feedback: str = ""

@@ -193,6 +193,95 @@ class IncidentService:
                 reply = "Ну и ладно, будем сами за своим хозяйством глядеть."
                 emo = "neutral"
 
+        elif inc.kind == "strange_books":
+            if accept and subj:
+                v.player_relation = clamp(v.player_relation + 7)
+                subj.player_relation = clamp(subj.player_relation - 6)
+                fact = StatementFact(
+                    fact_id=f"inc_books_{inc.incident_id}",
+                    speaker_id=v.char_id,
+                    subject_id=subj.char_id,
+                    day=night_day,
+                    half=2,
+                    ray=subj.house_ray,
+                    location_type="errand",
+                    summary=f"[Донос: {v.name}] Видел(а) у {subj.name} старые тетрадки 1934 года и восковые свечи в избе",
+                    is_lie=(subj.layer2_faction != "cult"),
+                )
+                if not any(f.fact_id == fact.fact_id for f in self.state.facts):
+                    self.state.facts.append(fact)
+                reply = "Записал(а), товарищ. Проверим избу и тетрадки — ночью, тихо."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 5)
+                reply = "Как хотите. Только свечи сами себя не зажигают."
+                emo = "neutral"
+
+        elif inc.kind == "sweet_taste":
+            if accept:
+                v.player_relation = clamp(v.player_relation + 6)
+                if subj:
+                    subj.player_relation = clamp(subj.player_relation - 4)
+                self.state.village_anger = max(0, self.state.village_anger - 3)
+                reply = "Проверим муку и припасы. А пока — не пейте из чужого ковша."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 4)
+                reply = "Привкус, говорите... Ладно, значит, сами разбирались."
+                emo = "neutral"
+
+        elif inc.kind == "ash_hands":
+            if accept and subj:
+                v.player_relation = clamp(v.player_relation + 7)
+                subj.player_relation = clamp(subj.player_relation - 8)
+                fact = StatementFact(
+                    fact_id=f"inc_ash_{inc.incident_id}",
+                    speaker_id=v.char_id,
+                    subject_id=subj.char_id,
+                    day=night_day,
+                    half=1,
+                    ray=subj.house_ray,
+                    location_type="sighting",
+                    summary=f"[Заявление: {v.name}] У {subj.name} утром рукава в печёной золе, под ногтями чёрно",
+                    is_lie=(subj.layer2_faction != "cult"),
+                )
+                if not any(f.fact_id == fact.fact_id for f in self.state.facts):
+                    self.state.facts.append(fact)
+                reply = "Заявление в журнале. Зола золой, а проверим всех, у кого печь не топлена."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 6)
+                reply = "Не верите — ваше дело. Когда печь загудит, вспомните мои слова."
+                emo = "angry"
+
+        elif inc.kind == "night_baking":
+            if accept:
+                v.player_relation = clamp(v.player_relation + 7)
+                self.state.patrol_boost_ray = inc.target_ray or 2
+                self.state.village_anger = max(0, self.state.village_anger - 3)
+                reply = f"Дозор у старой мельницы выставлен (луч {self.state.patrol_boost_ray}). Пусть только сунутся."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 5)
+                reply = "Значит, гуденье нам не мерещится. Спокойной ночи, начальник."
+                emo = "neutral"
+
+        elif inc.kind == "lead_tip":
+            from core.night.story_director import discover_lead
+
+            if accept:
+                lead = discover_lead(self.state, inc.target_lead_id)
+                v.player_relation = clamp(v.player_relation + 6)
+                if lead is not None:
+                    reply = f"Спасибо на добром слове. Про «{lead.title}» теперь в деле — читайте журнал, товарищ."
+                else:
+                    reply = "Спасибо на добром слове. Записал(а) всё, что знал(а)."
+                emo = "happy"
+            else:
+                v.player_relation = clamp(v.player_relation - 5)
+                reply = "Слухи так слухи. Только потом не спрашивайте, чего молчал(а)."
+                emo = "neutral"
+
         elif accept and subj:
             v.player_relation = clamp(v.player_relation + 7)
             subj.player_relation = clamp(subj.player_relation - 6)

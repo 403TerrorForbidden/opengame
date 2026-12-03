@@ -64,6 +64,7 @@ class WindowIncident:
     reject_label: str
     resolved: bool = False
     target_ray: int = 0
+    target_lead_id: str = ""  # kind="lead_tip": зацепка, которую посетитель готов раскрыть
 
 
 @dataclass

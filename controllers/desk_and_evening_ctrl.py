@@ -4,9 +4,9 @@ from core.rules import (
     check_facts_contradiction,
     get_dominant_faction,
     is_faction_hostile,
-    shift_faction_relation,
 )
 from core.rules.key_access import grant_key_if_trusted
+from core.rules.note_service import apply_note_rewards, note_satisfied
 from data.db_manager import DatabaseManager
 from data.dialogue_db import HAYLOFT_ATMOSPHERE, HAYLOFT_SCENES
 
@@ -63,6 +63,7 @@ class DeskAndEveningController:
                     description=f"Нестыковка: «{f1.summary}» против «{f2.summary}».",
                     inspect_detail="Предъявите рапорт на допросе или шантажируйте жителя, чтобы узнать, что он скрывает.",
                     discovered_by_player=True,
+                    day=self.state.day,
                 )
             self.bus.publish("CONTRADICTION_FOUND", subject_id=subj.char_id, clue_id=clue_id)
             return True
@@ -255,36 +256,12 @@ class DeskAndEveningController:
         if not target:
             return None
 
-        done = False
-        if (
-            note.action_type == "arrest_kpz"
-            and target.in_kpz
-            or note.action_type == "search_home"
-            and any(c.discovered_by_player for c in target.home_clues)
-        ):
-            done = True
+        done = note_satisfied(self.state, note)
 
         if done:
             note.completed = True
-            shift_faction_relation(self.state, note.sender_faction, +18)
-            if note.sender_faction in ("moonshiners", "intelligentsia"):
-                cur_inf = self.state.faction_influence.get(note.sender_faction, 0)
-                self.state.faction_influence[note.sender_faction] = min(100, cur_inf + 15)
-            self.state.vodka += 1
-            faction_names = {
-                "moonshiners": "Самогонщики",
-                "intelligentsia": "Кружок интеллигенции",
-                "cult": "Тайные доброжелатели",
-            }
-            fname = faction_names.get(note.sender_faction, "Доброжелатели")
-            if note.sender_faction in ("moonshiners", "intelligentsia"):
-                lev = f"{fname} усилились в Совете после вашего содействия по {target.name}."
-                if lev not in self.state.council_leverage_notes:
-                    self.state.council_leverage_notes.append(lev)
-            reward_msg = (
-                f"ОТВЕТ НА ЗАПИСКУ ({fname}): «Слово держишь, начальник! "
-                f"Оставили у порога бутылку первача и замолвим за тебя словечко на Совете»."
-            )
+            reward_msg = apply_note_rewards(self.state, note, target.name)
+
             self.state.night_log.insert(0, reward_msg)
             self.state.last_note_reply = reward_msg
             self.state.last_note_reply_day = self.state.day

@@ -230,7 +230,10 @@ class MorningReportView(arcade.View):
             note_col = PALETTE["stamp_red"]
             note_bold = True
         elif state.active_note:
-            note_str = f"На столе появилась неизвестная записка.{inc_hint}"
+            if state.active_note.completed:
+                note_str = f"Вчерашняя записка исполнена (✗) — анонимы своё слово сдержали.{inc_hint}"
+            else:
+                note_str = f"На столе появилась неизвестная записка.{inc_hint}"
             note_col = PALETTE["red_dim"]
             note_bold = True
         else:

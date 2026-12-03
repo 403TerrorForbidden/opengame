@@ -6,7 +6,28 @@ from ..models.entities import AnonymousNote, Character, GameState
 from .gromov_story import advance_gromov_story
 from .incidents import generate_daily_incidents
 from .story_director import advance_story_director
+from ..rules.note_service import apply_note_rewards, note_satisfied
 
+
+
+def _note_sender_weights(state: GameState) -> tuple[float, float, float]:
+    """
+    Кто сегодня подкинул записку: случайное чередование фракций, зависящее
+    от коэффициентов влияния (faction_influence) и близости ритуала.
+    Вчерашний отправитель получает штраф — записки приходят от разных фракций.
+    """
+    inf = getattr(state, "faction_influence", None) or {}
+    w_moon = 25.0 + 0.5 * inf.get("moonshiners", 0)
+    w_int = 25.0 + 0.5 * inf.get("intelligentsia", 0)
+    w_cult = 20.0 + 0.35 * state.ritual_progress
+    prev = state.active_note.sender_faction if state.active_note else None
+    if prev == "moonshiners":
+        w_moon *= 0.4
+    elif prev == "intelligentsia":
+        w_int *= 0.4
+    elif prev == "cult":
+        w_cult *= 0.4
+    return (w_moon, w_int, w_cult)
 
 
 def _generate_faction_note(state: GameState, living: list[Character]) -> None:
@@ -21,7 +42,7 @@ def _generate_faction_note(state: GameState, living: list[Character]) -> None:
     if not living:
         return
     sender = random.choices(
-        ["moonshiners", "intelligentsia", "cult"], weights=(35, 35, 30), k=1
+        ["moonshiners", "intelligentsia", "cult"], weights=_note_sender_weights(state), k=1
     )[0]
     if sender == "moonshiners":
         pool = [c for c in living if c.layer1_faction == "intelligentsia"]
@@ -51,10 +72,11 @@ def _generate_faction_note(state: GameState, living: list[Character]) -> None:
     action_hint = (
         "посади в КПЗ до конца сегодняшней смены"
         if act_type == "arrest_kpz"
-        else "обыщи его(её) избу сегодня ночью"
+        else "обыщи его(её) избу сегодня ночью (засчитывай улики, найденные после этой записки)"
     )
     state.active_note = AnonymousNote(
         sender_faction=sender,
+        day=state.day,
         target_id=t_char.char_id,
         action_type=act_type,
         text=f"Анонимная записка под дверью: «Убери с дороги {t_char.name} — {action_hint}. Мы в долгу не останемся».",
@@ -111,10 +133,22 @@ def apply_morning_transition(state: GameState, living: list[Character]) -> list[
             c.in_kpz = False
             logs.append(f"{c.name} выпущен(а) из КПЗ наутро.")
 
+    # Ночное требование записки, закрытое минувшей ночью (обыск избы и т.п.):
+    # игрок узнаёт об исполнении утром — до того, как записку заменит новая.
+    note = state.active_note
+    if note is not None and not note.completed and note_satisfied(state, note):
+        note.completed = True
+        target = state.characters.get(note.target_id)
+        if target is not None:
+            reward_msg = apply_note_rewards(state, note, target.name)
+            state.last_note_reply = reward_msg
+            state.last_note_reply_day = state.day
+            logs.append(reward_msg)
+    # День инкрементируем до генерации записки: записка и ответ на прошлую
+    # должны быть датированы новым утром, а не вчерашним днём.
+    state.day += 1
     state.active_note = None
     _generate_faction_note(state, living)
-
-    state.day += 1
     state.calls_used_today = 0
     state.calls_left_today = 6
     state.call_queue.clear()

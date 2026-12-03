@@ -180,6 +180,105 @@ class TestWorldReactivity(unittest.TestCase):
         self.assertEqual(get_ritual_stage_info(0)[0], 1)
         self.assertEqual(get_ritual_stage_info(100)[0], 4)
 
+    # --- записки: честный подсчёт улик по дням + утреннее исполнение ---
+
+    def _make_home_clue(self, target, day):
+        from core.models.entities import Clue
+
+        clue = Clue(
+            clue_id=f"test_clue_{target.char_id}_{day}",
+            target_id=target.char_id,
+            category="contradiction",
+            title="Тестовая улика",
+            description="",
+        )
+        clue.discovered_by_player = True
+        clue.day = day
+        target.home_clues = [clue]
+        return clue
+
+    def _make_note(self, target, day, action_type="search_home"):
+        from core.models.entities import AnonymousNote
+
+        return AnonymousNote(
+            sender_faction="moonshiners",
+            target_id=target.char_id,
+            action_type=action_type,
+            text="тест",
+            day=day,
+        )
+
+    def test_note_satisfied_requires_clue_after_note_day(self):
+        from core.rules.note_service import note_satisfied
+
+        target = next(iter(self.state.characters.values()))
+        self.state.day = 3
+        clue = self._make_home_clue(target, day=1)  # найдена ДО записки
+        note = self._make_note(target, day=3)
+        self.assertFalse(note_satisfied(self.state, note))
+
+        clue.day = 3  # найдена в день записки (ночной обыск)
+        self.assertTrue(note_satisfied(self.state, note))
+
+        clue.day = 5  # найдена позже записки, записка ещё висит
+        self.assertTrue(note_satisfied(self.state, note))
+
+        clue.day = 0  # старый сейв без поля day — считается честно
+        self.assertTrue(note_satisfied(self.state, note))
+
+    def test_note_satisfied_arrest(self):
+        from core.rules.note_service import note_satisfied
+
+        target = next(iter(self.state.characters.values()))
+        note = self._make_note(target, day=2, action_type="arrest_kpz")
+        self.assertFalse(note_satisfied(self.state, note))
+        target.in_kpz = True
+        self.assertTrue(note_satisfied(self.state, note))
+
+    def test_morning_completes_overnight_note(self):
+        from core.night.morning import apply_morning_transition
+        from core.rules.relations import get_living_residents
+
+        target = next(iter(self.state.characters.values()))
+        self._make_home_clue(target, day=2)  # ночной обыск исполнил записку
+        self.state.active_note = self._make_note(target, day=2)
+        self.state.day = 2
+        vodka_before = self.state.vodka
+        inf_before = self.state.faction_influence.get("moonshiners", 0)
+
+        logs = apply_morning_transition(self.state, get_living_residents(self.state))
+
+        self.assertTrue(
+            any("ОТВЕТ НА ЗАПИСКУ" in line for line in logs),
+            f"утренний лог должен сообщить об исполнении записки, логи: {logs}",
+        )
+        self.assertEqual(self.state.vodka, vodka_before + 1)
+        self.assertGreater(self.state.faction_influence.get("moonshiners", 0), inf_before)
+        # Утром на место старой записки приходит новая — датированная новым днём
+        if self.state.active_note is not None:
+            self.assertEqual(self.state.active_note.day, 3)
+            self.assertFalse(self.state.active_note.completed)
+
+    def test_note_sender_weights_influence_and_alternation(self):
+        from core.night.morning import _note_sender_weights
+        from core.models.entities import AnonymousNote
+
+        self.state.faction_influence = {"moonshiners": 60, "intelligentsia": 0}
+        self.state.ritual_progress = 0
+        w_moon, w_int, w_cult = _note_sender_weights(self.state)
+        self.assertGreater(w_moon, w_int)
+
+        prev = AnonymousNote(
+            sender_faction="moonshiners",
+            target_id="",
+            action_type="arrest_kpz",
+            text="",
+            day=1,
+        )
+        self.state.active_note = prev
+        w_moon2, _, _ = _note_sender_weights(self.state)
+        self.assertLess(w_moon2, w_moon)  # анти-повтор: вчерашний отправитель штрафуется
+
 
 if __name__ == "__main__":
     unittest.main()

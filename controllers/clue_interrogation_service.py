@@ -374,6 +374,7 @@ class ClueInterrogationService:
                     description=f"«{f1.summary}» против «{f2.summary}».",
                     inspect_detail="Зафиксировано лично у окошка дежурной части.",
                     discovered_by_player=True,
+                    day=self.state.day,
                 )
 
             if v.layer2_faction == "cult":

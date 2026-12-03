@@ -15,6 +15,7 @@ class Clue:
     verified_by_archivist: bool | None = None
     inspect_detail: str = ""
     examined: bool = False
+    day: int = 0  # день, когда улика найдена игроком (0 — старый сейв/не отмечена)
 
 
 @dataclass
@@ -48,6 +49,7 @@ class AnonymousNote:
     action_type: str  # "arrest_kpz" | "search_home"
     text: str
     completed: bool = False
+    day: int = 0  # день, когда записка получена (0 — старый сейв)
 
 
 @dataclass

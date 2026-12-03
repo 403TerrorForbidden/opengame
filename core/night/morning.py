@@ -130,6 +130,9 @@ def evaluate_note_completion(state: GameState) -> str | None:
         f"Оставили у порога бутылку первача и замолвим за тебя словечко на Совете»."
     )
     state.night_log.insert(0, reward_msg)
+    # Ответ должен дожить до утренней сводки: вечернюю запись в night_log
+    # ночная симуляция затирает полной заменой списка (см. phase.py).
+    state.note_reply = reward_msg
     return reward_msg
 
 

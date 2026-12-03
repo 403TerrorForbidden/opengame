@@ -375,6 +375,29 @@ class TestKolobokGame(unittest.TestCase):
         self.assertEqual(state.vodka, vodka_before + 1)
         self.assertTrue(state.active_note.completed)
 
+    def test_kpz_arrest_reply_survives_the_night(self):
+        """Посадил просяимого в КПЗ — ответ фракции обязан появиться в утренней сводке.
+
+        Раньше вечерняя проверка начисляла награду, но её текст писался в
+        night_log, который ночная симуляция заменяет целиком — игрок не видел
+        никакой реакции.
+        """
+        state = create_new_game()
+        resolve_night_phase(state)
+        self.assertIsNotNone(state.active_note)
+        note = state.active_note
+        note.action_type = "arrest_kpz"
+        state.characters[note.target_id].in_kpz = True
+
+        desk = DeskAndEveningController(self.bus, state, self.db)
+        msg = desk.check_anonymous_note_completion()
+        self.assertIsNotNone(msg)
+
+        # ночь полностью перезаписывает night_log — ответ не должен потеряться
+        resolve_night_phase(state)
+        self.assertIn(msg, state.night_log)
+        self.assertEqual(state.note_reply, "")
+
     def test_note_completion_checked_at_morning_transition(self):
         """Требование «обыска избы» исполняется НОЧЬЮ — утром награда должна прийти."""
         state = create_new_game()

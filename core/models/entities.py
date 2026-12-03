@@ -336,6 +336,7 @@ class GameState:
 
     active_note: AnonymousNote | None = None
     last_note_key: str = ""
+    note_reply: str = ""
     night_log: list[str] = field(default_factory=list)
     last_night_findings: list[str] = field(default_factory=list)
     council_feedback: str = ""

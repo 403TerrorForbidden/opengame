@@ -51,5 +51,10 @@ def resolve_night_phase(state: GameState) -> list[str]:
     logs.extend(apply_morning_transition(state, living))
 
     state.phase = "morning_report"
+    # Ответ фракции на исполненную записку добавляется ВЕЧЕРОМ (до ночи) и был бы
+    # потерян при полной замене night_log — переносим его в свежую сводку.
+    if getattr(state, "note_reply", "") and state.note_reply not in logs:
+        logs.insert(0, state.note_reply)
+    state.note_reply = ""
     state.night_log = logs
     return logs

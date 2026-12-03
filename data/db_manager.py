@@ -176,6 +176,7 @@ class DatabaseManager:
             ],
             save_version=data.get("save_version", 2),
             last_note_key=data.get("last_note_key", ""),
+            note_reply=data.get("note_reply", ""),
         )
 
         for inc_dict in data.get("daily_incidents", []):

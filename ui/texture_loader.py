@@ -5,6 +5,11 @@ from concurrent.futures import Future
 
 import arcade
 
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover
+    Image = None  # type: ignore
+
 from core.logging_config import get_logger
 from data import procedural_assets as proc
 from data.asset_loader import AsyncAssetLoader
@@ -13,6 +18,18 @@ logger = get_logger(__name__)
 
 # Жёсткий потолок CPU-кэша текстур: страховка от медленного роста памяти за долгую смену.
 MAX_CACHED_TEXTURES = 256
+
+# Полная площадь (px) текстуры, которую СЧИТАЕМ МЕЛКОЙ и массово прогреваем в атлас.
+# Все крупные (портреты 562x762 ~ 1.7 МБ VRAM, фоны 1280x720 ~ 3.7 МБ, 4608x3072 ~ 56 МБ!)
+# в атлас массово НЕ заливаются: 300+ таких текстур не влезают даже в атлас 4096x4096
+# (67 МБ), атлас раздувался авто-ресайзами (каждый = полная перевыделение) до гигабайта.
+_SMALL_TEXTURE_AREA = 512 * 512
+
+# Лимит по большей стороне при декодировании ассетов.
+# Портреты жителей рисуются на экране высотой ~450-610 px (char_scale 0.8),
+# фоны/пропсы — максимум на ширину окна 1280 px. Крупнее хранить в VRAM бессмысленно.
+_CHAR_MAX_SIDE = 640
+_GENERIC_MAX_SIDE = 1440
 
 
 class TextureLoader:
@@ -33,8 +50,15 @@ class TextureLoader:
         self._gpu_warm_queued: set[int] = set()
 
     def _remember(self, key: str, tex: arcade.Texture) -> None:
-        """Кладёт текстуру в кэш с LRU-вытеснением (потолок MAX_CACHED_TEXTURES)."""
+        """Кладёт текстуру в кэш с LRU-вытеснением (потолок MAX_CACHED_TEXTURES).
+
+        Каждая новая текстура автоматически ставится в очередь GPU-прогрева:
+        atlas.add произойдёт в ближайшем drain_deferred (вне кадра отрисовки),
+        а не upload'ом в момент первого показа. Дедуп по id в queue_gpu_warm
+        делает повторные постановки бесплатными.
+        """
         self._textures[key] = tex
+        self.queue_gpu_warm(tex, allow_big=False)
         if len(self._textures) <= MAX_CACHED_TEXTURES:
             return
         protected = set(self._paper_futures) | set(self._outline_futures)
@@ -234,7 +258,9 @@ class TextureLoader:
         for key in keys[:max_items]:
             raw = self.source.raw_buffer(key)
             try:
-                tex = arcade.load_texture(io.BytesIO(raw))
+                tex = self._decode_asset_texture(raw, key)
+                # _remember сам ставит мелкие в очередь прогрева (allow_big=False):
+                # массовая заливка крупных в атлас недопустима.
                 self._remember(key, tex)
                 done += 1
             except Exception as exc:
@@ -259,12 +285,66 @@ class TextureLoader:
         except Exception:
             return None
 
+    @staticmethod
+    def _texture_area(tex) -> int:
+        """Площадь текстуры в пикселях (0 если неизвестна)."""
+        try:
+            w, h = tex.image.size
+            return int(w) * int(h)
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _downscale_for_gpu(img, key: str = ""):
+        """Ужимает декодированный ассет до экранных размеров (экономия VRAM и времени атласа).
+
+        Портреты жителей (game_ready*) рисуются не крупнее ~610 px по высоте — лимит 640.
+        Остальные ассеты (окно приёмного окошка 4608x3072 = 56 МБ VRAM!, телефон 1547x1176,
+        фоны 1280x720) рисуются максимум на ширину окна — лимит 1440.
+        Качество на экране 1280x720 не страдает.
+        """
+        if Image is None:
+            return img
+        try:
+            limit = _CHAR_MAX_SIDE if key.startswith("game_ready") else _GENERIC_MAX_SIDE
+            w, h = img.size
+            side = max(w, h)
+            if side <= limit:
+                return img
+            k = limit / float(side)
+            img = img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+        except Exception:
+            return img
+        return img
+
+    def _decode_asset_texture(self, raw: bytes, key: str):
+        """Декодирует PNG/JPG-байты в arcade.Texture с экранным даунскейлом."""
+        if Image is not None:
+            try:
+                with Image.open(io.BytesIO(raw)) as img:
+                    pil_img = img if img.mode == "RGBA" else img.convert("RGBA")
+                pil_img = self._downscale_for_gpu(pil_img, key)
+                return self._pil_to_texture(pil_img)
+            except Exception:
+                pass
+        buf = io.BytesIO(raw)
+        return arcade.load_texture(buf)
+
     def gpu_warm_step(self, max_items: int = 6) -> tuple[int, int]:
-        """Пошагово заливает готовые текстуры в GPU-атлас (устраняет фризы первого показа)."""
+        """Пошагово заливает ГОТОВЫЕ МЕЛКИЕ текстуры в GPU-атлас.
+
+        Крупные текстуры (портреты, фоны) массово НЕ греются: одновременно в кадре
+        их единицы, а массовая заливка раздувала атлас авто-ресайзами.
+        Их прогрев — точечный (preload_court_textures, queue_gpu_warm от вью).
+        """
         atlas = self._default_atlas()
         if atlas is None:
             return 0, 0
-        keys = [key for key, tex in self._textures.items() if key not in self._gpu_done]
+        keys = [
+            key
+            for key, tex in self._textures.items()
+            if key not in self._gpu_done and self._texture_area(tex) <= _SMALL_TEXTURE_AREA
+        ]
         total = len(self._gpu_done) + len(keys)
         done = 0
         for key in keys[:max_items]:
@@ -308,12 +388,14 @@ class TextureLoader:
         if not raw:
             return None
         try:
-            tex = arcade.load_texture(io.BytesIO(raw))
+            tex = self._decode_asset_texture(raw, norm_key)
         except Exception as exc:
             logger.warning("decode '%s': %s", norm_key, exc)
             self._tex_missing.add(norm_key)
             return None
         self._remember(norm_key, tex)
+        # Мелкие ассеты уйдут в прогрев через _remember (allow_big=False); крупные
+        # греются точечно (warm_character_emotions / preload_court_textures).
         return tex
 
     def get_first_prop_texture(self, subfolder: str = "props_ready") -> arcade.Texture | None:
@@ -352,8 +434,13 @@ class TextureLoader:
                 if img is None:
                     continue
                 processed = proc.process_portrait_image(img, crop_bottom, flip_x, brightness)
+                # Ключ с префиксом game_ready включает портретный лимит 640 px.
+                processed = self._downscale_for_gpu(processed, f"game_ready/court:{char_id}")
                 tex = self._pil_to_texture(processed)
                 self._textures[cache_key] = tex
+                # Точечный прогрев: портрет жителя попадёт в атлас через drain_deferred,
+                # а не upload'ом в кадре первого показа.
+                self.queue_gpu_warm(tex)
                 return tex
         return None
 
@@ -378,9 +465,44 @@ class TextureLoader:
         self, char_id: str, crop_bottom: float, flip_x: bool, brightness: float
     ) -> None:
         try:
-            self.get_court_character_texture(char_id, crop_bottom, flip_x, brightness)
+            tex = self.get_court_character_texture(char_id, crop_bottom, flip_x, brightness)
+            if tex is not None:
+                self.queue_gpu_warm(tex)
         except Exception as exc:
             logger.warning("court tex '%s': %s", char_id, exc)
+
+    def warm_character_emotions(self, char_id: str) -> int:
+        """Ставит в фоновый пул декодирование и прогрев ВСЕХ эмоций персонажа.
+
+        Вызывается при появлении посетителя: смены эмоции в диалоге больше не
+        декодируют PNG и не заливают атлас в кадре.
+        Возвращает число поставленных в очередь файлов.
+        """
+        if not char_id:
+            return 0
+        count = 0
+        for folder in ("game_ready", "game_ready_recolored"):
+            try:
+                folder_path = self.source.resolve_path(folder) / char_id
+                if not folder_path.exists():
+                    continue
+                for png in sorted(folder_path.glob("*.png")):
+                    rel_key = png.relative_to(self.source.asset_dir).as_posix()
+                    if rel_key in self._textures or rel_key in self._tex_missing:
+                        continue
+                    self.source.submit(self._warm_asset_key, rel_key)
+                    count += 1
+            except Exception as exc:
+                logger.warning("warm emotions '%s': %s", char_id, exc)
+        return count
+
+    def _warm_asset_key(self, rel_key: str) -> None:
+        try:
+            tex = self.get_texture(rel_key)
+            if tex is not None:
+                self.queue_gpu_warm(tex)
+        except Exception as exc:
+            logger.warning("warm asset '%s': %s", rel_key, exc)
 
     # ------------------------------------------------- процедурные заглушки
     def make_window_fallback_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
@@ -413,6 +535,7 @@ class TextureLoader:
         )
         tex = self._pil_to_texture(img)
         self._textures[full_key] = tex
+        self.queue_gpu_warm(tex)
         return tex
 
     def get_bullets_prop_texture(self, count: int) -> arcade.Texture:
@@ -493,9 +616,17 @@ class TextureLoader:
         """Возвращает только уже готовую обводку, без генерации в кадре."""
         return self._textures.get(f"contour:{cache_key}:{width}:{color}")
 
-    def queue_gpu_warm(self, tex: arcade.Texture | None) -> None:
-        """Откладывает заливку текстуры в атлас до ближайшего drain_deferred()."""
+    def queue_gpu_warm(self, tex: arcade.Texture | None, allow_big: bool = True) -> None:
+        """Откладывает заливку текстуры в атлас до ближайшего drain_deferred().
+
+        allow_big=False — для МАССОВЫХ постановок (кэш/материализация):
+        крупные текстуры (портреты, фоны) не заливаются в атлас конвейером,
+        иначе атлас снова раздувается авто-ресайзами. Точечные прогревы
+        (портреты суда, контуры, эмоции посетителя) оставляют allow_big=True.
+        """
         if tex is None or id(tex) in self._gpu_warm_queued:
+            return
+        if not allow_big and self._texture_area(tex) > _SMALL_TEXTURE_AREA:
             return
         self._gpu_warm_queued.add(id(tex))
         self._gpu_warm_queue.append(tex)

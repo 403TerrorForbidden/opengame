@@ -10,6 +10,7 @@ from controllers.interrogation_ctrl import InterrogationController
 from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.event_bus import EventBus
+from core.logging_config import get_logger
 from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config
 from data.repositories import SceneRepository
@@ -21,6 +22,8 @@ from ui.crisp_text import warm_objects, collect_cached_gpu_textures
 from ui.note_overlay import NoteOverlay
 from ui.overlays import DayPhoneOverlay, MapOverlay, NotebookOverlay
 from ui.widgets import InkStampEffect, TypewriterDialogueBox
+
+logger = get_logger(__name__)
 
 
 class DutyView(arcade.View):
@@ -358,6 +361,14 @@ class DutyView(arcade.View):
             if self._spawn_delay <= 0.0:
                 self._spawn_delay = None
                 self.inter_ctrl.call_next_in_queue()
+                # Прогрев всех эмоций нового посетителя в фоновом пуле: смены эмоции
+                # в диалоге больше не декодируют PNG и не заливают атлас в кадре.
+                visitor = self.inter_ctrl.current_visitor
+                if visitor is not None:
+                    try:
+                        self.loader.warm_character_emotions(visitor.char_id)
+                    except Exception as exc:
+                        logger.warning("warm emotions: %s", exc)
         # Клампим dt для анимаций: длинный кадр после подлагивания не должен
         # телепортировать камеру/визитёра (эффект «спавна без выезда»).
         anim_dt = min(dt, 1 / 30.0)

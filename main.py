@@ -17,6 +17,7 @@ from data.db_manager import DatabaseManager
 from data.repositories import SceneRepository
 from ui.audio_backend import use_arcade_audio
 from ui.texture_loader import TextureLoader
+from ui.warm import WarmCoordinator
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView
 from ui.views.evening_view import EveningView
@@ -58,6 +59,13 @@ class DetectiveGameWindow(arcade.Window):
         self.db = DatabaseManager(self.root_dir / "data" / "game.db")
         self.asset_source = AsyncAssetLoader(self.repo.asset_dir)
         self.loader = TextureLoader(self.asset_source)
+        # ЕДИНАЯ СИСТЕМА ПРОГРЕВА: один владелец всех прогревочных задач.
+        #  - фон (CPU: синтез звука, PIL-рендеры)  -> WarmCoordinator.submit_bg (позиционные аргументы!)
+        #  - главный поток (GL/виджеты/шрифты)     -> WarmCoordinator.submit_main (бюджет 5 мс/кадр)
+        # Экран загрузки греет звук через self.loader.warm; предсборка CourtView
+        # идёт по шагам из общего тика (см. _warm_tick).
+        self.warm = WarmCoordinator(self.asset_source, frame_budget_ms=5.0)
+        self.loader.warm = self.warm
         self.loader.queue_all_assets()
         self.loader.warm_procedural_textures()
         use_arcade_audio()
@@ -77,24 +85,40 @@ class DetectiveGameWindow(arcade.Window):
         # Вьюхи evening/ending/start_menu/raid ставят фьючерсы бумаг/виньеток/обводок,
         # но не имеют on_update — фьючерсы НЕ СОБИРАЛИСЬ, пока показаны эти экраны,
         # и текстуры материализовывались с опозданием на несколько экранов.
-        self._loader_drain_scheduled = False
+        self._warm_scheduled = False
         try:
-            arcade.schedule(self._loader_drain_tick, 1.0 / 30.0)
-            self._loader_drain_scheduled = True
+            arcade.schedule(self._warm_tick, 1.0 / 30.0)
+            self._warm_scheduled = True
         except Exception as exc:
-            logger.warning("global drain schedule: %s", exc)
+            logger.warning("global warm schedule: %s", exc)
 
         self.bus.subscribe("PHASE_CHANGED", self._on_phase_changed)
         self.bus.subscribe("GAME_ENDED", self._on_game_ended)
 
         self.open_loading()
 
-    def _loader_drain_tick(self, _dt: float) -> None:
-        """Дешёвый глобальный тик: собирает готовые фоновые текстуры вне кадра отрисовки."""
+    def _warm_tick(self, _dt: float) -> None:
+        """ЕДИНЫЙ тик прогрева (единственная точка сборки всего отложенного).
+
+        1) главнопоточные задачи WarmCoordinator — в рамках бюджета 5 мс/кадр;
+        2) сбор готовых фоновых текстур лоадера вне кадра отрисовки;
+        3) поэтапная сборка предсобираемого CourtView (страховка, если шаги
+           по какой-то причине не встали в очередь coordinator'а).
+        """
+        try:
+            self.warm.tick()
+        except Exception:
+            pass
         try:
             self.loader.drain_deferred(max_items=1)
         except Exception:
             pass
+        cv = self._court_view
+        if cv is not None and getattr(cv, "warm_state", "ready") == "building":
+            try:
+                cv.warm_step()
+            except Exception:
+                pass
 
     def open_loading(self) -> None:
         """Экран загрузки: греет ассеты, тексты и звук, затем открывает меню."""
@@ -117,6 +141,10 @@ class DetectiveGameWindow(arcade.Window):
         )
 
     def _on_session_ready(self, state: GameState) -> None:
+        # Новая сессия — задачи предсборки старого CourtView больше не актуальны.
+        self.warm.cancel_prefix("court:")
+        self._court_view = None
+        self._court_state_key = None
         self.inter_ctrl = InterrogationController(self.bus, state)
         self.desk_ctrl = DeskAndEveningController(self.bus, state, self.db)
         self._preload_court_textures(state)
@@ -162,6 +190,10 @@ class DetectiveGameWindow(arcade.Window):
             # Переиспользуем предсобранный во время дежурства CourtView (тот же state).
             if self._court_view is not None and self._court_state_key == id(state):
                 self._unschedule_court_prewarm()
+                # Остаток очереди снимаем и достраиваем синхронно ПЕРЕД показом:
+                # экран показывается только полностью собранным.
+                self.warm.cancel_prefix(f"court:{id(self._court_view)}:")
+                self._court_view.finish_warm()
                 self.show_view(self._court_view)
             else:
                 self.show_view(
@@ -252,11 +284,32 @@ class DetectiveGameWindow(arcade.Window):
         if state is None:
             return
         try:
-            self._court_view = CourtView(
-                state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio
+            view = CourtView(
+                state,
+                self.repo,
+                self.loader,
+                self.flow_ctrl,
+                bus=self.bus,
+                audio=self.audio,
+                defer_widgets=True,
             )
+            self._court_view = view
             self._court_state_key = id(state)
-            logger.info("CourtView предсобран вне экрана")
+            # Шаги сборки — в единую очередь coordinator'а: один виджет за кадр,
+            # ни один кадр геймплея не несёт полной сборки экрана.
+            prefix = f"court:{id(view)}:"
+            for i, step in enumerate(view._build_steps):
+
+                def make(_step=step, _view=view, _i=i):
+                    _view._steps_done.add(_i)
+                    _step()
+
+                self.warm.submit_main(prefix + str(i), make)
+            logger.info(
+                "CourtView предсобирается вне экрана по шагам: %s (бюджет %s мс/кадр)",
+                len(view._build_steps),
+                self.warm._budget * 1000,
+            )
         except Exception as exc:
             logger.warning("court prewarm build: %s", exc)
 
@@ -271,10 +324,10 @@ class DetectiveGameWindow(arcade.Window):
     def on_close(self) -> None:
         self._unschedule_duty_warm()
         self._unschedule_court_prewarm()
-        if self._loader_drain_scheduled:
+        if self._warm_scheduled:
             try:
-                arcade.unschedule(self._loader_drain_tick)
-                self._loader_drain_scheduled = False
+                arcade.unschedule(self._warm_tick)
+                self._warm_scheduled = False
             except Exception:
                 pass
         self.audio.shutdown()

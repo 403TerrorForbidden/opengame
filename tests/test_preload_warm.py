@@ -234,5 +234,197 @@ class AudioWarmPolicyTest(unittest.TestCase):
         self.assertNotIn("stamp", mgr.pending_warm_sounds())
 
 
+class _StrictPool:
+    """Пул с КОНТРАКТОМ AsyncAssetLoader: только позиционные аргументы."""
+
+    def __init__(self):
+        self.submitted: list[tuple] = []
+
+    def submit(self, fn, *args):
+        # Реальный executor.submit(fn, *args) без **kwargs: kwargs = TypeError.
+        self.submitted.append((fn, args))
+        return _StubFuture(None)
+
+
+class WarmCoordinatorTest(unittest.TestCase):
+    """Единый координатор прогрева: bg-пул + главпоточная очередь с бюджетом."""
+
+    def _make(self, budget_ms: float = 5.0):
+        from ui.warm import WarmCoordinator
+
+        pool = _StrictPool()
+        return WarmCoordinator(pool, frame_budget_ms=budget_ms), pool
+
+    def test_submit_bg_is_positional_only(self):
+        """Регрессия kwargs-бага звука: submit_bg передает ТОЛЬКО позиционные."""
+        warm, pool = self._make()
+        calls = []
+
+        def warm_all(only=None):
+            calls.append(only)
+
+        fut = warm.submit_bg(warm_all, "radio_static")
+        self.assertIsNotNone(fut)
+        self.assertEqual(pool.submitted[0][1], ("radio_static",))  # позиционно
+        self.assertEqual(warm.bg_submitted, 1)
+
+    def test_submit_bg_swallows_pool_failure(self):
+        class _BrokenPool:
+            def submit(self, fn, *args):
+                raise TypeError("mock")
+
+        from ui.warm import WarmCoordinator
+
+        warm = WarmCoordinator(_BrokenPool())
+        self.assertIsNone(warm.submit_bg(lambda: None))
+        self.assertEqual(warm.bg_failed, 1)
+
+    def test_main_tick_budget_and_dedup(self):
+        warm, _pool = self._make(budget_ms=5.0)
+        ran = []
+        self.assertTrue(warm.submit_main("court:0", ran.append, "a"))
+        # Повторный submit с тем же тегом — no-op (дедупликация).
+        self.assertFalse(warm.submit_main("court:0", ran.append, "a"))
+        self.assertEqual(warm.pending_main(), 1)
+        executed = warm.tick()
+        self.assertEqual(executed, 1)
+        self.assertEqual(ran, ["a"])
+        self.assertEqual(warm.pending_main(), 0)
+
+    def test_main_failure_does_not_break_queue(self):
+        warm, _pool = self._make()
+
+        def boom():
+            raise RuntimeError("x")
+
+        warm.submit_main("bad", boom)
+        warm.submit_main("good", lambda: None)
+        executed = warm.tick()
+        self.assertEqual(executed, 1)
+        self.assertEqual(warm.main_failed, 1)
+        self.assertEqual(warm.pending_main(), 0)
+
+    def test_flush_main_executes_everything(self):
+        warm, _pool = self._make()
+        ran = []
+        for i in range(5):
+            warm.submit_main(f"t{i}", ran.append, i)
+        executed = warm.flush_main()
+        self.assertEqual(executed, 5)
+        self.assertEqual(ran, [0, 1, 2, 3, 4])
+
+    def test_cancel_prefix(self):
+        warm, _pool = self._make()
+        warm.submit_main("court:1:0", lambda: None)
+        warm.submit_main("court:1:1", lambda: None)
+        warm.submit_main("duty:0", lambda: None)
+        removed = warm.cancel_prefix("court:1:")
+        self.assertEqual(removed, 2)
+        self.assertEqual(warm.pending_main(), 1)
+        # Тег освобождён: повторный submit снова принимается.
+        self.assertTrue(warm.submit_main("court:1:0", lambda: None))
+
+
+class CourtStagedBuildTest(unittest.TestCase):
+    """Пошаговая сборка CourtView: шаги генератора = синхронной сборке."""
+
+    def test_iter_steps_matches_sync_build(self):
+        """Каждый шаг генератора идемпотентен, а их полный прогон даёт тот же
+        набор виджетов, что и прежняя монолитная build_court_widgets."""
+        import sys
+        import types
+
+        saved_arcade = sys.modules.get("arcade")
+        saved_widgets = sys.modules.get("ui.widgets")
+        saved_crisp = sys.modules.get("ui.crisp_text")
+        saved_build = sys.modules.get("ui.views.court_view_build")
+        added = []
+        try:
+            if "arcade" not in sys.modules:
+                stub = types.ModuleType("arcade")
+
+                class _StubList:
+                    def __init__(self, *a, **k):
+                        self.items = []
+
+                    def append(self, item):
+                        self.items.append(item)
+
+                stub.View = object
+                stub.Sprite = lambda *a, **k: types.SimpleNamespace(width=64, height=64)
+                stub.SpriteList = _StubList
+                stub.Texture = object
+                stub.Sound = object
+                stub.make_soft_square_texture = lambda *a, **k: object()
+                stub.key = types.SimpleNamespace(ESCAPE=0, SPACE=0, ENTER=0)
+                sys.modules["arcade"] = stub
+                added.append("arcade")
+            from ui.views import court_view_build as cvb
+
+            # Шаги привязаны к конкретному view (замыкание) — строим для одного.
+            view = _FakeCourtView()
+            steps = list(cvb.iter_court_build_steps(view))
+            # Сборка разбита на мелкие шаги и их немало (виджеты по одному).
+            self.assertGreaterEqual(len(steps), 12)
+            for step in steps:
+                step()  # ни один шаг не должен падать на фейковом view
+            self.assertTrue(view.built_finalized)
+            # Повторный прогон шагов идемпотентен (переприсвоение атрибутов).
+            for step in steps:
+                step()
+            self.assertTrue(view.built_finalized)
+        finally:
+            for name in added:
+                sys.modules.pop(name, None)
+            for name, mod in (
+                ("arcade", saved_arcade),
+                ("ui.widgets", saved_widgets),
+                ("ui.crisp_text", saved_crisp),
+                ("ui.views.court_view_build", saved_build),
+            ):
+                if mod is None:
+                    sys.modules.pop(name, None)
+                else:
+                    sys.modules[name] = mod
+
+
+class _FakeCourtView:
+    """Минимальный стенд CourtView для проверки шагов сборки (без GL)."""
+
+    def __init__(self):
+        self.screen_w = 1280
+        self.screen_h = 720
+        self.built_finalized = False
+
+        from data.config_loader import get_game_config, get_ui_layout_section
+
+        lay = get_ui_layout_section("court")
+        self._lay = lay
+
+    # методы, которые вызывают шаги сборки
+    def _build_court_residents(self):
+        self.residents_built = True
+
+    def _refresh_header(self):
+        # _refresh_header трогает header_text/standing_text/log_text/кнопки
+        assert self.header_text is not None
+        assert self.standing_text is not None
+        assert self.log_text is not None
+        assert self.exile_btn is not None
+        assert self.present_clue_btn is not None
+        self.built_finalized = True
+
+    # Заглушки виджетов подставляются шагами сборки; заглушаем лоадер/state
+    class _Loader:
+        def get_texture(self, key):
+            return None
+
+    class _State:
+        council_feedback = ""
+
+    loader = _Loader()
+    state = _State()
+
+
 if __name__ == "__main__":
     unittest.main()

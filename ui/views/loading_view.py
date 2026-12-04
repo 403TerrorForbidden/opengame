@@ -343,8 +343,16 @@ class LoadingView(arcade.View):
             if name in self._audio_submitted:
                 continue
             self._audio_submitted.add(name)
+            # ЕДИНАЯ система прогрева: coordinator принимает ТОЛЬКО позиционные
+            # аргументы (контракт пула). Передача only=kwargs ломала прогрев всех
+            # 16 звуков (submit() got an unexpected keyword argument 'only') и
+            # звук синтезировался на главном потоке при первом play_* = фриз.
+            warm = getattr(self.loader, "warm", None)
             try:
-                self.loader.source.submit(self.audio.warm_all, only=name)
+                if warm is not None:
+                    warm.submit_bg(self.audio.warm_all, name)
+                else:
+                    self.loader.source.submit(self.audio.warm_all, name)
             except Exception as exc:
                 logger.warning("Прогрев звука %s не поставлен в фон: %s", name, exc)
         try:

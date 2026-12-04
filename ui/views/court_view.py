@@ -8,7 +8,8 @@ from core.rules import check_council_standing, get_council_balance, get_trust_ti
 from data.repositories import SceneRepository
 from ui.crisp_text import warm_objects
 from ui.texture_loader import TextureLoader
-from ui.views.court_view_build import build_court_widgets
+from core.logging_config import get_logger
+from ui.views.court_view_build import build_court_widgets, iter_court_build_steps
 from ui.widgets import (
     FONT_BOOK,
     PALETTE,
@@ -20,6 +21,8 @@ from ui.widgets import (
 
 SCREEN_WIDTH = 1280
 SCREEN_HEIGHT = 720
+
+logger = get_logger(__name__)
 
 
 class CourtView(arcade.View):
@@ -33,6 +36,7 @@ class CourtView(arcade.View):
         flow_ctrl: GameFlowController,
         bus: EventBus | None = None,
         audio: AudioManager | None = None,
+        defer_widgets: bool = False,
     ):
         super().__init__()
         self.state = state
@@ -41,9 +45,57 @@ class CourtView(arcade.View):
         self.flow_ctrl = flow_ctrl
         self.bus = bus or flow_ctrl.bus
         self.audio = audio
-        build_court_widgets(self)
+        # ЕДИНАЯ СИСТЕМА ПРОГРЕВА: defer_widgets=True НЕ строит виджеты в __init__
+        # (полная сборка = один тяжёлый кадр посреди геймплея). Вместо этого шаги
+        # собираются генератором и выполняются ПО ОДНОМУ из общего тика прогрева
+        # (main._warm_tick -> warm_state); on_show_view гарантированно достраивает
+        # остаток синхронно (finish_warm).
+        self.warm_state = "building" if defer_widgets else "ready"
+        self._build_steps: list = list(iter_court_build_steps(self)) if defer_widgets else []
+        self._steps_done: set[int] = set()
+        if not defer_widgets:
+            build_court_widgets(self)
+
+    # ------------------------------------------------- поэтапная сборка (прогрев)
+    def warm_step(self) -> bool:
+        """Выполняет ОДИН шаг сборки виджетов. True — сборка завершена.
+
+        Вызывается из общего тика прогрева: максимум один виджет за кадр,
+        поэтому предсборка суда вне экрана не даёт микрозадержек в геймплее.
+        """
+        if self.warm_state != "building":
+            return True
+        pending = [i for i in range(len(self._build_steps)) if i not in self._steps_done]
+        if not pending:
+            self.warm_state = "ready"
+            return True
+        idx = pending[0]
+        self._steps_done.add(idx)  # прогресс гарантирован даже при исключении
+        try:
+            self._build_steps[idx]()
+        except Exception as exc:
+            logger.warning("court build step %s: %s", idx, exc)
+        if len(self._steps_done) == len(self._build_steps):
+            self.warm_state = "ready"
+            return True
+        return False
+
+    def finish_warm(self) -> None:
+        """Синхронно достраивает оставшиеся шаги (худший случай = старое поведение)."""
+        while not self.warm_step():
+            pass
+
+    def _ensure_built(self) -> None:
+        """Гарантирует полную сборку перед показом экрана."""
+        self.finish_warm()
+        if getattr(self, "header_text", None) is None:
+            # критичный шаг не выполнился (ошибка в фоне) — достраиваем с нуля:
+            # все шаги идемпотентны (переприсвоение атрибутов/пересборка списков)
+            build_court_widgets(self)
+            self.warm_state = "ready"
 
     def on_show_view(self) -> None:
+        self._ensure_built()
         self._bindings = [
             ("COUNCIL_CLUE_PRESENTED", self._on_council_verdict),
             ("COUNCIL_CLUE_REJECTED", self._on_council_verdict),
@@ -56,6 +108,10 @@ class CourtView(arcade.View):
         self._build_court_residents()
         self.selected_char_id = None  # выбор прошлого утра не переносится
         self._texts_warm = False
+        # Обратная связь Совета актуальна на момент показа (не прошлого дня).
+        if getattr(self, "feedback_text", None) is not None:
+            self.feedback_text.text = self.state.council_feedback or ""
+            self.feedback_text.color = PALETTE["amber_dial"]
         self._refresh_header()
 
     def on_hide_view(self) -> None:

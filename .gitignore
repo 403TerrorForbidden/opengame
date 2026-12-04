@@ -45,3 +45,11 @@ build/windows/build/
 build/android/bundle/
 build/android/bin/
 .buildozer/
+
+saves/
+
+assets/raw_photo
+assets/raw_props
+assets/props_cutout
+assets/clean_photo
+assets/back

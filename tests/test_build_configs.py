@@ -55,6 +55,30 @@ class WindowsNuitkaBuildTest(unittest.TestCase):
         for d in DEV_ASSET_DIRS:
             self.assertIn(f"assets/{d}/*", wf)
 
+    def test_ci_nuitka_args_have_no_unquoted_spaces(self):
+        """Регрессия v1.0.2: PowerShell рвёт '--flag=значение с пробелами' на
+        несколько токенов -> Nuitka видит много позиционных аргументов и падает
+        (FATAL: specify only one positional argument). В CI допустимы только
+        аргументы без пробелов вне кавычек; значения с пробелами — только в
+        локальном скрипте (subprocess-список).
+        """
+        wf_text = (REPO / ".github/workflows/build.yml").read_text(encoding="utf-8")
+        in_compile = False
+        for line in wf_text.splitlines():
+            if "python -m nuitka" in line:
+                in_compile = True
+                continue
+            if not in_compile:
+                continue
+            stripped = line.strip().rstrip("`").strip()
+            if stripped == "main.py":
+                break
+            for token in stripped.split():
+                if token.startswith("--"):
+                    self.assertNotIn(
+                        " ", token, f"аргумент с пробелом без кавычек в CI: {token!r}"
+                    )
+
 
 class AndroidCIWorkflowTest(unittest.TestCase):
     def setUp(self):
@@ -84,6 +108,11 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn("package.name = zarya12", self.spec)
         self.assertIn("source.main = main.py", self.spec)
         self.assertIn("orientation = landscape", self.spec)
+
+    def test_sdk_licenses_auto_accepted(self):
+        """Регрессия v1.0.2: без accept_license buildozer не ставит build-tools
+        (aidl) и падает с 'Aidl not found'."""
+        self.assertIn("android.accept_license = True", self.spec)
 
     def test_immersive_game_mode(self):
         """Полноэкранный игровой режим: без статус-бара и без микро-окна."""

@@ -46,6 +46,9 @@ android.archs = arm64-v8a
 android.api = 34
 android.minapi = 26
 android.ndk_api = 26
+# CI: автоматически принимать лицензии SDK — иначе buildozer не ставит
+# build-tools (aidl) и падает с 'Aidl not found'.
+android.accept_license = True
 
 # Тёмный пресплаш под стиль игры.
 presplash.color = #1a1610

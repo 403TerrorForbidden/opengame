@@ -109,9 +109,15 @@ class MorningReportView(arcade.View):
         p_btn = lay.get("page_btn", [155, 20, 270, 42])
         n_btn = lay.get("next_btn", [460, 20, 390, 42])
 
+        # Виньетка: только из кэша; если ещё не готова — фоновой рендер.
+        # Синхронная генерация 1280x720 здесь давала фриз при переходе в Совет.
         self.lamp_tex = (
-            loader.get_lamp_vignette_texture(self.screen_w, self.screen_h) if loader else None
+            loader.get_cached_lamp_vignette_texture(self.screen_w, self.screen_h)
+            if loader
+            else None
         )
+        if loader and self.lamp_tex is None:
+            loader.request_lamp_vignette_texture(self.screen_w, self.screen_h)
         self.paper_tex = (
             loader.get_cached_soviet_paper_texture(
                 self.paper_rect[2], self.paper_rect[3], "paper"
@@ -368,6 +374,10 @@ class MorningReportView(arcade.View):
             if self.paper_tex is None:
                 self.paper_tex = self.loader.get_cached_soviet_paper_texture(
                     self.paper_rect[2], self.paper_rect[3], "paper"
+                )
+            if self.lamp_tex is None:
+                self.lamp_tex = self.loader.get_cached_lamp_vignette_texture(
+                    self.screen_w, self.screen_h
                 )
             self.loader.drain_deferred(max_items=2)
         if not self._texts_warm:

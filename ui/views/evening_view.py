@@ -382,10 +382,16 @@ class EveningView(arcade.View):
 
     def on_draw(self) -> None:
         self.clear()
-        arcade.draw_texture_rect(
-            self.lamp_tex,
-            arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w, self.screen_h),
-        )
+        if self.lamp_tex is None and self.loader is not None:
+            # Фоновый рендер виньетки мог завершиться — подхватываем без генерации в кадре.
+            self.lamp_tex = self.loader.get_cached_lamp_vignette_texture(
+                self.screen_w, self.screen_h
+            )
+        if self.lamp_tex is not None:
+            arcade.draw_texture_rect(
+                self.lamp_tex,
+                arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w, self.screen_h),
+            )
 
         arcade.draw_lrbt_rectangle_filled(
             0, self.screen_w, self.screen_h - 44, self.screen_h, (22, 18, 14, 246)

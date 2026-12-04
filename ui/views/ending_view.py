@@ -41,6 +41,7 @@ class EndingView(arcade.View):
         super().__init__()
         self.state = state
         self.on_return_menu = on_return_menu
+        self.loader = loader  # нужен для подхвата фоновых текстур в on_draw
 
         scr = get_game_config().get("screen", {})
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
@@ -59,13 +60,15 @@ class EndingView(arcade.View):
         self.photo_frame = (int(pf[0]), int(pf[1]), int(pf[2]), int(pf[3]))
         self.seal_pos = (int(se_pos[0]), int(se_pos[1]))
 
+        # Бумага только из кэша; если не готова — фоновым рендером (без фриза перехода).
+        self._paper_size = (self.screen_w - self.margin * 2, self.screen_h - self.margin * 2)
         self.paper_tex = (
-            loader.get_soviet_paper_texture(
-                self.screen_w - self.margin * 2, self.screen_h - self.margin * 2, tone="paper"
-            )
+            loader.get_cached_soviet_paper_texture(*self._paper_size, tone="paper")
             if loader
             else None
         )
+        if loader and self.paper_tex is None:
+            loader.request_soviet_paper_texture(*self._paper_size, tone="paper")
         self.seal_tex = loader.get_svg_wax_seal(106) if loader else None
         self.ending_tex = resolve_ending_texture(loader, state.ending_code)
         self.sheet_mode = "roles"  # "roles" | "arcs"
@@ -385,6 +388,11 @@ class EndingView(arcade.View):
 
     def on_draw(self) -> None:
         self.clear()
+        if self.paper_tex is None and self.loader is not None:
+            # Фоновый рендер бумаги мог завершиться — подхватываем без генерации в кадре.
+            self.paper_tex = self.loader.get_cached_soviet_paper_texture(
+                *self._paper_size, tone="paper"
+            )
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, PALETTE["panel_dark"])
 
         margin = self.margin

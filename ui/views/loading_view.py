@@ -194,8 +194,8 @@ class LoadingView(arcade.View):
                 self._audio_names = []
         self._audio_total = len(self._audio_names)
         self._audio_done = 0
-        self._audio_per_frame = 2
         self._audio_primed = False
+        self._audio_submitted: set[str] = set()
 
         cx, cy = self.w // 2, self.h // 2
         self.caption = CrispText(
@@ -329,20 +329,30 @@ class LoadingView(arcade.View):
             self._warm_per_frame -= 1
 
     def _audio_step(self) -> None:
-        """Прогревает по _audio_per_frame звуков за кадр, затем праймит драйвер."""
+        """Синтез/декод всех звуков — в фоновый пул лоадера (вне кадра).
+
+        Раньше warm_all() вызывался синхронно на главном потоке по 2 звука за кадр:
+        генерация numpy-синтеза (12-16 с @ 22050 Гц) + запись WAV + декод pyglet
+        давали подфризы кадров экрана загрузки. Теперь пул делает это сам, а здесь
+        только честный прогресс и прайм драйвера, когда всё уже в кэше.
+        """
         if self.audio is None:
             self._audio_primed = True
             return
-        for _ in range(self._audio_per_frame):
-            if not self._audio_names:
-                break
-            name = self._audio_names.pop(0)
+        for name in self._audio_names:
+            if name in self._audio_submitted:
+                continue
+            self._audio_submitted.add(name)
             try:
-                self.audio.warm_all(only=name)
+                self.loader.source.submit(self.audio.warm_all, only=name)
             except Exception as exc:
-                logger.warning("Прогрев звука %s не удался: %s", name, exc)
-            self._audio_done += 1
-        if not self._audio_names and not self._audio_primed:
+                logger.warning("Прогрев звука %s не поставлен в фон: %s", name, exc)
+        try:
+            pending = self.audio.pending_warm_sounds()
+        except Exception:
+            pending = []
+        self._audio_done = max(self._audio_done, self._audio_total - len(pending))
+        if not pending and not self._audio_primed:
             try:
                 self.audio.prime_audio_driver()
             except Exception as exc:
@@ -370,7 +380,7 @@ class LoadingView(arcade.View):
             status = f"загрузка в видеопамять: {self._gpu_done}/{self._gpu_total}"
         if self._warm_idx < text_total:
             status = f"тексты отпечатаны: {self._warmed_count}/{text_total}"
-        if self._audio_names:
+        if self._audio_done < self._audio_total:
             status = f"звук: {self._audio_done}/{self._audio_total}"
         elif self._audio_total and not self._audio_primed:
             status = "настройка звука..."

@@ -74,12 +74,19 @@ class NightRaidView(arcade.View):
 
         self.audio.play_music("night_ambient", volume=0.48)
         self.audio.play_sfx("ritual_drone", volume=0.35)
-        self.lamp_tex = loader.get_lamp_vignette_texture(self.screen_w, self.screen_h)
+        # Виньетка/бумага только из кэша; если не готовы — фоновым рендером.
+        self.lamp_tex = loader.get_cached_lamp_vignette_texture(self.screen_w, self.screen_h)
+        if self.lamp_tex is None:
+            loader.request_lamp_vignette_texture(self.screen_w, self.screen_h)
         self.raid_bg_tex = loader.get_texture("desk_ready/raid_bg.png")
         self.raid_mill_tex = loader.get_texture("desk_ready/raid_mill.png")
-        self.paper_tex = loader.get_soviet_paper_texture(
+        self.paper_tex = loader.get_cached_soviet_paper_texture(
             self.paper_rect[2], max(200, self.paper_rect[3] - 30), tone="paper"
         )
+        if self.paper_tex is None:
+            loader.request_soviet_paper_texture(
+                self.paper_rect[2], max(200, self.paper_rect[3] - 30), tone="paper"
+            )
         self.ink_stamp = InkStampEffect(self.screen_w, self.screen_h)
         self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
         self._elapsed = 0.0
@@ -335,6 +342,17 @@ class NightRaidView(arcade.View):
         if self._muzzle_flash > 0.0:
             self._muzzle_flash = max(0.0, self._muzzle_flash - delta_time)
         self.ink_stamp.update(delta_time)
+        if self.loader is not None:
+            # Подхват фоновых виньетки/бумаги без генерации в кадре + глобальный drain.
+            if self.lamp_tex is None:
+                self.lamp_tex = self.loader.get_cached_lamp_vignette_texture(
+                    self.screen_w, self.screen_h
+                )
+            if self.paper_tex is None:
+                self.paper_tex = self.loader.get_cached_soviet_paper_texture(
+                    self.paper_rect[2], max(200, self.paper_rect[3] - 30), tone="paper"
+                )
+            self.loader.drain_deferred(max_items=2)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         for b in self.stage_buttons:
@@ -377,7 +395,7 @@ class NightRaidView(arcade.View):
                 self.raid_bg_tex,
                 arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w, self.screen_h),
             )
-        else:
+        elif self.lamp_tex is not None:
             arcade.draw_texture_rect(
                 self.lamp_tex,
                 arcade.XYWH(self.screen_w // 2, self.screen_h // 2, self.screen_w, self.screen_h),

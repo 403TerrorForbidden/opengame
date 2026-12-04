@@ -107,6 +107,11 @@ class StartMenuView(arcade.View):
     def on_update(self, dt: float) -> None:
         if not self._texts_warm:
             self._texts_warm = warm_objects(self, budget_ms=5.0)
+        if self.paper_tex is None and self.loader is not None:
+            # Фоновый рендер бумаги мог завершиться — подхватываем без генерации в кадре.
+            self.paper_tex = self.loader.get_cached_soviet_paper_texture(
+                *self._paper_size, tone="paper"
+            )
         if self._voice_thread is None or self._voice_thread.is_alive():
             return
         self._voice_thread = None

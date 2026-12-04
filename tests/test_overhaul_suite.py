@@ -880,6 +880,12 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_lamp_vignette_texture(self, *_a, **_kw):
                     return None
 
+                def get_cached_lamp_vignette_texture(self, *_a, **_kw):
+                    return None
+
+                def request_lamp_vignette_texture(self, *_a, **_kw):
+                    return False
+
                 def get_gunsmoke_puff_texture(self, *_a, **_kw):
                     return None
 
@@ -1161,8 +1167,12 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_cached_contour(self, *_a, **_kw): return None
                 def queue_gpu_warm(self, *_a, **_kw): return None
                 def drain_deferred(self, *_a, **_kw): return 0
+                def get_cached_lamp_vignette_texture(self, *_a, **_kw): return None
+                def request_lamp_vignette_texture(self, *_a, **_kw): return False
                 def get_lamp_vignette_texture(self, *_a, **_kw): return None
                 def get_bullets_prop_texture(self, *_a, **_kw): return None
+                def request_soviet_paper_texture(self, *_a, **_kw): return False
+                def get_cached_soviet_paper_texture(self, *_a, **_kw): return None
                 def get_soviet_paper_texture(self, *_a, **_kw): return None
                 def get_svg_soviet_emblem(self, *_a, **_kw): return None
                 def get_svg_wax_seal(self, *_a, **_kw): return None
@@ -1453,7 +1463,11 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_texture(self, *_a, **_kw): return None
                 asset_dir = ROOT_DIR / "assets"
                 def get_court_character_texture(self, *_a, **_kw): return None
+                def get_cached_lamp_vignette_texture(self, *_a, **_kw): return None
+                def request_lamp_vignette_texture(self, *_a, **_kw): return False
                 def get_lamp_vignette_texture(self, *_a, **_kw): return None
+                def request_soviet_paper_texture(self, *_a, **_kw): return False
+                def get_cached_soviet_paper_texture(self, *_a, **_kw): return None
                 def get_soviet_paper_texture(self, *_a, **_kw): return None
                 def get_svg_soviet_emblem(self, *_a, **_kw): return None
                 def get_svg_wax_seal(self, *_a, **_kw): return None
@@ -1808,9 +1822,13 @@ class OverhaulGameTests(unittest.TestCase):
                 def get_cached_contour(self, *_a, **_kw): return None
                 def queue_gpu_warm(self, *_a, **_kw): return None
                 def drain_deferred(self, *_a, **_kw): return 0
+                def get_cached_lamp_vignette_texture(self, *_a, **_kw): return None
+                def request_lamp_vignette_texture(self, *_a, **_kw): return False
                 def get_lamp_vignette_texture(self, *_a, **_kw): return None
                 def get_gunsmoke_puff_texture(self, *_a, **_kw): return None
                 def get_bullets_prop_texture(self, *_a, **_kw): return None
+                def request_soviet_paper_texture(self, *_a, **_kw): return False
+                def get_cached_soviet_paper_texture(self, *_a, **_kw): return None
                 def get_soviet_paper_texture(self, *_a, **_kw): return None
                 def get_svg_soviet_emblem(self, *_a, **_kw): return None
                 def get_svg_wax_seal(self, *_a, **_kw): return None

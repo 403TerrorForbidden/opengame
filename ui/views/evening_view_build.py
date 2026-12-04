@@ -46,7 +46,10 @@ def build_evening_widgets(view) -> None:
     view.calendar_pos = (int(cal_p[0]), int(cal_p[1]))
 
     view.audio.play_music("night_ambient", volume=0.4)
-    view.lamp_tex = view.loader.get_lamp_vignette_texture(view.screen_w, view.screen_h)
+    # Виньетка только из кэша; если не готова — фоновым рендером (без фриза перехода).
+    view.lamp_tex = view.loader.get_cached_lamp_vignette_texture(view.screen_w, view.screen_h)
+    if view.lamp_tex is None:
+        view.loader.request_lamp_vignette_texture(view.screen_w, view.screen_h)
 
     view.selected_cid: str | None = None
     view.radio_overlay: RadioSwitchboardOverlay | None = None

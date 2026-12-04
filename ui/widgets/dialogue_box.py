@@ -290,6 +290,10 @@ class InkStampEffect:
         self.color = PALETTE["baize_hover"] if is_positive else PALETTE["stamp_red"]
         self.timer = self.duration
         self._text.text = self.label
+        # Фиксируем ПОЛНУЮ альфу один раз: текстура рендерится в кэш ровно один раз
+        # (и переиспользуется между вызовами того же текста). Появление/затухание
+        # делаем draw-параметром alpha в draw_with_alpha — без кадрового перерендера.
+        self._text.color = (*self.color, 255)
 
     def update(self, dt: float) -> None:
         if self.timer > 0:
@@ -305,5 +309,8 @@ class InkStampEffect:
         arcade.draw_lrbt_rectangle_filled(x0, x1, y0, y1, (*PALETTE["paper"], min(240, alpha)))
         arcade.draw_lrbt_rectangle_outline(x0, x1, y0, y1, (*self.color, alpha), 3)
         arcade.draw_lrbt_rectangle_outline(x0 + 4, x1 - 4, y0 + 4, y1 - 4, (*self.color, alpha), 1)
-        self._text.color = (*self.color, alpha)
-        self._text.draw()
+        # Раньше: self._text.color = (*self.color, alpha) каждый кадр -> сигнатура
+        # текстуры менялась на каждом кадре (~81 кадр) -> полный PIL-перерендер +
+        # новая текстура + заливка в атлас КАЖДЫЙ кадр (~1.35 с) -> фризы и
+        # ускоренный рост атласа с его передвоениями.
+        self._text.draw_with_alpha(alpha)

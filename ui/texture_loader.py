@@ -243,14 +243,26 @@ class TextureLoader:
                 total -= 1
         return done, max(total, done)
 
+    @staticmethod
+    def _default_atlas():
+        """GPU-атлас окна (None в headless/тестах).
+
+        ВАЖНО: у модуля arcade в 3.3.3 НЕТ атрибута ctx (обращение к нему вызывает
+        AttributeError). Единственный корректный доступ — arcade.get_window().ctx.default_atlas.
+        Раньше здесь стоял сломанный аксессор (getattr по несуществующему атрибуту модуля) —
+        он всегда возвращал None и весь GPU-прогрев был молчаливым no-op: каждая первая
+        отрисовка текстуры выполняла загрузку в видеопамять прямо в кадре
+        (микрофризы по всей игре).
+        """
+        try:
+            return arcade.get_window().ctx.default_atlas
+        except Exception:
+            return None
+
     def gpu_warm_step(self, max_items: int = 6) -> tuple[int, int]:
         """Пошагово заливает готовые текстуры в GPU-атлас (устраняет фризы первого показа)."""
-        ctx = getattr(arcade, "ctx", None)
-        if ctx is None:
-            return 0, 0
-        try:
-            atlas = ctx.default_atlas
-        except Exception:
+        atlas = self._default_atlas()
+        if atlas is None:
             return 0, 0
         keys = [key for key, tex in self._textures.items() if key not in self._gpu_done]
         total = len(self._gpu_done) + len(keys)
@@ -272,12 +284,8 @@ class TextureLoader:
 
     def gpu_warm_textures(self, textures: list[arcade.Texture]) -> int:
         """Прогревает конкретный список текстур в GPU-атласе (ауры, пропсы, процедурные)."""
-        ctx = getattr(arcade, "ctx", None)
-        if ctx is None:
-            return 0
-        try:
-            atlas = ctx.default_atlas
-        except Exception:
+        atlas = self._default_atlas()
+        if atlas is None:
             return 0
         warmed = 0
         for tex in textures:
@@ -538,6 +546,9 @@ class TextureLoader:
         while self._gpu_warm_queue and processed < max_items:
             tex = self._gpu_warm_queue.popleft()
             self.gpu_warm_textures([tex])
+            # Снимаем id из _gpu_warm_queued: иначе после сборки мусора id может
+            # быть переиспользован новой текстурой и прогрев для неё «заглохнет».
+            self._gpu_warm_queued.discard(id(tex))
             processed += 1
         return processed
 

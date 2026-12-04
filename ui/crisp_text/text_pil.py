@@ -375,6 +375,31 @@ class CrispTextPil:
             return entry[0]
         return None
 
+    def draw_with_alpha(self, alpha: int) -> None:
+        """Рисует кэшированную текстуру с заданной альфой (draw-параметр), без перерендера.
+
+        В отличие от установки self.color = (..., изменяющаяся_альфа) каждый кадр —
+        здесь сигнатура текстуры не меняется, поэтому нет полного PIL-перерендера
+        и новой заливки в атлас на каждый кадр.
+        """
+        if not self._display_text or arcade is None:
+            return
+        alpha = int(alpha)
+        if alpha <= 0:
+            return
+        tex, lw, lh = self._get_cached_texture()
+        if tex is None or lw <= 0 or lh <= 0:
+            return
+        left, bottom = self._anchor_left_bottom(lw, lh)
+        rect = arcade.XYWH(left + lw / 2.0, bottom + lh / 2.0, lw, lh)
+        params = _get_draw_rect_params()
+        kwargs: dict[str, Any] = {}
+        if "alpha" in params:
+            kwargs["alpha"] = alpha
+        if "pixelated" in params and _get_pixel_ratio() <= 1.05:
+            kwargs["pixelated"] = True
+        arcade.draw_texture_rect(tex, rect, **kwargs)
+
     def _get_cached_texture(self) -> tuple[Any, int, int]:
         if not self._display_text or arcade is None or Image is None:
             return None, 0, 0

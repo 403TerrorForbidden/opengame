@@ -64,7 +64,10 @@ cd build/android && buildozer -v android debug
   (`main.py`, `core/`, `ui/`, `controllers/`, `data/`, `assets/` без dev-фоток) —
   APK получается ~25–30 МБ вместо ~120 МБ.
 - `buildozer.spec` (`source.dir=bundle`) указывает entry `main.py` — тот же код,
-  что и на ПК, отдельная Android-ветка не нужна.
+  что и на ПК, отдельная Android-ветка не нужна. Игровой режим: **immersive
+  fullscreen** (статус-бар с временем/батарейкой скрыт, выезжает свайпом от
+  края), landscape, запрет делённого экрана (не «микро-окно»), экран не гаснет
+  (wakelock), Android 8.0+ (API 26).
 - p4a распаковывает исходники в **private-каталог приложения** (доступен на
   запись), поэтому SQLite (`data/game.db`) и `saves/` работают без правок кода.
 - Разрешения не запрашиваются: игра пишет только в свой private-каталог.

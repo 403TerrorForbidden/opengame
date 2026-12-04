@@ -85,6 +85,12 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn("source.main = main.py", self.spec)
         self.assertIn("orientation = landscape", self.spec)
 
+    def test_immersive_game_mode(self):
+        """Полноэкранный игровой режим: без статус-бара и без микро-окна."""
+        self.assertIn("android.immersion_mode = True", self.spec)
+        self.assertIn("android.resizeable_activity = False", self.spec)
+        self.assertIn("android.wakelock = True", self.spec)
+
     def test_requirements_cover_runtime_deps_without_resvg(self):
         reqs_line = next(l for l in self.spec.splitlines() if l.startswith("requirements"))
         for pkg in ("python3", "numpy", "pillow", "pyglet", "arcade"):

@@ -29,6 +29,15 @@ requirements = python3,numpy,pillow,pyglet,arcade
 orientation = landscape
 fullscreen = 1
 
+# === ПОЛНОЭКРАННЫЙ ИГРОВОЙ РЕЖИМ ===
+# Immersive sticky: статус-бар (время, батарейка, сеть) и системные кнопки
+# скрываются, выезжают только свайпом от края — игра открывается «как игра».
+android.immersion_mode = True
+# Запрет делённого экрана/свертывания в окно — не «микро-окошко».
+android.resizeable_activity = False
+# Экран не гаснет во время игры.
+android.wakelock = True
+
 # Игра пишет только в свой private-каталог (SQLite data/game.db, saves/) —
 # разрешения не нужны.
 android.permissions =

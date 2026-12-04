@@ -40,7 +40,11 @@ class DetectiveGameWindow(arcade.Window):
     def __init__(self):
         super().__init__(SCREEN_WIDTH, SCREEN_HEIGHT, SCREEN_TITLE)
         try:
-            arcade.ctx.atlas_size = (4096, 4096)
+            # ВАЖНО: arcade.ctx НЕ существует в arcade 3.3.3 — корректный доступ через self.ctx.
+            # Раньше это молча падало в except и атлас оставался 512x512 с auto_resize
+            # (периодические фризы-передвоения атласа прямо в геймплее).
+            # default_atlas создаётся лениво, поэтому задать размер нужно ДО первого обращения.
+            self.ctx.atlas_size = (4096, 4096)
         except Exception:
             pass
         self.root_dir = Path(__file__).resolve().parent

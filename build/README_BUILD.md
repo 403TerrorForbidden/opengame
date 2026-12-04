@@ -1,0 +1,84 @@
+# Сборка игры «Свидетели Колобка — Совхоз «Заря-12» (1986)»
+
+## Windows (Nuitka)
+
+### CI (автоматически)
+
+Workflow `.github/workflows/build.yml`:
+- **вручную**: вкладка Actions → «Build Detective Game (Nuitka Standalone)» → Run workflow;
+- **релиз**: пуш тега `v*` (например `git tag v1.0.0 && git push origin v1.0.0`) → соберётся и приложится zip к GitHub Release.
+
+### Локально (на Windows)
+
+```bat
+pip install -r requirements.txt nuitka ordered-set
+build\windows\build_windows.bat
+```
+
+Результат: `dist\DetectiveGame\` — запуск `DetectiveGame.exe`. Опции:
+- `--onefile` — один exe (проще раздавать, но старт медленнее — распаковка);
+- `--console` — оставить консоль для отладки;
+- `--clean` — пересобрать `dist/` с нуля.
+
+### Что делает сборка с ассетами
+
+- Включает `assets/` целиком, **кроме dev-исходников** (`clean_photo`, `raw_photo`,
+  `raw_props`, `back` — их использует только `dev_tools`, ~85 МБ экономии).
+- Включает данные движка (`--include-package-data arcade/pyglet`) — встроенные
+  шрифты и шейдеры arcade, без них игра не стартует.
+- SQLite (`data/game.db`) и `saves/` создаются в папке сборки при первом запуске —
+  бандлить их не нужно.
+
+## Android (pyglet / python-for-android)
+
+**Статус: экспериментально.** arcade 3.3.3 работает поверх pyglet 2.x, а у pyglet
+Android-бэкенд (EGL/GLES, pyjnius) помечен как experimental. Базовая сборка
+собирается и запускается, но возможны шершавости:
+
+- **Графика**: нужен GLES 3.0+ (любой телефон после ~2016).
+- **Звук**: pyglet-media на Android ограничен; AudioManager синтезирует звуки
+  сам (numpy→WAV), возможны задержки первого воспроизведения.
+- **SVG**: `resvg_py` (Rust) под Android не собирается — печати/эмблемы рендерятся
+  процедурным fallback'ом, на игру не влияет.
+
+### Как собрать
+
+На Linux/WSL2/macOS:
+
+```bash
+pip install buildozer cython==0.29.36
+bash build/android/build_apk.sh          # или вручную:
+python build/android/prepare_bundle.py --clean
+cd build/android && buildozer -v android debug
+```
+
+Готовый APK: `build/android/bin/zarya12-*.apk`. Установка: `buildozer android deploy run logcat` или вручную `adb install`.
+
+### Как это устроено
+
+- `prepare_bundle.py` копирует в `build/android/bundle/` только рантайм
+  (`main.py`, `core/`, `ui/`, `controllers/`, `data/`, `assets/` без dev-фоток) —
+  APK получается ~25–30 МБ вместо ~120 МБ.
+- `buildozer.spec` (`source.dir=bundle`) указывает entry `main.py` — тот же код,
+  что и на ПК, отдельная Android-ветка не нужна.
+- p4a распаковывает исходники в **private-каталог приложения** (доступен на
+  запись), поэтому SQLite (`data/game.db`) и `saves/` работают без правок кода.
+- Разрешения не запрашиваются: игра пишет только в свой private-каталог.
+
+### Требования к сборочной машине
+
+- JDK 17, ~10 ГБ диска под Android SDK/NDK (buildozer скачает сам), первый билд
+  20–60 мин, последующие — 2–5 мин (кэш).
+- Под Windows собирайте в WSL2 (или GitHub Actions runner `ubuntu-latest`).
+
+## Что где лежит
+
+```
+build/
+  windows/build_windows.py     — локальная Nuitka-сборка (флаги = CI)
+  windows/build_windows.bat    — обёртка для cmd
+  android/buildozer.spec       — конфиг p4a (title, пакеты, ориентация)
+  android/prepare_bundle.py    — staging рантайма в bundle/
+  android/build_apk.sh         — prepare + buildozer одной командой
+.github/workflows/build.yml    — CI: Windows standalone (ручной/по тегу v*)
+```

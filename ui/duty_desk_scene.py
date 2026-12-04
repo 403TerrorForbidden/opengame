@@ -404,6 +404,10 @@ class DutyDeskScene:
     def update(self, dt: float) -> None:
         if not self._ready:
             return
+        # Клампим dt: после любого подлагивания (декод текстуры, GC, ОС) кадр приходит
+        # с большим dt, и без клампа exp-лерп даёт min(1.0, dt*7.5)=1.0 — персонаж
+        # мгновенно телепортируется к цели (выглядит как «спавн без выезда»).
+        dt = min(dt, 1 / 30.0)
         diff = self.visitor_goal_y - self.visitor_cur_y
         if abs(diff) > 0.5:
             self.visitor_cur_y += diff * min(1.0, dt * 7.5)

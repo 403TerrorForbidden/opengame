@@ -191,6 +191,14 @@ class CourtView(arcade.View):
             sp.center_y = float(cfg.get("y", 360))
             self.char_sprites.append(sp)
             self.resident_slots.append((ch.char_id, sp))
+            # Прогрев аур-обводки заранее: иначе при первом клике обводка ставится
+            # в фоновую генерацию и появляется с задержкой в несколько кадров.
+            self.loader.request_contour_highlight_texture(
+                sp.texture,
+                f"court:{ch.char_id}:{id(sp.texture)}",
+                color=(232, 178, 84, 240),
+                width=4,
+            )
             used_ids.add(ch.char_id)
 
     def _open_clue_choice(self, matching: list[Clue]) -> None:

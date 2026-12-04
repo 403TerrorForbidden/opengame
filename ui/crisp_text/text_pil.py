@@ -368,6 +368,13 @@ class CrispTextPil:
         self._get_cached_texture()
         return True
 
+    def cached_texture(self):
+        """Готовая arcade.Texture текущего текста (для GPU-прогрева) или None."""
+        entry = self._cached_entry
+        if entry and entry[0] is not None:
+            return entry[0]
+        return None
+
     def _get_cached_texture(self) -> tuple[Any, int, int]:
         if not self._display_text or arcade is None or Image is None:
             return None, 0, 0

@@ -100,6 +100,36 @@ def handle_arc_topic(
             txt = f"{txt}\n\n{psy_txt}"
         return DialogueTurn(speaker_name=v.name, text=txt, emotion="happy", speaker_id=v.char_id)
 
+    # stage >= 3: арка уже завершена — повторно диллемму НЕ предлагаем,
+    # иначе игрок мог бы переиграть выбор (помощь <-> протокол) задним числом.
+    if stage >= 3:
+        if v.arc_outcome == "helped":
+            return DialogueTurn(
+                speaker_name=v.name,
+                text=(
+                    f"Мы с тобой в расчёте, товарищ уполномоченный. Всё, что я обещал(а), — "
+                    f"обещал(а) всерьёз. Больше о том разговоре при чужих — ни слова."
+                ),
+                emotion="happy",
+                speaker_id=v.char_id,
+            )
+        if v.arc_outcome == "exposed":
+            return DialogueTurn(
+                speaker_name=v.name,
+                text=(
+                    "Ты свою выгоду из меня выжал(а). Что ещё осталось — смотрите в протоколе. "
+                    "По душам мы больше не поговорим."
+                ),
+                emotion="angry",
+                speaker_id=v.char_id,
+            )
+        return DialogueTurn(
+            speaker_name=v.name,
+            text="Об этом разговоре мы уже всё сказали друг другу.",
+            emotion="neutral",
+            speaker_id=v.char_id,
+        )
+
     # stage >= 2 -> Развязка личной арки с моральным/служебным выбором!
     dilemma = arc["dilemma"]
     txt = arc["stages"][3]

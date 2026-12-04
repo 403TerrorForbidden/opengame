@@ -56,6 +56,26 @@ class WindowsNuitkaBuildTest(unittest.TestCase):
             self.assertIn(f"assets/{d}/*", wf)
 
 
+class AndroidCIWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.wf = (REPO / ".github/workflows/build-android.yml").read_text(encoding="utf-8")
+
+    def test_manual_and_tag_triggers(self):
+        self.assertIn("workflow_dispatch:", self.wf)
+        self.assertIn('tags:\n      - "v*"', self.wf)
+
+    def test_pipeline_stages_present(self):
+        for needle in (
+            "prepare_bundle.py --clean",
+            "buildozer -v android debug",
+            "build/android/bin/*.apk",
+        ):
+            self.assertIn(needle, self.wf)
+
+    def test_uses_spec_from_repo(self):
+        self.assertIn("working-directory: build/android", self.wf)
+
+
 class AndroidBuildTest(unittest.TestCase):
     def setUp(self):
         self.spec = (REPO / "build/android/buildozer.spec").read_text(encoding="utf-8")
@@ -64,6 +84,12 @@ class AndroidBuildTest(unittest.TestCase):
         self.assertIn("package.name = zarya12", self.spec)
         self.assertIn("source.main = main.py", self.spec)
         self.assertIn("orientation = landscape", self.spec)
+
+    def test_immersive_game_mode(self):
+        """Полноэкранный игровой режим: без статус-бара и без микро-окна."""
+        self.assertIn("android.immersion_mode = True", self.spec)
+        self.assertIn("android.resizeable_activity = False", self.spec)
+        self.assertIn("android.wakelock = True", self.spec)
 
     def test_requirements_cover_runtime_deps_without_resvg(self):
         reqs_line = next(l for l in self.spec.splitlines() if l.startswith("requirements"))

@@ -41,9 +41,13 @@ Android-бэкенд (EGL/GLES, pyjnius) помечен как experimental. Б�
 - **SVG**: `resvg_py` (Rust) под Android не собирается — печати/эмблемы рендерятся
   процедурным fallback'ом, на игру не влияет.
 
-### Как собрать
+### Как собрать — GitHub Actions (без ничего устанавливать)
 
-На Linux/WSL2/macOS:
+1. Workflow `.github/workflows/build-android.yml`: вкладка **Actions → «Build Android APK (pyglet/p4a)» → Run workflow** (после мерджа PR).
+2. Первый запуск ~30–60 мин (скачивает Android SDK/NDK, кэшируется), далее быстрее.
+3. Забери APK в артефактах джобы (`Zarya12-Android-debug`). Пуш тега `v*` автоматически приложит APK к GitHub Release.
+
+### Как собрать — локально (Linux/WSL2/macOS)
 
 ```bash
 pip install buildozer cython==0.29.36
@@ -60,7 +64,10 @@ cd build/android && buildozer -v android debug
   (`main.py`, `core/`, `ui/`, `controllers/`, `data/`, `assets/` без dev-фоток) —
   APK получается ~25–30 МБ вместо ~120 МБ.
 - `buildozer.spec` (`source.dir=bundle`) указывает entry `main.py` — тот же код,
-  что и на ПК, отдельная Android-ветка не нужна.
+  что и на ПК, отдельная Android-ветка не нужна. Игровой режим: **immersive
+  fullscreen** (статус-бар с временем/батарейкой скрыт, выезжает свайпом от
+  края), landscape, запрет делённого экрана (не «микро-окно»), экран не гаснет
+  (wakelock), Android 8.0+ (API 26).
 - p4a распаковывает исходники в **private-каталог приложения** (доступен на
   запись), поэтому SQLite (`data/game.db`) и `saves/` работают без правок кода.
 - Разрешения не запрашиваются: игра пишет только в свой private-каталог.
@@ -80,5 +87,6 @@ build/
   android/buildozer.spec       — конфиг p4a (title, пакеты, ориентация)
   android/prepare_bundle.py    — staging рантайма в bundle/
   android/build_apk.sh         — prepare + buildozer одной командой
-.github/workflows/build.yml    — CI: Windows standalone (ручной/по тегу v*)
+.github/workflows/build.yml         — CI: Windows standalone (ручной/по тегу v*)
+.github/workflows/build-android.yml — CI: Android APK (ручной/по тегу v*)
 ```

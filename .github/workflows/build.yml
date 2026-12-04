@@ -56,7 +56,6 @@ jobs:
             --noinclude-data-files=assets/raw_photo/* `
             --noinclude-data-files=assets/raw_props/* `
             --noinclude-data-files=assets/back/* `
-            --file-description=Свидетели Колобка — Совхоз «Заря-12» (1986) `
             --nofollow-import-to=dev_tools `
             --nofollow-import-to=tests `
             --nofollow-import-to=numpy.tests `

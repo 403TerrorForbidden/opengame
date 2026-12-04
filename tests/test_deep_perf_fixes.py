@@ -254,5 +254,77 @@ class InkStampStabilityTest(unittest.TestCase):
                 stamp.draw()  # без GL — ранние выходы draw_with_alpha, без исключений
 
 
+class _StubImageTex:
+    """Минимальный стенд-ин texture: нужен только .image.size."""
+
+    def __init__(self, size):
+        self.image = types.SimpleNamespace(size=size)
+
+
+class DownscaleAndWarmPolicyTest(unittest.TestCase):
+    """Вторая волна: даунскейл ассетов и политика массового/точечного прогрева."""
+
+    def setUp(self):
+        self._saved = {k: sys.modules.get(k) for k in ("arcade", "ui.texture_loader")}
+
+        stub = types.ModuleType("arcade")
+
+        class _Texture:  # noqa: D401
+            def __init__(self, image=None, **kw):
+                self.image = image
+
+        stub.Texture = _Texture
+        stub.load_texture = lambda *a, **kw: None
+        sys.modules["arcade"] = stub
+
+        import ui.texture_loader as tl
+
+        self._tl = importlib.reload(tl)
+        self.loader = self._tl.TextureLoader(types.SimpleNamespace(asset_dir=Path(".")))
+
+    def tearDown(self):
+        for key, mod in self._saved.items():
+            if mod is None:
+                sys.modules.pop(key, None)
+            else:
+                sys.modules[key] = mod
+
+    def test_downscale_char_portrait(self):
+        img = self._tl.Image.new("RGBA", (562, 762), (0, 0, 0, 255))
+        out = self._tl.TextureLoader._downscale_for_gpu(img, "game_ready/postman/neutral")
+        self.assertEqual(max(out.size), self._tl._CHAR_MAX_SIDE)
+
+    def test_downscale_generic_big_asset(self):
+        img = self._tl.Image.new("RGBA", (4608, 3072), (0, 0, 0, 255))
+        out = self._tl.TextureLoader._downscale_for_gpu(img, "props_ready/TIcket_WIndow_209")
+        self.assertEqual(max(out.size), self._tl._GENERIC_MAX_SIDE)
+
+    def test_downscale_small_untouched(self):
+        img = self._tl.Image.new("RGBA", (300, 200), (0, 0, 0, 255))
+        out = self._tl.TextureLoader._downscale_for_gpu(img, "props_ready/small")
+        self.assertEqual(out.size, (300, 200))
+
+    def test_texture_area(self):
+        tex = _StubImageTex((562, 762))
+        self.assertEqual(self.loader._texture_area(tex), 562 * 762)
+        self.assertEqual(self.loader._texture_area(None), 0)
+
+    def test_mass_warm_skips_big_allows_small(self):
+        big = _StubImageTex((4608, 3072))
+        small = _StubImageTex((300, 200))
+        self.loader.queue_gpu_warm(big, allow_big=False)
+        self.assertEqual(len(self.loader._gpu_warm_queue), 0)
+        self.loader.queue_gpu_warm(small, allow_big=False)
+        self.assertEqual(len(self.loader._gpu_warm_queue), 1)
+        self.loader.queue_gpu_warm(big)  # точечный прогрев — большие допускаются
+        self.assertEqual(len(self.loader._gpu_warm_queue), 2)
+
+    def test_mass_warm_dedup(self):
+        tex = _StubImageTex((300, 200))
+        self.loader.queue_gpu_warm(tex, allow_big=False)
+        self.loader.queue_gpu_warm(tex, allow_big=False)
+        self.assertEqual(len(self.loader._gpu_warm_queue), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

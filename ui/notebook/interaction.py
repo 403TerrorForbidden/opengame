@@ -91,13 +91,11 @@ class NotebookInteraction:
                 self.dos_page += 1
                 self._update_pagination()
                 return False
-            if (
-                self.dossier_tab.auto_contradict_btn.visible
-                and self.dossier_tab.auto_contradict_btn.contains(x, y)
-                and self.dossier_tab.current_auto_pair
-            ):
-                ok = self.desk_ctrl.compare_notebook_facts(*self.dossier_tab.current_auto_pair)
-                self.verdict_text.text = "ПРОТИВОРЕЧИЕ ЗАФИКСИРОВАНО!" if ok else "Не найдено"
+            if self.dossier_tab.auto_contradict_btn.visible and self.dossier_tab.auto_contradict_btn.contains(x, y):
+                # Ручная сверка: игрок сам выбирает две записи во вкладке «Протокол ночи».
+                self.active_tab = "facts"
+                self._update_facts_filter(self.selected_dossier_cid or None)
+                self.verdict_text.text = "Выделите 2 записи об одном жителе и нажмите «Сверить»."
                 self.mark_dirty()
                 return False
             return False

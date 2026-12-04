@@ -53,7 +53,11 @@ def find_contradiction_pairs_for_char(
     (doubt == 2) исключаются всегда: ложное показание не должно рождать пару
     против невинного жителя, на которого гений клеветал.
     """
-    rel = [f for f in facts if f.subject_id == char_id and f.doubt != 2]
+    rel = [
+        f
+        for f in facts
+        if f.subject_id == char_id and f.doubt != 2 and not f.compromised
+    ]
     if characters:
         immune = genius_speaker_ids(characters) - exposed_genius_liars(facts, characters)
         rel = [f for f in rel if f.speaker_id not in immune]

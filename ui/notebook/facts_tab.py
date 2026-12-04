@@ -151,13 +151,19 @@ class FactsTabView:
         for idx, fct in enumerate(visible):
             y = self.screen_h - 204 - idx * 46
             is_sel = fct.fact_id in selected_fact_ids
-            prefix = "[×] " if is_sel else "[ ] "
-            if getattr(fct, "doubt", 0) >= 2:
-                done_badge = "ОПРОВЕРЖЕНО"
-            elif fct.subject_id in state.contradiction_targets:
-                done_badge = "СВЕРЕНО"
+            if getattr(fct, "compromised", False):
+                # Запись выжжена саботажником — не выбирается и не сверяется.
+                prefix = "[✗] "
+                done_badge = "ВЫЖЖЕНО"
+                is_sel = False
             else:
-                done_badge = ""
+                prefix = "[×] " if is_sel else "[ ] "
+                if getattr(fct, "doubt", 0) >= 2:
+                    done_badge = "ОПРОВЕРЖЕНО"
+                elif fct.subject_id in state.contradiction_targets:
+                    done_badge = "СВЕРЕНО"
+                else:
+                    done_badge = ""
             self.fact_buttons.append(
                 TypewriterActionItem(
                     492,

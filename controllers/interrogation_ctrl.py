@@ -5,6 +5,7 @@
 """
 
 from controllers.clue_interrogation_service import ClueInterrogationService
+from core.rules.verification import verification_refusal
 from controllers.tactic_service import TacticService
 from controllers.visitor_queue_service import VisitorQueueService
 from core.dialogue_engine import DialogueEngine
@@ -243,7 +244,16 @@ class InterrogationController:
     def show_or_give_clue(self, clue_id: str, transfer: bool = False) -> None:
         v = self.current_visitor
         clue = self.state.clues.get(clue_id)
-        if not v or not clue or not self._consume_action():
+        if not v or not clue:
+            return
+        # Гейт экспертизы ДО списания действия: житель не проверяет улику на себя
+        # и не берётся за чужую область — действие не тратится.
+        if not transfer:
+            refusal = verification_refusal(self.state, v, clue)
+            if refusal:
+                self.bus.publish("SHOW_DIALOGUE", text=refusal, emotion="neutral")
+                return
+        if not self._consume_action():
             return
         self.clue_service.show_or_give_clue(v, clue_id, transfer)
 

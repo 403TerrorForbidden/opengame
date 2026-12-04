@@ -345,6 +345,7 @@ def create_new_game(map_objects: list[dict] | None = None) -> GameState:
             flirt_range=bp["flirt"],
             strength_range=bp["strength"],
             can_verify_clues=bp.get("can_verify_clues", False),
+            verify_domain=bp.get("verify_domain", ""),
             home_clue_kind=bp.get("home_clue_kind", "book"),
         )
         state.characters[ch.char_id] = ch

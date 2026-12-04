@@ -7,6 +7,7 @@ from .gromov_story import advance_gromov_story
 from .incidents import generate_daily_incidents
 from .story_director import advance_story_director
 from ..rules.note_service import apply_note_rewards, note_satisfied
+from ..rules.sabotage import bed_partner_night_effects, last_cultist_sabotage
 
 
 
@@ -175,6 +176,11 @@ def apply_morning_transition(state: GameState, living: list[Character]) -> list[
     if note_reward:
         logs.append(note_reward)
     # 5. Освобождение из КПЗ и генерация утренней анонимной записки + дневных заявлений
+    # Саботаж: ночь на сеновале с культисткой «выжигает» записи; последний
+    # культист-гений ближе к концу игры портит протокол и подбрасывает ложный след.
+    logs.extend(bed_partner_night_effects(state))
+    logs.extend(last_cultist_sabotage(state))
+    state.last_hayloft_partner_id = ""
     for c in state.characters.values():
         if c.in_kpz:
             c.in_kpz = False

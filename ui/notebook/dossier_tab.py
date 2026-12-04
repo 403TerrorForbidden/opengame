@@ -128,7 +128,7 @@ class DossierTabView:
 
         self.auto_contradict_btn = UIButton(
             *auto_contradict_rect,
-            "[!] Зафиксировать противоречие по карточке",
+            "[→] К ручной сверке показаний",
             "auto_contradict",
             bg_color=PALETTE["stamp_red"],
             hover_color=(190, 42, 34),
@@ -138,7 +138,7 @@ class DossierTabView:
         )
 
         self.contradict_howto_text = CrispText(
-            "ПОРЯДОК: противоречие → [!] зафиксировать → очная ставка → сомнение → Совет",
+            "ПОРЯДОК: Протокол ночи → выделить 2 записи об одном жителе → «Сверить» → очная ставка → сомнение → Совет",
             902,
             48 + 18,
             PALETTE["ink"],

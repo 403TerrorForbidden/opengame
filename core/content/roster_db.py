@@ -113,6 +113,7 @@ ROSTER_BLUEPRINTS: list[dict] = [
         "flirt": (1, 3),
         "strength": (3, 5),
         "can_verify_clues": True,
+        "verify_domain": "nature",
         "home_clue_kind": "book",
     },
     {
@@ -151,6 +152,7 @@ ROSTER_BLUEPRINTS: list[dict] = [
         "flirt": (5, 9),
         "strength": (2, 4),
         "can_verify_clues": True,
+        "verify_domain": "documents",
         "home_clue_kind": "book",
     },
     {
@@ -208,6 +210,7 @@ ROSTER_BLUEPRINTS: list[dict] = [
         "flirt": (1, 3),
         "strength": (4, 6),
         "can_verify_clues": True,
+        "verify_domain": "body",
         "home_clue_kind": "book",
     },
 ]

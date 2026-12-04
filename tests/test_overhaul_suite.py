@@ -149,8 +149,10 @@ class OverhaulGameTests(unittest.TestCase):
         self.state.clues["planted_test"] = planted
 
         self.inter.show_or_give_clue("planted_test", transfer=False)
-        self.assertFalse(planted.verified_by_archivist)
-        self.assertEqual(self.state.visitor_actions_left, 0)
+        # экспертиза по доменам: генетик (nature) не берёт телесную улику (explicit_cult → body),
+        # отказ происходит ДО списания действия
+        self.assertIsNone(planted.verified_by_archivist)
+        self.assertEqual(self.state.visitor_actions_left, 1)
 
     def test_shooting_unjustified_victim_creates_village_memory(self):
         self.state.phase = "day_duty"
@@ -1683,6 +1685,7 @@ class OverhaulGameTests(unittest.TestCase):
         para.alive = True
         para.layer2_faction = "peaceful"
         para.can_verify_clues = True
+        para.verify_domain = "body"  # телесная улика (explicit_cult) — domain фельдшера
         c_svc = ClueInterrogationService(self.bus, self.state)
         c_svc.show_or_give_clue(para, "planted_forgery_test", transfer=False)
         self.assertTrue(any("[Экспертиза подброса]" in n for n in self.state.gromov_notes))

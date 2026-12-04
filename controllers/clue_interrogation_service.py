@@ -2,6 +2,7 @@ import random
 
 from core.entities import Character, Clue, GameState, StatementFact
 from core.event_bus import EventBus
+from core.rules.verification import verification_refusal
 from core.rules import (
     check_facts_contradiction,
     clamp,
@@ -210,21 +211,7 @@ class ClueInterrogationService:
             return
 
         if self.can_verify(v) and not transfer:
-            verdict = True if v.layer2_faction == "cult" else (not clue.is_planted)
-            clue.verified_by_archivist = verdict
-            clue.examined = True
-            if not verdict:
-                victim = self.state.characters.get(clue.target_id)
-                v_name = victim.name if victim else "жителя"
-                note = f"[Экспертиза подброса] Улика против {v_name} ({clue.title}) — подделка со свежими чернилами; подкинул Глава Культа."
-                if note not in self.state.gromov_notes:
-                    self.state.gromov_notes.append(note)
-            msg = (
-                "Я проверил(а) бумагу и следы: материал подлинный, следы давние. Можете приобщать к делу."
-                if verdict
-                else "Товарищ начальник, это грубая фальшивка! Улику подбросили совсем недавно — почерк и свежие чернила выдают инсценировку."
-            )
-            self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="neutral" if verdict else "afraid")
+            self._run_expertise(v, clue)
             return
 
         if transfer:
@@ -332,6 +319,241 @@ class ClueInterrogationService:
         reply, emo = CLUE_INSPECT_RESPONSES["close_person" if is_close else "outsider"]
         self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
 
+    # --- Экспертиза и реакции на очной ставке (ярусы по intelligence) ---------
+
+    def _run_expertise(self, v: Character, clue: Clue) -> None:
+        """
+        Экспертиза специалистом. Спец — тоже человек и говорит то, что ему выгодно:
+        культовец-спец прикрывает своих, эксперт может защитить близкого или утопить врага.
+        Верный результат получают только незаинтересованные специалисты.
+        """
+        refusal = verification_refusal(self.state, v, clue)
+        if refusal:
+            self.bus.publish("SHOW_DIALOGUE", text=refusal, emotion="neutral")
+            return
+        target = self.state.characters.get(clue.target_id)
+        t_name = target.name if target else "жителя"
+        intel = int(getattr(v, "intelligence", 5) or 5)
+        truthful = not clue.is_planted
+
+        if v.layer2_faction == "cult":
+            # культовец-спец: подлинную улику против брата называет подделкой,
+            # а подброс против мирного — подтверждает (топит невиновного)
+            if target is not None and target.layer2_faction == "cult":
+                verdict = False
+            else:
+                verdict = True if clue.is_planted else (random.random() < 0.25)
+        elif target is not None and (
+            target.char_id == v.love_id or target.char_id in v.friend_ids
+        ):
+            verdict = False if random.random() < 0.6 else truthful
+        elif target is not None and target.char_id in v.enemy_ids:
+            verdict = True if random.random() < 0.8 else truthful
+        else:
+            verdict = truthful
+        biased = verdict != truthful
+
+        clue.verified_by_archivist = verdict
+        clue.examined = True
+        if not biased and not verdict:
+            note = (
+                f"[Экспертиза подброса] Улика против {t_name} ({clue.title}) — "
+                "подделка со свежими чернилами; подкинул Глава Культа."
+            )
+            if note not in self.state.gromov_notes:
+                self.state.gromov_notes.append(note)
+
+        domain_hint = {
+            "nature": "зерно, копоть и следы на мешковине я проверил(а) под лупой",
+            "documents": "почерк, чернила и счёт бумаги я сверил(а) с архивом",
+            "body": "предмет я осмотрел(а) на телесные следы и запахи настоек",
+        }
+        if verdict:
+            msg = (
+                f"Я {domain_hint.get(getattr(v, 'verify_domain', ''), 'проверил(а) улику по своей части')}: "
+                "материал подлинный, следы давние. Можете приобщать к делу."
+            )
+        else:
+            msg = (
+                "Товарищ начальник, это грубая фальшивка! Улику подбросили совсем недавно — "
+                "почерк и свежие чернила выдают инсценировку."
+            )
+        # неумелый лжец может проколоться
+        if biased and intel <= 4 and random.random() < 0.5:
+            msg += " (отвечает не глядя и путается в деталях — верится с трудом)"
+        self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="neutral" if verdict else "afraid")
+
+    def _legend_peer(self, v: Character) -> Character | None:
+        """Свидетель для легенды-алиби: друг/любимый (покроет), иначе любой живой."""
+        candidates: list[Character] = []
+        for pid in list(v.friend_ids) + ([v.love_id] if v.love_id else []):
+            c = self.state.characters.get(pid or "")
+            if c and c.alive and not c.exiled and not c.in_kpz and c.char_id != v.char_id:
+                candidates.append(c)
+        if not candidates:
+            candidates = [
+                c
+                for c in self.state.characters.values()
+                if c.alive and not c.exiled and not c.in_kpz and c.char_id != v.char_id
+            ]
+        return random.choice(candidates) if candidates else None
+
+    def _record_claim_fact(
+        self, v: Character, half: int, ray: int, loc_type: str, summary: str, is_lie: bool
+    ) -> None:
+        """Записать в протокол заявление жителя о своём ночном местопребывании."""
+        night_day = max(0, self.state.day - 1)
+        fid = f"claim_{v.char_id}_d{night_day}_h{half}"
+        if any(f.fact_id == fid for f in self.state.facts):
+            return
+        self.state.facts.append(
+            StatementFact(
+                fact_id=fid,
+                speaker_id=v.char_id,
+                subject_id=v.char_id,
+                day=night_day,
+                half=half,
+                ray=ray,
+                location_type=loc_type,
+                summary=summary,
+                is_lie=is_lie,
+            )
+        )
+
+    def _peaceful_confrontation_reaction(
+        self, v: Character, f1: StatementFact, f2: StatementFact
+    ) -> tuple[str, str, bool]:
+        """
+        Мирный житель, пойманный на противоречии, реагирует по уму:
+        3 и ниже — раскалывается сразу; 4–6 — проверяемое оправдание реальным местом;
+        7+ («гении»: главы самогонщиков/интеллигенции) — стройная легенда со свидетелем,
+        которую ещё надо опровергнуть (свидетель-друг прикроет, чужой — выдаст).
+        Возвращает (reply, emotion, cleared_alibi).
+        """
+        intel = int(getattr(v, "intelligence", 5) or 5)
+        night_day = max(0, self.state.day - 1)
+        real_parts = []
+        for half in (1, 2):
+            sc = v.last_night_schedule.get(half)
+            if sc and sc[1] not in ("home", "kpz", "dead"):
+                ray, ltype, lbl = sc
+                real_parts.append((half, ray, ltype, lbl))
+
+        # Слабый (или на нервах) — раскалывается: честно выкладывает, где был, и грех свой.
+        if intel <= 3 or v.nerve_state in ("cracking", "shut_down"):
+            admitted = []
+            for half, ray, ltype, lbl in real_parts:
+                admitted.append(f"в {half}-ю пол. ночи был(а) — {lbl.lower()}")
+                fid = f"confess_{v.char_id}_d{night_day}_h{half}"
+                if not any(f.fact_id == fid for f in self.state.facts):
+                    self.state.facts.append(
+                        StatementFact(
+                            fact_id=fid,
+                            speaker_id=v.char_id,
+                            subject_id=v.char_id,
+                            day=night_day,
+                            half=half,
+                            ray=ray,
+                            location_type=ltype,
+                            summary=f"[Сознался {v.name}] Реально в {half}-ю пол. ночи: {lbl}",
+                        )
+                    )
+            where_txt = "; ".join(admitted) if admitted else "выходил по хозяйству"
+            reply = (
+                f"Ладно, поймал(а)... На самом деле я {where_txt}. Грех за мной простой: {v.secret}"
+            )
+            outing = self.crack_real_night_outing(v, tag="Раскол на очной ставке")
+            if outing:
+                reply = f"{reply}\n\nЗато видел кое-что поважнее: {outing}"
+            return reply, "afraid", True
+
+        # Гений — легенда со ссылкой на свидетеля (в половине случаев врёт).
+        if intel >= 7 and random.random() < 0.7:
+            peer = self._legend_peer(v)
+            if peer is not None:
+                half, ray, _lt, _lbl = real_parts[0] if real_parts else (1, peer.house_ray, "visit", "")
+                sc = v.last_night_schedule.get(half)
+                lying = sc is None or sc[1] != "visit"
+                self._record_claim_fact(
+                    v,
+                    half,
+                    peer.house_ray,
+                    "visit",
+                    f"[Легенда {v.name}] Утверждает: в {half}-ю пол. ночи был(а) в гостях у {peer.name}",
+                    is_lie=lying,
+                )
+                reply = (
+                    f"Вы всё перепутали, товарищ начальник. В {half}-ю половину ночи я был(а) "
+                    f"в гостях у {peer.name} — двор-то другой, спросите хотя бы у него(неё). "
+                    f"А запись эта — чья-то ошибка, а то и чей-то умысел."
+                )
+                return reply, "neutral", False
+
+        # Средний: проверяемое оправдание реальным местом (если оно есть).
+        if real_parts:
+            half, ray, ltype, lbl = real_parts[0]
+            self._record_claim_fact(
+                v,
+                half,
+                ray,
+                ltype,
+                f"[Оправдание {v.name}] На очной ставке: реально был(а) в {half}-ю пол. ночи — {lbl}",
+                is_lie=False,
+            )
+            reply = (
+                f"Стойте, тут ошибка. В {half}-ю пол. ночи я был(а) — {lbl.lower()}. "
+                "Проверьте хоть по соседям, врать мне смысла нет."
+            )
+            return reply, "neutral", True
+
+        # Места нет (сидел дома) — честное признание с грехом.
+        reply = format_line(
+            random.choice(CONFRONTATION_REPLIES["peaceful_cleared"]), secret=v.secret
+        )
+        outing = self.crack_real_night_outing(v, tag="Очная ставка")
+        if outing:
+            reply = f"{reply}\n\nЗато видел кое-что поважнее: {outing}"
+        return reply, "afraid", True
+
+    def _cult_genius_legend(self, v: Character) -> str | None:
+        """
+        Легенда гения культа на очной ставке. Работает, пока его ложь не разоблачена
+        экспертизой (нет doubt == 2 в его показаниях) и он не на нервах.
+        Ссылается на живого культиста-брата — тот его прикроет (will_cover_for).
+        """
+        exposed = any(
+            f.speaker_id == v.char_id and f.is_lie and f.doubt == 2 for f in self.state.facts
+        )
+        if (
+            exposed
+            or v.char_id in self.state.proven_cult_ids
+            or v.nerve_state in ("cracking", "shut_down")
+            or int(getattr(v, "intelligence", 5) or 5) < 7
+        ):
+            return None
+        peers = [
+            c
+            for c in self.state.characters.values()
+            if c.alive and not c.exiled and c.layer2_faction == "cult" and c.char_id != v.char_id
+        ]
+        if not peers:
+            return None
+        peer = peers[0] if v.is_faction_leader else random.choice(peers)
+        half = 1
+        self._record_claim_fact(
+            v,
+            half,
+            peer.house_ray,
+            "visit",
+            f"[Легенда {v.name}] Утверждает: в {half}-ю пол. ночи помогал(а) {peer.name} по хозяйству",
+            is_lie=True,
+        )
+        return (
+            f"Погрейте голову, начальник, прежде чем людей пугать. В ту ночь я до рассвета "
+            f"возился(лась) у {peer.name} на дворе — у него(неё) запряг худо. Проверяйте, "
+            f"люди тут не лесные, все на виду."
+        )
+
     def confront_with_fact(self, v: Character, fact_id: str) -> bool:
         fact = next((f for f in self.state.facts if f.fact_id == fact_id), None)
         if not fact:
@@ -379,6 +601,12 @@ class ClueInterrogationService:
 
             if v.layer2_faction == "cult":
                 v.player_relation = clamp(v.player_relation - 22)
+                # Гений культа (глава), ещё не разоблачённый экспертизой, выкручивается
+                # стройной легендой со ссылкой на "свидетеля" вместо нервозности.
+                genius_legend = self._cult_genius_legend(v)
+                if genius_legend is not None:
+                    self.bus.publish("SHOW_DIALOGUE", text=genius_legend, emotion="neutral")
+                    return True
                 cult_ray = 0
                 for h in (1, 2):
                     sc = v.last_night_schedule.get(h)
@@ -399,19 +627,15 @@ class ClueInterrogationService:
                 self.bus.publish("SHOW_DIALOGUE", text=reply, emotion="afraid")
                 return True
 
-            v.shared_sin = True
-            v.cleared_by_alibi = True
-            self.state.revealed_sins.add(v.char_id)
-            sin_entry = f"Алиби подтверждено ({v.name}): {v.secret}"
-            if sin_entry not in v.background_notes:
-                v.background_notes.append(sin_entry)
-            reply = format_line(
-                random.choice(CONFRONTATION_REPLIES["peaceful_cleared"]), secret=v.secret
-            )
-            outing = self.crack_real_night_outing(v, tag="Очная ставка")
-            if outing:
-                reply = f"{reply}\n\nЗато видел кое-что поважнее: {outing}"
-            self.bus.publish("SHOW_DIALOGUE", text=reply, emotion="afraid")
+            reply, emo, cleared = self._peaceful_confrontation_reaction(v, f1, f2)
+            if cleared:
+                v.shared_sin = True
+                v.cleared_by_alibi = True
+                self.state.revealed_sins.add(v.char_id)
+                sin_entry = f"Алиби подтверждено ({v.name}): {v.secret}"
+                if sin_entry not in v.background_notes:
+                    v.background_notes.append(sin_entry)
+            self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
             return True
 
         if fact.subject_id == v.char_id:

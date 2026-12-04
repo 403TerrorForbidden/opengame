@@ -40,6 +40,7 @@ class StatementFact:
     summary: str
     is_lie: bool = False
     doubt: int = 0  # 0 — норма; 1 — внутренняя метка сомнения (не показывается); 2 — опровергнуто экспертизой
+    compromised: bool = False  # запись «выжжена» (саботаж культиста) — не сверяется и не участвует в очных ставках
 
 
 @dataclass
@@ -159,6 +160,7 @@ class Character:
 
     # Роли в механике, задаваемые данными ростера (data/roster_db.py), а не хардкодом char_id
     can_verify_clues: bool = False
+    verify_domain: str = ""  # "" | "nature" (генетик) | "documents" (библиотекарь) | "body" (фельдшер)
     home_clue_kind: str = "book"  # "flour" | "book"
 
     player_relation: int = 0
@@ -339,6 +341,7 @@ class GameState:
 
     active_note: AnonymousNote | None = None
     last_note_key: str = ""
+    last_hayloft_partner_id: str = ""  # партнёра ночного сеновала (для саботажа записей)
     note_reply: str = ""  # ответ, который должен дожить до утренней сводки (см. phase.py)
     last_note_reply: str = ""
     last_note_reply_day: int = -1

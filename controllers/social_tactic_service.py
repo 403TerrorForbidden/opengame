@@ -372,6 +372,52 @@ class SocialTacticService:
             emotion="neutral",
         )
 
+    def _inform_on_other(self, v: Character) -> str | None:
+        """
+        Под давлением житель палит ИНФУ на других, а не свою биографию:
+        сдаёт, где видел соседа прошлой ночью (по реальному расписанию соседа).
+        """
+        night_day = max(0, self.state.day - 1)
+        candidates = [
+            c
+            for c in self.state.characters.values()
+            if c.alive
+            and not c.exiled
+            and c.char_id != v.char_id
+            and not will_cover_for(v, c, self.state.proven_cult_ids)
+        ]
+        # культовец под давлением старается утопить мирного
+        candidates.sort(key=lambda c: 0 if (v.layer2_faction == "cult" and c.layer2_faction != "cult") else 1)
+        for c in candidates:
+            for half in (1, 2):
+                sched = c.last_night_schedule.get(half)
+                if not sched or sched[1] in ("home", "kpz", "dead"):
+                    continue
+                ray, loc_type, label = sched
+                fid = f"inform_{v.char_id}_{c.char_id}_d{night_day}_h{half}"
+                if any(f.fact_id == fid for f in self.state.facts):
+                    continue
+                self.state.facts.append(
+                    StatementFact(
+                        fact_id=fid,
+                        speaker_id=v.char_id,
+                        subject_id=c.char_id,
+                        day=night_day,
+                        half=half,
+                        ray=ray,
+                        location_type=loc_type,
+                        summary=(
+                            f"[Донос под давлением: {v.name}] {c.name} в {half}-ю пол. ночи "
+                            f"был(а) не дома — {label.lower()}"
+                        ),
+                    )
+                )
+                return (
+                    f"Хорошо-хорошо, только не при мне шумите! {c.name} той ночью по небу ходил(а): "
+                    f"в {half}-й половине его(её) видели — {label.lower()}. Проверяйте, мне скрывать нечего!"
+                )
+        return None
+
     def apply_tactic(self, v: Character, tactic: str, extra: str | None = None) -> bool:
         ok, code = evaluate_tactic(self.state, v, tactic, extra=extra)
         base_reply, base_emo = TACTIC_RESPONSES.get(code, ("...", "neutral"))
@@ -400,15 +446,19 @@ class SocialTacticService:
                 outing_leak = self.clue_service.crack_real_night_outing(v, tag="Допрос")
                 if outing_leak:
                     reply = f"{reply} {outing_leak}"
-                elif grant_key_if_trusted(v):
-                    reply = f"{reply} Забирай запасной ключ от моего дома — проверь сам, мне скрывать нечего!"
                 else:
-                    v.shared_sin = True
-                    self.state.revealed_sins.add(v.char_id)
-                    sin_entry = f"Признание ({v.name}): {v.secret}"
-                    if sin_entry not in v.background_notes:
-                        v.background_notes.append(sin_entry)
-                    reply = f"{reply} Ладно, каюсь — вот мой грех: {v.secret}"
+                    inform = self._inform_on_other(v)
+                    if inform:
+                        reply = f"{reply} {inform}"
+                    elif grant_key_if_trusted(v):
+                        reply = f"{reply} Забирай запасной ключ от моего дома — проверь сам, мне скрывать нечего!"
+                    else:
+                        v.shared_sin = True
+                        self.state.revealed_sins.add(v.char_id)
+                        sin_entry = f"Признание ({v.name}): {v.secret}"
+                        if sin_entry not in v.background_notes:
+                            v.background_notes.append(sin_entry)
+                        reply = f"{reply} Ладно, каюсь — вот мой грех: {v.secret}"
 
         self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo, tactic_ok=ok, code=code)
         return ok

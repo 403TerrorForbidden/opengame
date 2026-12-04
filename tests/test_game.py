@@ -562,6 +562,7 @@ class TestKolobokGame(unittest.TestCase):
         inter = InterrogationController(self.bus, state)
 
         peaceful = next(c for c in state.characters.values() if c.layer2_faction == "peaceful")
+        peaceful.intelligence = 5  # средний: оправдывается реальным местом (гений 7+ легендой бы покрывался)
         peaceful.last_night_schedule = {
             1: (2, "barn", "На дальнем сеновале"),
             2: (peaceful.house_ray, "home", "Дома"),

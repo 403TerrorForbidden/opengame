@@ -280,6 +280,9 @@ class NotebookOverlay(NotebookTabAccess, NotebookInteraction):
 
     def _select_fact(self, fid: str) -> None:
         """Переключить выделение факта — обновить только вкладку протокола."""
+        fact = next((f for f in self.state.facts if f.fact_id == fid), None)
+        if fact is not None and getattr(fact, "compromised", False):
+            return  # выжженная запись не выбирается для сверки
         if fid in self.selected_fact_ids:
             self.selected_fact_ids.remove(fid)
         else:

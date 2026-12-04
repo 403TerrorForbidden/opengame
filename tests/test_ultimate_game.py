@@ -123,8 +123,10 @@ def test_interrogation_free_questions_and_archivist_check(env):
     state.clues["planted_test"] = planted
 
     inter.show_or_give_clue("planted_test", transfer=False)
-    assert planted.verified_by_archivist is False
-    assert state.visitor_actions_left == 0
+    # экспертиза по доменам: генетик (nature) не берёт телесную улику,
+    # отказ происходит до списания действия
+    assert planted.verified_by_archivist is None
+    assert state.visitor_actions_left == 1
 
 
 def test_shooting_unjustified_victim_creates_village_memory(env):

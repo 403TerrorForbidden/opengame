@@ -47,6 +47,13 @@ class DeskAndEveningController:
         if not f1 or not f2 or f1.fact_id == f2.fact_id:
             return False
 
+        if getattr(f1, "compromised", False) or getattr(f2, "compromised", False):
+            self.bus.publish(
+                "SYSTEM_MSG",
+                text="Запись выжжена — текст не читается, сверить невозможно.",
+            )
+            return False
+
         if check_facts_contradiction(f1, f2):
             subj = self.state.characters.get(f1.subject_id)
             if not subj:
@@ -141,6 +148,8 @@ class DeskAndEveningController:
             return None
         if target.flirt_count >= 3 and target.player_relation >= 60:
             self.state.hayloft_visited_tonight = True
+            # партнёр ночи нужен утру: культистка «выжигает» записи протокола
+            self.state.last_hayloft_partner_id = target.char_id
             if not hasattr(target, "memory_flags") or target.memory_flags is None:
                 target.memory_flags = []
             first_visit = "hayloft_visited" not in target.memory_flags

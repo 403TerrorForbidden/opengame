@@ -56,6 +56,26 @@ class WindowsNuitkaBuildTest(unittest.TestCase):
             self.assertIn(f"assets/{d}/*", wf)
 
 
+class AndroidCIWorkflowTest(unittest.TestCase):
+    def setUp(self):
+        self.wf = (REPO / ".github/workflows/build-android.yml").read_text(encoding="utf-8")
+
+    def test_manual_and_tag_triggers(self):
+        self.assertIn("workflow_dispatch:", self.wf)
+        self.assertIn('tags:\n      - "v*"', self.wf)
+
+    def test_pipeline_stages_present(self):
+        for needle in (
+            "prepare_bundle.py --clean",
+            "buildozer -v android debug",
+            "build/android/bin/*.apk",
+        ):
+            self.assertIn(needle, self.wf)
+
+    def test_uses_spec_from_repo(self):
+        self.assertIn("working-directory: build/android", self.wf)
+
+
 class AndroidBuildTest(unittest.TestCase):
     def setUp(self):
         self.spec = (REPO / "build/android/buildozer.spec").read_text(encoding="utf-8")

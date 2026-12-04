@@ -225,9 +225,20 @@ class MorningReportView(arcade.View):
         inc_count = len([i for i in state.daily_incidents if not i.resolved])
         inc_hint = f" (На смене ждут заявления: {inc_count})" if inc_count else ""
         crisis = getattr(state, "pending_crisis_text", "").strip()
-        if crisis:
+        self.pending_crisis_id = (getattr(state, "pending_crisis_id", "") or "").strip()
+        self.crisis_choices = (
+            get_crisis_choices(self.pending_crisis_id) if self.pending_crisis_id else []
+        )
+        if crisis and self.crisis_choices:
             note_str = f"[СОБЫТИЕ АКТА {act_num}] {crisis} Выберите решение.{inc_hint}"
             note_col = PALETTE["stamp_red"]
+            note_bold = True
+        elif crisis:
+            # Информационное событие акта без вариантов решения (например, новая зацепка):
+            # раньше к нему приписывалось «Выберите решение», но кнопок не было — игрок
+            # искал несуществующий выбор.
+            note_str = f"[СОБЫТИЕ АКТА {act_num}] {crisis}{inc_hint}"
+            note_col = PALETTE["amber_dial"]
             note_bold = True
         elif state.active_note:
             if state.active_note.completed:
@@ -240,10 +251,6 @@ class MorningReportView(arcade.View):
             note_str = f"Утром под дверью дежурной части анонимных записок не обнаружено.{inc_hint}"
             note_col = PALETTE["ink_soft"]
             note_bold = False
-        self.pending_crisis_id = (getattr(state, "pending_crisis_id", "") or "").strip()
-        self.crisis_choices = (
-            get_crisis_choices(self.pending_crisis_id) if self.pending_crisis_id else []
-        )
         self.crisis_btns: list[UIButton] = []
         crisis_btn_w = 300
         # при активном кризисе текст записки сужаем: справа вертикальный стек

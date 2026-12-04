@@ -17,7 +17,7 @@ from ui.duty_desk_scene import SCREEN_HEIGHT, SCREEN_WIDTH, DutyDeskScene
 from ui.duty_hud import DutyHUD
 from ui.effects import FirstPersonRevolverEffect
 from ui.evidence_drawer import EvidenceDrawerWidget
-from ui.crisp_text import warm_objects
+from ui.crisp_text import warm_objects, collect_cached_gpu_textures
 from ui.note_overlay import NoteOverlay
 from ui.overlays import DayPhoneOverlay, MapOverlay, NotebookOverlay
 from ui.widgets import InkStampEffect, TypewriterDialogueBox
@@ -72,6 +72,7 @@ class DutyView(arcade.View):
         self._poll_acc = 0.0
         self._next_cue_timer: float | None = None
         self._spawn_delay: float | None = None
+        self._desk_arrival_pending = False
         self._built = False
         self._build_steps: list[Callable[[], None]] = [
             self._build_scene,
@@ -295,7 +296,11 @@ class DutyView(arcade.View):
             self.audio.play_sfx("phone_dial", volume=0.5)
             if "phone" not in self._overlay_cache:
                 self._build_phone_overlay()
-            self.active_overlay = self._overlay_cache["phone"]
+            phone = self._overlay_cache["phone"]
+            # Пересобираем список жителей: метки ОПР./НЕСТЫК./ЧИСТ и лимит вызовов
+            # меняются в течение смены, а оверлей кэшируется со старта дня.
+            phone.rebuild()
+            self.active_overlay = phone
         elif ov == "note":
             self.audio.play_sfx("paper", volume=0.45)
             if "note" not in self._overlay_cache:
@@ -310,11 +315,27 @@ class DutyView(arcade.View):
         self.hud.toggle_cam_btn.set_label("К окошку [W]" if to_desk else "Стол [S]")
         self.hud.tooltip.clear()
         if to_desk:
-            self.scene.sync_bullets(self.state.bullets)
-            self.drawer.rebuild_clues()
+            # Тяжёлую часть (пересборка улик, текстура патронов) откладываем до фактического
+            # прихода камеры к столу — иначе пересборка собирается в кадр со старта анимации
+            # и даёт микрофриз именно в момент щелчка «К столу».
+            self._desk_arrival_pending = True
         else:
+            self._desk_arrival_pending = False
             self.scene.hovered_prop = None
             self.scene.hovered_sprite = None
+
+    def _queue_overlay_gpu_warm(self) -> None:
+        """Ставит уже отрендеренные CrispText-текстуры оверлеев в очередь GPU-прогрева.
+
+        Иначе первый клик по телефону/карте/журналу собирает в один кадр десятки
+        загрузок в GPU-атлас (arcade.draw_texture_rect -> atlas.add) и фризит.
+        queue_gpu_warm сам дедуплицирует по id(textures), поэтому вызов дешёвый.
+        """
+        for ov in self._overlay_cache.values():
+            if ov is None:
+                continue
+            for tex in collect_cached_gpu_textures(ov):
+                self.loader.queue_gpu_warm(tex)
 
     def on_update(self, dt: float) -> None:
         if not self._built:
@@ -323,6 +344,7 @@ class DutyView(arcade.View):
         if self._poll_acc >= 0.2:
             self._poll_acc = 0.0
             self.loader.poll_ready()
+            self._queue_overlay_gpu_warm()
         self.loader.drain_deferred(max_items=2)
         self.audio.poll()
         if self._next_cue_timer is not None:
@@ -336,18 +358,25 @@ class DutyView(arcade.View):
             if self._spawn_delay <= 0.0:
                 self._spawn_delay = None
                 self.inter_ctrl.call_next_in_queue()
-        self.scene.update(dt)
+        # Клампим dt для анимаций: длинный кадр после подлагивания не должен
+        # телепортировать камеру/визитёра (эффект «спавна без выезда»).
+        anim_dt = min(dt, 1 / 30.0)
+        self.scene.update(anim_dt)
         if self.active_overlay is not None and hasattr(self.active_overlay, "update"):
-            self.active_overlay.update(dt)
-        self.dialogue_box.update(dt)
-        self.revolver_fx.update(dt)
-        self.drawer.update(dt)
-        self.ink_stamp.update(dt)
+            self.active_overlay.update(anim_dt)
+        self.dialogue_box.update(anim_dt)
+        self.revolver_fx.update(anim_dt)
+        self.drawer.update(anim_dt)
+        self.ink_stamp.update(anim_dt)
 
         if abs(self.target_cam_y - self.cam_y) > 0.5:
-            self.cam_y += (self.target_cam_y - self.cam_y) * min(1.0, dt * 8.5)
+            self.cam_y += (self.target_cam_y - self.cam_y) * min(1.0, anim_dt * 8.5)
         else:
             self.cam_y = self.target_cam_y
+        if self._desk_arrival_pending and self.cam_y == self.target_cam_y:
+            self._desk_arrival_pending = False
+            self.scene.sync_bullets(self.state.bullets)
+            self.drawer.rebuild_clues()
         sx = random.uniform(-8, 8) if self.revolver_fx.shake_timer > 0 else 0.0
         sy = random.uniform(-8, 8) if self.revolver_fx.shake_timer > 0 else 0.0
         self.world_camera.position = (

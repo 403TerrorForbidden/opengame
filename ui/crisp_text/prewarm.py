@@ -194,6 +194,28 @@ def _iter_crisp_texts(node: Any, seen: set[int], depth: int, out: list[Any]) -> 
         _iter_crisp_texts(child, seen, depth + 1, out)
 
 
+def collect_cached_gpu_textures(root: Any) -> list[Any]:
+    """Собирает уже отрендеренные arcade.Texture у CrispText-текстов под root.
+
+    Используется для постановки в очередь GPU-прогрева (atlas.add), чтобы первый
+    показ оверлея/панели не собирал десятки загрузок в видеопамять в один кадр.
+    """
+    texts: list[Any] = []
+    _iter_crisp_texts(root, set(), 0, texts)
+    out: list[Any] = []
+    for t in texts:
+        getter = getattr(t, "cached_texture", None)
+        if getter is None:
+            continue
+        try:
+            tex = getter()
+        except Exception:
+            continue
+        if tex is not None:
+            out.append(tex)
+    return out
+
+
 def warm_objects(root: Any, budget_ms: float = 6.0) -> bool:
     """Прогревает все CrispText-тексты, доступные по ссылкам от root, с бюджетом времени.
 

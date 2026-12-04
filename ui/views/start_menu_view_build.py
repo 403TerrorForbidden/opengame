@@ -37,13 +37,15 @@ def build_start_menu_widgets(view) -> None:
     view.stamp_pos = (int(st_pos[0]), int(st_pos[1]))
     view.emblem_pos = (int(em_pos[0]), int(em_pos[1]))
 
+    # Бумага только из кэша; если не готова — фоновым рендером (без фриза открытия меню).
+    view._paper_size = (view.screen_w - view.margin * 2, view.screen_h - view.margin * 2)
     view.paper_tex = (
-        view.loader.get_soviet_paper_texture(
-            view.screen_w - view.margin * 2, view.screen_h - view.margin * 2, tone="paper"
-        )
+        view.loader.get_cached_soviet_paper_texture(*view._paper_size, tone="paper")
         if view.loader
         else None
     )
+    if view.loader and view.paper_tex is None:
+        view.loader.request_soviet_paper_texture(*view._paper_size, tone="paper")
     view.emblem_tex = view.loader.get_svg_soviet_emblem(76) if view.loader else None
     view.seal_tex = view.loader.get_svg_wax_seal(132) if view.loader else None
     view.divider_tex = view.loader.get_svg_divider(560, 22) if view.loader else None

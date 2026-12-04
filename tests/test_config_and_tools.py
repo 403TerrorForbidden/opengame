@@ -275,6 +275,12 @@ class ConfigAndToolsTests(unittest.TestCase):
                     def get_svg_divider(self, *_a, **_kw):
                         return None
 
+                    def get_cached_lamp_vignette_texture(self, *_a, **_kw):
+                        return None
+
+                    def request_lamp_vignette_texture(self, *_a, **_kw):
+                        return False
+
                     def get_lamp_vignette_texture(self, *_a, **_kw):
                         return None
 

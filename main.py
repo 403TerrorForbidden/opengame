@@ -68,11 +68,33 @@ class DetectiveGameWindow(arcade.Window):
         self.desk_ctrl: DeskAndEveningController | None = None
         self._duty_view: DutyView | None = None
         self._duty_state_key: int | None = None
+        self._court_view: CourtView | None = None
+        self._court_state_key: int | None = None
+        self._court_prewarm_scheduled = False
+        self._court_prewarm_delay = 0.0
+
+        # ГЛОБАЛЬНЫЙ drain: раньше drain_deferred() вызывали только court/duty/morning_report.
+        # Вьюхи evening/ending/start_menu/raid ставят фьючерсы бумаг/виньеток/обводок,
+        # но не имеют on_update — фьючерсы НЕ СОБИРАЛИСЬ, пока показаны эти экраны,
+        # и текстуры материализовывались с опозданием на несколько экранов.
+        self._loader_drain_scheduled = False
+        try:
+            arcade.schedule(self._loader_drain_tick, 1.0 / 30.0)
+            self._loader_drain_scheduled = True
+        except Exception as exc:
+            logger.warning("global drain schedule: %s", exc)
 
         self.bus.subscribe("PHASE_CHANGED", self._on_phase_changed)
         self.bus.subscribe("GAME_ENDED", self._on_game_ended)
 
         self.open_loading()
+
+    def _loader_drain_tick(self, _dt: float) -> None:
+        """Дешёвый глобальный тик: собирает готовые фоновые текстуры вне кадра отрисовки."""
+        try:
+            self.loader.drain_deferred(max_items=1)
+        except Exception:
+            pass
 
     def open_loading(self) -> None:
         """Экран загрузки: греет ассеты, тексты и звук, затем открывает меню."""
@@ -137,13 +159,19 @@ class DetectiveGameWindow(arcade.Window):
             )
         elif phase == "morning_council":
             self._start_duty_prewarm()
-            self.show_view(
-                CourtView(
-                    state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio
+            # Переиспользуем предсобранный во время дежурства CourtView (тот же state).
+            if self._court_view is not None and self._court_state_key == id(state):
+                self._unschedule_court_prewarm()
+                self.show_view(self._court_view)
+            else:
+                self.show_view(
+                    CourtView(
+                        state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio
+                    )
                 )
-            )
         elif phase == "day_duty":
             self._unschedule_duty_warm()
+            self._schedule_court_prewarm()
             state_key = id(state)
             if self._duty_view is None or self._duty_state_key != state_key:
                 self._duty_view = self._make_duty_view(state, deferred_warm=False)
@@ -194,8 +222,61 @@ class DetectiveGameWindow(arcade.Window):
         except Exception:
             pass
 
+    # ------------------------------------------------ предсоздание Суда вне экрана
+    def _schedule_court_prewarm(self) -> None:
+        """Во время дневного дежурства заранее собирает CourtView (виджеты/спрайты).
+
+        К моменту утреннего Совета вью уже создана за пределами экрана — переход
+        мгновенный. Жители и шапка пересобираются в on_show_view из актуального
+        состояния (за ночь могли быть смерти), поэтому предсоздание безопасно.
+        """
+        state = self.flow_ctrl.state
+        if state is None or self.repo is None:
+            return
+        if self._court_view is not None and self._court_state_key == id(state):
+            return
+        self._unschedule_court_prewarm()
+        self._court_prewarm_delay = 6.0  # даём дежурству спокойно начаться
+        try:
+            arcade.schedule(self._court_prewarm_tick, 1.0 / 30.0)
+            self._court_prewarm_scheduled = True
+        except Exception as exc:
+            logger.warning("court prewarm schedule: %s", exc)
+
+    def _court_prewarm_tick(self, dt: float) -> None:
+        self._court_prewarm_delay -= dt
+        if self._court_prewarm_delay > 0.0:
+            return
+        self._unschedule_court_prewarm()
+        state = self.flow_ctrl.state
+        if state is None:
+            return
+        try:
+            self._court_view = CourtView(
+                state, self.repo, self.loader, self.flow_ctrl, bus=self.bus, audio=self.audio
+            )
+            self._court_state_key = id(state)
+            logger.info("CourtView предсобран вне экрана")
+        except Exception as exc:
+            logger.warning("court prewarm build: %s", exc)
+
+    def _unschedule_court_prewarm(self) -> None:
+        if self._court_prewarm_scheduled:
+            try:
+                arcade.unschedule(self._court_prewarm_tick)
+            except Exception:
+                pass
+            self._court_prewarm_scheduled = False
+
     def on_close(self) -> None:
         self._unschedule_duty_warm()
+        self._unschedule_court_prewarm()
+        if self._loader_drain_scheduled:
+            try:
+                arcade.unschedule(self._loader_drain_tick)
+                self._loader_drain_scheduled = False
+            except Exception:
+                pass
         self.audio.shutdown()
         self.loader.shutdown()
         super().on_close()

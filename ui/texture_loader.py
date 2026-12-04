@@ -119,9 +119,14 @@ class TextureLoader:
             count += 1
         return count
 
-    @staticmethod
-    def _view_exact_warm_jobs() -> list[tuple]:
+    def _view_exact_warm_jobs(self) -> list[tuple]:
         """Ключи текстур с размерами, которые вьюхи реально запрашивают.
+
+        ВАЖНО: методы обязаны быть СВЯЗАННЫМИ (self.get_...), а не TextureLoader.get_...
+        Раньше здесь стояли несвязанные методы — при вызове fn(*args) первый аргумент
+        (например 1280) становился self, и каждый прогрев падал с
+        "'int' object has no attribute '_textures'". Точные ключи вьюх не грелись ВООБЩЕ,
+        и каждая вьюха генерировала виньетку/бумагу синхронно в конструкторе (фриз перехода).
 
         Размеры берутся из тех же конфигов, что и во вьюхах, поэтому при
         смене screen/layout прогрев остаётся точным.
@@ -134,25 +139,31 @@ class TextureLoader:
             w = int(scr.get("width", 1280))
             h = int(scr.get("height", 720))
             # lamp-виньетка: ending/evening/raid/morning_report просят (screen_w, screen_h)
-            jobs.append((TextureLoader.get_lamp_vignette_texture, (w, h)))
+            jobs.append((self.get_lamp_vignette_texture, (w, h)))
             # бумага ending_view/start_menu_view: экран минус двойной отступ layout
             for section in ("ending", "start_menu"):
                 margin = int(get_ui_layout_section(section).get("margin", 26))
                 jobs.append(
-                    (TextureLoader.get_soviet_paper_texture, (w - margin * 2, h - margin * 2, "paper"))
+                    (self.get_soviet_paper_texture, (w - margin * 2, h - margin * 2, "paper"))
                 )
+            # бумага morning_report: paper_rect из layout (ширина/высота листа)
+            mr = get_ui_layout_section("morning_report").get(
+                "paper_rect", [155, 274, w - 310, 322]
+            )
+            jobs.append((self.get_soviet_paper_texture, (int(mr[2]), int(mr[3]), "paper")))
             # бумага raid_view: paper_rect из layout, высота минус 30
             pr = get_ui_layout_section("raid").get("paper_rect", [0, 0, 560, 380])
             jobs.append(
                 (
-                    TextureLoader.get_soviet_paper_texture,
+                    self.get_soviet_paper_texture,
                     (int(pr[2]), max(200, int(pr[3]) - 30), "paper"),
                 )
             )
-            # сургуч/эмблема/разделитель в размерах ending_view и start_menu
-            jobs.append((TextureLoader.get_svg_wax_seal, (106,)))
-            jobs.append((TextureLoader.get_svg_soviet_emblem, (76,)))
-            jobs.append((TextureLoader.get_svg_divider, (560, 22)))
+            # сургуч/эмблема/разделитель в размерах ending_view (106/76/560x22);
+            # размеры start_menu (132/96/560x24) уже греются в базовом наборе.
+            jobs.append((self.get_svg_wax_seal, (106,)))
+            jobs.append((self.get_svg_soviet_emblem, (76,)))
+            jobs.append((self.get_svg_divider, (560, 22)))
         except Exception as exc:
             logger.warning("view-exact warm jobs: %s", exc)
         return jobs
@@ -219,6 +230,29 @@ class TextureLoader:
         tex = self._pil_to_texture(proc.build_lamp_vignette_image(width, height))
         self._remember(key, tex)
         return tex
+
+    def request_lamp_vignette_texture(self, width: int, height: int) -> bool:
+        """
+        Ставит PIL-рендер ламповой виньетки в фоновый поток (результат собирается
+        в drain_deferred, там же _remember + прогрев GPU).
+
+        Пока виньетка не готова, get_cached_lamp_vignette_texture() возвращает None
+        и вьюха спокойно рисует кадр без затемнения по краям — вместо синхронной
+        генерации 1280x720 в конструкторе (бывший фриз перехода в Совет/вечер/рейд).
+        """
+        key = f"proc_lamp_v2:{width}x{height}"
+        if key in self._textures or key in self._paper_futures:
+            return False
+        self._paper_futures[key] = self.source.submit(
+            proc.build_lamp_vignette_image, width, height
+        )
+        return True
+
+    def get_cached_lamp_vignette_texture(
+        self, width: int, height: int
+    ) -> arcade.Texture | None:
+        """Возвращает только уже готовую виньетку, без генерации в кадре."""
+        return self._textures.get(f"proc_lamp_v2:{width}x{height}")
 
     # ------------------------------------------------- векторная графика
     def _svg_to_texture(

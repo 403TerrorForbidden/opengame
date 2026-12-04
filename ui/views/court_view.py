@@ -51,6 +51,10 @@ class CourtView(arcade.View):
         ]
         for ev_name, fn in self._bindings:
             self.bus.subscribe(ev_name, fn)
+        # Пересборка жителей из текущего состояния: за ночь кто-то мог умереть/быть
+        # изгнан. Портреты уже в кэше (preload_court_textures) — пересборка дешёвая.
+        self._build_court_residents()
+        self.selected_char_id = None  # выбор прошлого утра не переносится
         self._texts_warm = False
         self._refresh_header()
 
@@ -139,6 +143,10 @@ class CourtView(arcade.View):
         raw_layout = self.repo.get_court_layout()
         if not raw_layout:
             return
+        # Идемпотентность: при предсоздании вью вне экрана и повторном показе
+        # пересобираем список спрайтов заново из актуального состояния.
+        self.char_sprites = arcade.SpriteList()
+        self.resident_slots = []
 
         # Если в JSON есть кастомные слоты (например, chairman_1), отбрасываем дефолтные ключи-дубликаты без суффикса
         custom_names = {

@@ -75,6 +75,19 @@ class FactsTabView:
         self.page_info_text = CrispText(
             "", 984, screen_h - 144, PALETTE["ink"], 13, width=240, bold=True, font_name=FONT_MONO
         )
+        self.howto_text = CrispText(
+            "УЛИКА/ПОКАЗАНИЯ: выделите 2 записи об одном человеке и сверьте → противоречие"
+            " фиксируется кнопкой [!] в деле → очная ставка → сомнение → выносит Совет.",
+            848,
+            48 + 19,
+            PALETTE["ink"],
+            11,
+            width=372,
+            multiline=True,
+            max_lines=3,
+            anchor_y="middle",
+            font_name=FONT_BODY,
+        )
 
         self.hovered_fact_summary: str | None = None
         self.tooltip_bg = tuple(tooltip_bg_rect)
@@ -185,7 +198,8 @@ class FactsTabView:
         self.facts_filter_btn.draw()
         self.compare_btn.draw()
         verdict_text.x, verdict_text.y = 852, 66
-        verdict_text.draw()
+        if not verdict_text.text:
+            self.howto_text.draw()
         for b in char_btns:
             b.draw()
         for b in self.fact_buttons:

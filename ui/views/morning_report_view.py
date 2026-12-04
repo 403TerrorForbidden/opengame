@@ -240,13 +240,25 @@ class MorningReportView(arcade.View):
             note_str = f"Утром под дверью дежурной части анонимных записок не обнаружено.{inc_hint}"
             note_col = PALETTE["ink_soft"]
             note_bold = False
+        self.pending_crisis_id = (getattr(state, "pending_crisis_id", "") or "").strip()
+        self.crisis_choices = (
+            get_crisis_choices(self.pending_crisis_id) if self.pending_crisis_id else []
+        )
+        self.crisis_btns: list[UIButton] = []
+        crisis_btn_w = 300
+        # при активном кризисе текст записки сужаем: справа вертикальный стек
+        # кнопок решения — раньше горизонтальный ряд наползал на 2-ю строку
+        bx0, by0, bw0, bh0 = self.note_box
+        note_w = (
+            max(360, text_w - crisis_btn_w - 60) if self.crisis_choices else text_w
+        )
         self.note_txt = CrispText(
             note_str,
             int(np_pos[0]),
             int(np_pos[1]),
             note_col,
             13,
-            width=text_w,
+            width=note_w,
             multiline=True,
             max_lines=2,
             anchor_y="top",
@@ -269,23 +281,15 @@ class MorningReportView(arcade.View):
         )
         self.page_btn.visible = len(self.pages) > 1
 
-        self.pending_crisis_id = (getattr(state, "pending_crisis_id", "") or "").strip()
-        self.crisis_choices = (
-            get_crisis_choices(self.pending_crisis_id) if self.pending_crisis_id else []
-        )
-        self.crisis_btns: list[UIButton] = []
         if self.crisis_choices:
-            bx, by, bw, bh = self.note_box
-            n = len(self.crisis_choices)
-            btn_w = min(300, (bw - 40 - (n - 1) * 12) // n)
             btn_h = 22
-            total = n * btn_w + (n - 1) * 12
-            start_x = bx + (bw - total) // 2
+            x0 = bx0 + bw0 - crisis_btn_w - 14
+            y0 = by0 + bh0 - btn_h - 6
             for i, choice in enumerate(self.crisis_choices):
                 btn = UIButton(
-                    start_x + i * (btn_w + 12),
-                    by + 3,
-                    btn_w,
+                    x0,
+                    y0 - i * 26,
+                    crisis_btn_w,
                     btn_h,
                     choice["label"],
                     f"crisis:{choice['key']}",
@@ -385,7 +389,7 @@ class MorningReportView(arcade.View):
         fx, fy, fw, fh = self.findings_box
         nx, ny, nw, nh = self.note_box
         self.tooltip.update_from_items(
-            [self.page_btn, self.next_btn],
+            [self.page_btn, self.next_btn, *self.crisis_btns],
             x,
             y,
             extra_texts=[

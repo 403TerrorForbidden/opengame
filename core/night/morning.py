@@ -67,13 +67,26 @@ def _generate_faction_note(state: GameState, living: list[Character]) -> None:
         ]
     if not pool:
         return
+    prev_key = getattr(state, "last_note_key", "") or ""
     t_char = random.choice(pool)
+    for _ in range(3):
+        if f"{sender}:{t_char.char_id}" != prev_key:
+            break
+        t_char = random.choice(pool)
     act_type = random.choice(["arrest_kpz", "search_home"])
+    # Нельзя просить обыск, если улики избы уже вскрыты — записка была бы
+    # выполнена мгновенно и бессмысленно; переводим на посадку в КПЗ.
+    if (
+        act_type == "search_home"
+        and any(c.discovered_by_player for c in t_char.home_clues)
+    ):
+        act_type = "arrest_kpz"
     action_hint = (
         "посади в КПЗ до конца сегодняшней смены"
         if act_type == "arrest_kpz"
         else "обыщи его(её) избу сегодня ночью (засчитывай улики, найденные после этой записки)"
     )
+    state.last_note_key = f"{sender}:{t_char.char_id}"
     state.active_note = AnonymousNote(
         sender_faction=sender,
         day=state.day,
@@ -124,26 +137,49 @@ def build_radio_bulletin(state: GameState) -> str | None:
         text = _BULLETIN_CALM[state.day % len(_BULLETIN_CALM)]
     return f"РАДИО «ЛЁН-В»: {text}"
 
+
+def evaluate_note_completion(state: GameState) -> str | None:
+    """
+    Проверяет, исполнил ли игрок требование активной анонимной записки.
+
+    Вызывается и вечером (при уходе спать), и УТРОМ — до перехода на новый день:
+    требование «обыскай избу» исполняется ночью, поэтому только утренняя проверка
+    ловит его выполнение. При успехе начисляет награду (note_service), помечает
+    записку исполненной и возвращает текст ответа фракции (None — если не исполнена).
+    """
+    note = state.active_note
+    if not note or note.completed:
+        return None
+    target = state.characters.get(note.target_id)
+    if not target:
+        return None
+    if not note_satisfied(state, note):
+        return None
+
+    note.completed = True
+    reward_msg = apply_note_rewards(state, note, target.name)
+    state.night_log.insert(0, reward_msg)
+    state.last_note_reply = reward_msg
+    state.last_note_reply_day = state.day
+    # Ответ должен дожить до утренней сводки: вечернюю запись в night_log
+    # ночная симуляция затирает полной заменой списка (см. phase.py).
+    state.note_reply = reward_msg
+    return reward_msg
+
 def apply_morning_transition(state: GameState, living: list[Character]) -> list[str]:
     """Завершает ночь, готовит новый день и возвращает утренние записи."""
     logs: list[str] = []
+    # Сначала закрываем вчерашнюю записку: требование «обыска избы» исполняется
+    # ночью, и если не проверить его здесь, выполнение игрока пропадёт зря.
+    note_reward = evaluate_note_completion(state)
+    if note_reward:
+        logs.append(note_reward)
     # 5. Освобождение из КПЗ и генерация утренней анонимной записки + дневных заявлений
     for c in state.characters.values():
         if c.in_kpz:
             c.in_kpz = False
             logs.append(f"{c.name} выпущен(а) из КПЗ наутро.")
 
-    # Ночное требование записки, закрытое минувшей ночью (обыск избы и т.п.):
-    # игрок узнаёт об исполнении утром — до того, как записку заменит новая.
-    note = state.active_note
-    if note is not None and not note.completed and note_satisfied(state, note):
-        note.completed = True
-        target = state.characters.get(note.target_id)
-        if target is not None:
-            reward_msg = apply_note_rewards(state, note, target.name)
-            state.last_note_reply = reward_msg
-            state.last_note_reply_day = state.day
-            logs.append(reward_msg)
     # День инкрементируем до генерации записки: записка и ответ на прошлую
     # должны быть датированы новым утром, а не вчерашним днём.
     state.day += 1

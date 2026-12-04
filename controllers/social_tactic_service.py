@@ -237,6 +237,29 @@ class SocialTacticService:
 
         return None
 
+    def _legend_peer_for(self, v: Character) -> Character | None:
+        """Кандидат для легенды-алиби: живой знакомый, желательно с другим двором.
+
+        Сначала друзья и любимый человек (умный лжец ссылается на того, кто в
+        случае чего его прикроет), затем любой живой житель. Двор «свидетеля»
+        стараемся выбрать другой — такая легенда проверяема по лучам и потому
+        похожа на правду, а не на отписку.
+        """
+        candidates: list[Character] = []
+        for pid in list(v.friend_ids) + ([v.love_id] if v.love_id else []):
+            c = self.state.characters.get(pid)
+            if c and c.alive and not c.exiled and not c.in_kpz and c.char_id != v.char_id:
+                candidates.append(c)
+        if not candidates:
+            candidates = [
+                c
+                for c in self.state.characters.values()
+                if c.alive and not c.exiled and not c.in_kpz and c.char_id != v.char_id
+            ]
+        diff_ray = [c for c in candidates if c.house_ray != v.house_ray]
+        pool = diff_ray or candidates
+        return random.choice(pool) if pool else None
+
     def ask_night_whereabouts(self, v: Character, half: int = 1) -> None:
         prof = VOICE_PROFILES.get(v.char_id, VOICE_PROFILES["chairman"])
         night_day = max(0, self.state.day - 1)
@@ -253,12 +276,39 @@ class SocialTacticService:
             is_lie = False
             fact_summary = f"[{v.name}] Показания за {half}-ю пол. ночи: {label}"
         else:
-            tpl = random.choice(prof["alibi"])
-            reply = format_line(tpl, half=half, place_loc=v.home_locative)
-            ray = v.house_ray
-            loc_type = "home"
-            is_lie = bool(actual and actual[1] != "home")
-            fact_summary = f"[{v.name}] Утверждает: в {half}-ю пол. ночи был(а) {v.home_locative}"
+            # Лжец не просто бормочет «я был дома»: он строит легенду ПО УМУ.
+            # Уровень берётся из статы intelligence (3–8):
+            #   7+  («гении» — главы самогонщиков и алкогольной интеллигенции,
+            #        а также главы культа) — всегда внятная легенда-алиби
+            #        «был в гостях у N» с проверяемым двором;
+            #   4–6  — в половине случаев легенда, иначе дежурное «дома»;
+            #   3 и ниже (тупых немного) — только дежурное «был дома»,
+            #        которое легко ловится свидетелями и очной ставкой.
+            intel = int(getattr(v, "intelligence", 5) or 5)
+            peer = self._legend_peer_for(v)
+            use_legend = peer is not None and (
+                intel >= 7 or (intel >= 4 and random.random() < 0.45)
+            )
+            if use_legend:
+                ray = peer.house_ray
+                loc_type = "visit"
+                is_lie = not (actual and actual[1] == "visit" and actual[0] == ray)
+                reply = (
+                    f"В {half}-ю половину ночи меня дома не ждали: я был(а) в гостях "
+                    f"у {peer.name}, у него(неё) на дворе и засиделся(лась). "
+                    "Хотите — спросите, живут люди не в лесу."
+                )
+                fact_summary = (
+                    f"[{v.name}] Утверждает: в {half}-ю пол. ночи был(а) "
+                    f"в гостях у {peer.name} ({peer.home_locative})"
+                )
+            else:
+                tpl = random.choice(prof["alibi"])
+                reply = format_line(tpl, half=half, place_loc=v.home_locative)
+                ray = v.house_ray
+                loc_type = "home"
+                is_lie = bool(actual and actual[1] != "home")
+                fact_summary = f"[{v.name}] Утверждает: в {half}-ю пол. ночи был(а) {v.home_locative}"
 
         fact = StatementFact(
             fact_id=f"alibi_{v.char_id}_d{night_day}_h{half}",

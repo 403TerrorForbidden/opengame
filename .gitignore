@@ -38,3 +38,10 @@ Thumbs.db
 *.log
 temp/
 tmp/
+
+# Артефакты сборки (Nuitka/buildozer)
+dist/
+build/windows/build/
+build/android/bundle/
+build/android/bin/
+.buildozer/

@@ -135,7 +135,7 @@ class DialogueEngine:
                 intro_text = visitor.bio
             else:
                 intro_text = (
-                    "Мы уже знакомы, товарищ уполномоченный — всю свою анкету я вам уже выложил(а)."
+                    "Мы уже знакомы, товарищ уполномоченный — вся моя подноготная у вас уже есть."
                 )
 
             if not self._has_rewarded(visitor, "dlg_reward:intro_tone"):

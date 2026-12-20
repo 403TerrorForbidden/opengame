@@ -6,6 +6,9 @@ from core.dialogue.memory import (
     ensure_memory_flags,
     extract_sighting_fact,
     find_close_in_trouble,
+    g,
+    is_cult_genius,
+    is_cult_junior,
 )
 from core.models.entities import Character, DialogueChoice, DialogueTurn, GameState, StatementFact
 from core.rules import (
@@ -41,9 +44,9 @@ def handle_reassure_topic(
             shift_composure(visitor, +12)
         insight = extract_sighting_fact(state, visitor, tag="Запуганный свидетель")
         if insight:
-            txt = f"Раз ты на деле показал(а), что не отступишь... Слушай: {insight}"
+            txt = f"Раз ты на деле {g(visitor, 'показал', 'показала')}, что не отступишь... Слушай: {insight}"
         else:
-            txt = "Вижу, за тобой сила и дело, товарищ следователь. Выдохнул(а) — не стану больше молчать!"
+            txt = f"Вижу, за тобой сила и дело, товарищ следователь. {g(visitor, 'Выдохнул', 'Выдохнула')} — не стану больше молчать!"
         return DialogueTurn(
             speaker_name=visitor.name,
             text=txt,
@@ -58,8 +61,6 @@ def handle_reassure_topic(
         speaker_id=visitor.char_id,
         topic_id=topic_id,
     )
-
-
 def handle_specialist_topic(
     state: GameState,
     visitor: Character,
@@ -132,23 +133,15 @@ def handle_specialist_topic(
 
 
 def handle_gromov_yeast_topic(state: GameState, visitor: Character, topic_id: str) -> DialogueTurn:
-    if visitor.layer2_faction == "cult":
-        nerve = shift_composure(visitor, -16)
-        note = f"[Реакция на закваску — {visitor.name}] Потупил взгляд и резко одёрнул рукав при упоминании живой опары."
-        if note not in visitor.background_notes:
-            visitor.background_notes.append(note)
-        txt = (
-            "Не повторяй эти слова в конторе! Люди болтают сдуру про старые голодные рецепты, "
-            "а вы всякую ересь в протокол тащите!"
-        )
-        return DialogueTurn(
-            speaker_name=visitor.name,
-            text=txt,
-            emotion="afraid" if nerve in ("shaken", "cracked") else "angry",
-            speaker_id=visitor.char_id,
-            topic_id=topic_id,
-        )
-    if visitor.char_id in ("paramedic", "geneticist", "librarian") or visitor.player_relation >= 15:
+    if is_cult_junior(visitor):
+        shift_composure(visitor, -6)
+
+    is_helpful = (
+        is_cult_genius(visitor)
+        or visitor.char_id in ("paramedic", "geneticist", "librarian")
+        or (visitor.layer2_faction != "cult" and visitor.player_relation >= 15)
+    )
+    if is_helpful:
         note = f"[Свидетельство о закваске — {visitor.name}] Сладковатый солод и прогорклое тепло в чуланах начались перед пропажей Громова."
         if note not in state.gromov_notes:
             state.gromov_notes.append(note)
@@ -159,33 +152,51 @@ def handle_gromov_yeast_topic(state: GameState, visitor: Character, topic_id: st
         return DialogueTurn(
             speaker_name=visitor.name,
             text=txt,
-            emotion="afraid",
+            emotion="neutral" if is_cult_genius(visitor) else "afraid",
             speaker_id=visitor.char_id,
             topic_id=topic_id,
         )
+
+    if visitor.nerve_state in ("shaken", "cracked") or visitor.player_relation <= -15:
+        shift_composure(visitor, -8)
+        txt = (
+            "Не повторяй эти слова в конторе! Люди болтают сдуру про старые голодные рецепты, "
+            "а вы всякую ересь в протокол тащите!"
+        )
+        return DialogueTurn(
+            speaker_name=visitor.name,
+            text=txt,
+            emotion="afraid" if visitor.nerve_state in ("shaken", "cracked") else "angry",
+            speaker_id=visitor.char_id,
+            topic_id=topic_id,
+        )
+
     return DialogueTurn(
         speaker_name=visitor.name,
-        text="Закваска... Я про такое только шёпот у колодца слышал(а), но вслух у нас это имя не поминают.",
-        emotion="afraid",
+        text=f"Закваска... Я про такое только шёпот у колодца {g(visitor, 'слышал', 'слышала')}, но вслух у нас это имя не поминают.",
+        emotion="neutral" if visitor.nerve_state == "calm" else "afraid",
         speaker_id=visitor.char_id,
         topic_id=topic_id,
     )
 
-
 def handle_gromov_oven_topic(state: GameState, visitor: Character, topic_id: str) -> DialogueTurn:
-    if visitor.layer2_faction == "cult":
-        nerve = shift_composure(visitor, -18)
-        note = f"[Реакция на печь 1934 г. — {visitor.name}] Побледнел и сжал кулаки при вопросе о старой мельнице."
-        if note not in visitor.background_notes:
-            visitor.background_notes.append(note)
+    if is_cult_junior(visitor):
+        shift_composure(visitor, -6)
+
+    if not is_cult_genius(visitor) and (
+        visitor.nerve_state in ("shaken", "cracked") or visitor.player_relation <= -15
+    ):
+        shift_composure(visitor, -10)
         return DialogueTurn(
             speaker_name=visitor.name,
             text="Старая мельница давно обвалилась, там и досок целых нет! Нечего оперативникам по гнилым балкам лазить!",
-            emotion="afraid" if nerve in ("shaken", "cracked") else "angry",
+            emotion="afraid" if visitor.nerve_state in ("shaken", "cracked") else "angry",
             speaker_id=visitor.char_id,
             topic_id=topic_id,
         )
-    ray_hint = (state.cult_site_index % 3) + 1
+
+    real_ray = (state.cult_site_index % 3) + 1
+    ray_hint = ((real_ray % 3) + 1) if is_cult_genius(visitor) else real_ray
     dir_w = {1: "западной просеке", 2: "северной балке за фермой", 3: "восточному оврагу у болота"}[
         ray_hint
     ]
@@ -198,7 +209,7 @@ def handle_gromov_oven_topic(state: GameState, visitor: Character, topic_id: str
             f"Если и осталась целая топка со старых времён — то по {dir_w} (луч {ray_hint}). "
             "По ночам там иногда тянет сухим печным паром без всякого ветра."
         ),
-        emotion="afraid",
+        emotion="neutral" if is_cult_genius(visitor) else "afraid",
         speaker_id=visitor.char_id,
         topic_id=topic_id,
     )
@@ -217,7 +228,7 @@ def handle_mood_topic(
     if not first_time_this_visit or has_rewarded_fn(visitor, reward_key):
         if visitor.player_relation <= -20:
             repeat_txt = (
-                "Я уже сказал(а), что думаю о ваших порядках. Не тяни резину, уполномоченный."
+                f"Я уже {g(visitor, 'сказал', 'сказала')}, что думаю о ваших порядках. Не тяни резину, уполномоченный."
             )
             repeat_emo = "angry"
         elif visitor.nerve_state in ("shaken", "cracked"):
@@ -268,7 +279,6 @@ def handle_mood_topic(
         topic_id=topic_id,
     )
 
-
 def handle_followup_topic(
     state: GameState,
     v: Character,
@@ -295,7 +305,11 @@ def handle_followup_topic(
         status_word = (
             "под замком в КПЗ"
             if trouble_peer.in_kpz
-            else ("изгнан(а) из посёлка" if trouble_peer.exiled else "погиб(ла)")
+            else (
+                f"{g(trouble_peer, 'изгнан', 'изгнана')} из посёлка"
+                if trouble_peer.exiled
+                else g(trouble_peer, "погиб", "погибла")
+            )
         )
         active_branches[v.char_id] = {
             "kind": "followup_peer",
@@ -358,7 +372,7 @@ def handle_followup_topic(
         )
     elif state.act == 2:
         prompt = (
-            "После слухов о сладковатом привкусе во рту, пропавшей муке со дна ларей и заученных улыбках "
+            "После слухов о сладковатом привкусе во рту, пропавшей муке со дна ларей и напускном спокойствии "
             "в «Заре-12» никто никому больше на слово не верит."
         )
     else:
@@ -377,7 +391,7 @@ def handle_followup_topic(
 
 
 def present_lead_to_visitor(state: GameState, visitor: Character, lead_id: str) -> DialogueTurn:
-    """Предъявление предметной зацепки посетителю для уточнения деталей и проверки алиби/культа."""
+    """Предъявление предметной зацепки посетителю для уточнения деталей и проверки алиби."""
     lead = state.leads.get(lead_id)
     if not lead or not lead.discovered:
         return DialogueTurn(
@@ -421,38 +435,27 @@ def present_lead_to_visitor(state: GameState, visitor: Character, lead_id: str) 
             emotion="happy",
         )
 
-    if visitor.layer2_faction == "cult":
+    if is_cult_junior(visitor):
+        shift_composure(visitor, -6)
+
+    if visitor.nerve_state in ("shaken", "cracked") and not is_cult_genius(visitor):
         flags = ensure_memory_flags(visitor)
         lead_flag = f"lead_shown:{lead_id}"
         if lead_flag not in flags:
             flags.append(lead_flag)
-            nerve = shift_composure(visitor, -16)
-            visitor.player_relation = clamp(visitor.player_relation - 8)
-            extra = (
-                " (Заметно побледнел и сжал пальцы на краю окна.)"
-                if nerve in ("shaken", "cracked")
-                else ""
-            )
+            shift_composure(visitor, -10)
+            visitor.player_relation = clamp(visitor.player_relation - 5)
             return DialogueTurn(
                 speaker_name=visitor.name,
-                text=f"Откуда у вас эта бумага?.. Я к этому отношения не имею и ничего о том вечере не знаю!{extra}",
-                emotion="afraid" if nerve in ("shaken", "cracked") else "angry",
+                text="Откуда у вас эта бумага?.. Я к этому отношения не имею и ничего о том вечере не знаю!",
+                emotion="afraid",
             )
-        return DialogueTurn(
-            speaker_name=visitor.name,
-            text="Вы мне уже показывали эту бумажку! Сказал же — ничего о том вечере не знаю!",
-            emotion="angry",
-        )
 
     return DialogueTurn(
         speaker_name=visitor.name,
-        text=f"Слышал краем уха про «{lead.title}», но подробности лучше уточнить у того, кто с этим связан.",
+        text=f"{g(visitor, 'Слышал', 'Слышала')} краем уха про «{lead.title}», но подробности лучше уточнить у того, кто с этим связан.",
         emotion="neutral",
     )
-
-
-# Досье-сцены культовиков: культ назначается генератором случайно (layer2_faction == "cult"),
-# поэтому сцены привязаны к роли, а не к char_id. Роли задаёт core/world/generator.py.
 CULT_DOSSIERS: dict[str, dict[str, str]] = {
     "Глава Культа": {
         "scene": (
@@ -481,8 +484,8 @@ CULT_DOSSIERS: dict[str, dict[str, str]] = {
     },
     "Младший брат": {
         "scene": (
-            "«Я... я только свечи носил(а)! Мне обещали, что мать вылечат, болтушкой этой сладкой... "
-            "Я не знал(а), что там внутри было! А когда у печи поют, у меня зубы ломит и в глазах мука. "
+            "«Я... я только свечи носил! Мне обещали, что мать вылечат, болтушкой этой сладкой... "
+            "Я не знал, что там внутри было! А когда у печи поют, у меня зубы ломит и в глазах мука. "
             "Заберите меня в КПЗ, а? Только не оставляйте одного — они за теми, кто болтал, приходят.»"
         ),
         "followup": (
@@ -492,11 +495,10 @@ CULT_DOSSIERS: dict[str, dict[str, str]] = {
     },
 }
 
-
 def handle_cult_dossier_topic(
     state: GameState, visitor: Character, topic_id: str
 ) -> DialogueTurn | None:
-    """Досье-сцена культовика: фирменная сцена по роли культа, одноразовая, далее — короткое эхо."""
+    """Досье-сцена культовика: фирменная сцена по роли культа после раскола/улик, далее — короткое эхо."""
     if visitor.layer2_faction != "cult":
         return None
     dossier = CULT_DOSSIERS.get(visitor.layer2_role)

@@ -13,6 +13,25 @@ from core.content.dialogues import (
 )
 
 
+def _can_confront_cult(state: GameState, visitor: Character) -> bool:
+    """
+    Открывает тему очной ставки (cult_dossier) только при реальной доказательной базе,
+    чтобы наличие кнопки не работало как бесплатный радар на сектантов.
+    """
+    if visitor.layer2_faction != "cult":
+        return False
+    if visitor.char_id in getattr(state, "proven_cult_ids", set()):
+        return True
+    active_facts = [
+        f
+        for f in getattr(state, "facts", [])
+        if f.subject_id == visitor.char_id
+        and not getattr(f, "is_lie", False)
+        and getattr(f, "doubt", 0) < 2
+    ]
+    return visitor.nerve_state == "cracked" and len(active_facts) >= 2
+
+
 def get_probe_branches_left(
     visitor: Character,
     visit_state: dict,
@@ -102,8 +121,7 @@ def build_contextual_topics(
                 is_new=(not has_rewarded_fn(visitor, f"dlg_reward:{f_id}")),
             )
         )
-
-    # Слот 2: Запугивание -> Специалист -> Зацепка -> Громов -> Пульс деревни / слухи
+    # Слот 2: Запугивание -> Специалист -> Зацепка -> Громов -> Очная ставка (по уликам) -> Слухи
     spec_traits = [
         k for k, info in CULT_TRAIT_CATALOG.items() if info["specialist"] == visitor.char_id
     ]
@@ -182,17 +200,15 @@ def build_contextual_topics(
                 is_new=True,
             )
         )
-    elif visitor.layer2_faction == "cult" and f"cult_dossier:{visitor.char_id}" not in (
+    elif _can_confront_cult(state, visitor) and f"cult_dossier:{visitor.char_id}" not in (
         getattr(visitor, "memory_flags", []) or []
     ):
         topics.append(
             DialogueTopic(
                 topic_id=f"cult_dossier:{visitor.char_id}",
-                button_label="О «хлебе» и ночном заказе"
-                if visitor.layer2_role == "Глава Культа"
-                else ("О свечах и Заказе" if visitor.layer2_role == "Брат Колобок" else "О печи и болтушке"),
-                full_title="Фирменный разговор с членом ячейки культа",
-                prompt_text="Между нами: что у вас за ночной заказ, свечи и сладкая болтушка? Говорите по совести.",
+                button_label="Прижать фактами (очная ставка)",
+                full_title="Прямой разговор по собранным уликам",
+                prompt_text="Улик против вас достаточно, запираться поздно. Говорите начистоту — что происходит у старой мельницы?",
                 cost=0,
                 is_new=True,
             )

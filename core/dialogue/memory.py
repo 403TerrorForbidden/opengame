@@ -1,14 +1,15 @@
 """
 Вспомогательные функции памяти визита, нервного тона и извлечения свидетельств.
 
-Здесь же живут три сценарные механики:
-- дезинформация cult-гения: когда ему нечего доложить, он с вероятностью
-  подбрасывает правдоподобно ложное показание против мирного жителя
-  (fact.is_lie=True, fact.doubt=1 — метка скрыта от игрока до экспертизы);
-- псих-шёпот: сломанный Псих на нервах выдаёт полунамёк на культиста
-  (никогда — на Главу Культа);
-- стадии нажима: чем чаще давишь на культиста, тем заметнее его сдержанность
-  (гений непроницаем, младший может обмолвиться).
+Сценарные механики и психология ролей:
+- Гений культа: абсолютно хладнокровен, выглядит как рассудительный помощник
+  следствия и аккуратно подбрасывает правдоподобную дезинформацию на мирных
+  (fact.is_lie=True, fact.doubt=1 — метка скрыта до экспертизы);
+- Брат Колобок: держится как нормальный, прагматичный житель;
+- Младший брат: тревожный и ведомый — при слабом контакте молчит, но при
+  нажиме быстрее остальных теряет выдержку;
+- Псих-шёпот: сломанный Псих на нервах выдаёт полунамёк на рядового культиста
+  (никогда — на Главу Культа).
 """
 
 import random
@@ -19,12 +20,41 @@ from core.content.dialogues import NERVE_MODIFIER_LINES
 from core.content.dialogues.topics import pick_silence_line
 
 GENIUS_ROLE = "Глава Культа"
+MIDDLE_ROLE = "Брат Колобок"
+JUNIOR_ROLE = "Младший брат"
+
 _DIRECTIONS = {1: "на запад", 2: "на север", 3: "на восток"}
-_DISINFO_CHANCE = 0.45
+_DISINFO_CHANCE = 0.55
+
+_DISINFO_TEMPLATES = [
+    ("крутился у колхозного амбара", "крутилась у колхозного амбара"),
+    ("нёс тяжёлый мешок в сторону просеки", "несла тяжёлый мешок в сторону просеки"),
+    ("стоял у колодца без ведра и оглядывался", "стояла у колодца без ведра и оглядывалась"),
+    ("выходил со двора {dir}", "выходила со двора {dir}"),
+    ("спешил от конторы в сторону оврага", "спешила от конторы в сторону оврага"),
+    ("возился у поленницы уже после отбоя", "возилась у поленницы уже после отбоя"),
+]
+
+
+def is_female(char: Character) -> bool:
+    """Безопасно определяет женский пол персонажа по доступным атрибутам модели."""
+    if getattr(char, "is_female", False):
+        return True
+    gender = str(getattr(char, "gender", getattr(char, "sex", ""))).lower().strip()
+    return gender in ("f", "female", "ж", "жен", "woman")
+
+
+def g(char: Character, male: str, female: str) -> str:
+    """Возвращает словоформу в нужном роде."""
+    return female if is_female(char) else male
 
 
 def is_cult_genius(char: Character) -> bool:
     return char.layer2_faction == "cult" and char.layer2_role == GENIUS_ROLE
+
+
+def is_cult_junior(char: Character) -> bool:
+    return char.layer2_faction == "cult" and char.layer2_role == JUNIOR_ROLE
 
 
 def nerve_flavor(char: Character) -> str:
@@ -55,27 +85,32 @@ def _bump_pressure(visitor: Character) -> int:
 
 def register_pressure(visitor: Character) -> str | None:
     """
-    Стадии нажима: повторные жёсткие допросы давят на культиста, сдержанность трещит.
+    Стадии нажима: повторные жёсткие допросы давят на любого жителя.
 
-    Гений непроницаем на любой стадии (механика роли). Средний брат отвечает
-    с паузами, младший на высоких стадиях может осечься. Возвращает атмосферную
-    строку или None; имён и фракций не раскрывает.
+    Ремарки зависят от выдержки и состояния нервов, а не от метки культа:
+    - Младший брат теряет выдержку быстрее обычного жителя;
+    - Средний брат и Гений держат удар наравне с крепкими мирными.
     """
-    if visitor.layer2_faction != "cult":
-        return None
     n = _bump_pressure(visitor)
     if n < 3:
         return None
-    if is_cult_genius(visitor):
-        return "(Пауза — и безупречный, почти скучающий ответ.)"
-    if visitor.layer2_role == "Младший брат" and n >= 5:
-        nerve = update_nerve_state(visitor)
-        if nerve in ("shaken", "cracked"):
+
+    # Младший брат — не истеричка с порога, но при затяжном прессинге сдаёт быстрее
+    if is_cult_junior(visitor) and n >= 4:
+        shift_composure(visitor, -5)
+
+    nerve = update_nerve_state(visitor)
+    if nerve in ("shaken", "cracked"):
+        if n >= 5:
             shift_composure(visitor, -4)
-            return "(Собеседник осекается на полуслове и зачем-то вытирает лад о фартук.)"
+            return "(Собеседник осекается на полуслове и зачем-то вытирает взмокшие ладони о колени.)"
+        return pick_silence_line(nerve)
+
     if n >= 6:
-        return "(Ответ идёт слишком гладко — как заученный наизусть.)"
-    return pick_silence_line(update_nerve_state(visitor))
+        return "(Ответ идёт слишком ровно — словно слова заранее обдуманы.)"
+    if getattr(visitor, "composure", 50) >= 75:
+        return "(Короткая пауза — и ровный, сдержанный ответ без лишних эмоций.)"
+    return None
 
 
 def ensure_memory_flags(visitor: Character) -> list[str]:
@@ -139,7 +174,10 @@ def _genius_disinfo_fact(state: GameState, speaker: Character, tag: str) -> str 
         return None
     target = random.choice(suspects)
     ray = target.house_ray or random.randint(1, 3)
-    label = f"выходил(а) со двора {_DIRECTIONS.get(ray, 'в сторону леса')}"
+    direction = _DIRECTIONS.get(ray, "в сторону леса")
+    male_tpl, female_tpl = random.choice(_DISINFO_TEMPLATES)
+    label = g(target, male_tpl, female_tpl).format(dir=direction)
+
     fid = f"disinfo_{speaker.char_id}_{target.char_id}_d{day}_h{half}"
     if any(f.fact_id == fid for f in state.facts):
         return None
@@ -181,8 +219,8 @@ def psycho_whisper(state: GameState, psycho: Character) -> str | None:
     shift_composure(psycho, -8)
     target = random.choice(cultists)
     return (
-        f"«{target.name}... {target.name} пахнет свечками и сырой землёй. "
-        "Вы чувствуете? Оно у него из-под ногтей печёт.»"
+        f"«{target.name}... От {g(target, 'него', 'неё')} воском, горелой мукой и сырой землёй тянет. "
+        f"Вы разве не чуете? Будто у печи всю ночь {g(target, 'стоял', 'стояла')}.»"
     )
 
 

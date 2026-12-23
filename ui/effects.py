@@ -262,8 +262,8 @@ class FirstPersonRevolverEffect:
 
     def update(self, dt: float) -> None:
         self.time_acc += dt
-        tremor_x = 0.0
-        tremor_y = 0.0
+        tremor_x = math.sin(self.time_acc * 34.0) * 2.5 + math.cos(self.time_acc * 51.0) * 1.5
+        tremor_y = math.cos(self.time_acc * 29.0) * 2.1
 
         if self.recoil_offset > 0:
             self.recoil_offset = max(0.0, self.recoil_offset - 165.0 * dt)

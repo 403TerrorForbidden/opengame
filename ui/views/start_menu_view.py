@@ -11,6 +11,7 @@ from data.config_loader import get_game_config
 from data.db_manager import DatabaseManager
 from ui.crisp_text import warm_objects
 from ui.texture_loader import TextureLoader
+from ui.views.case_instruction_view import CaseInstructionOverlay
 from ui.views.start_menu_view_build import build_start_menu_widgets
 from ui.widgets import PALETTE, draw_stamp_oval, draw_star
 
@@ -55,6 +56,12 @@ class StartMenuView(arcade.View):
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
         self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
         build_start_menu_widgets(self)
+
+    def _open_case_instruction(self) -> None:
+        if self.case_instruction is None:
+            self.case_instruction = CaseInstructionOverlay(self.screen_w, self.screen_h)
+        self.case_instruction.open_view()
+        self.show_brief = True
 
     def _refresh_voice_status(self, note: str = "") -> None:
         if self.voice_status is None:
@@ -132,6 +139,10 @@ class StartMenuView(arcade.View):
         self._refresh_voice_status(f"Готово: {dur:.1f} секунд. Сохранено в дело.")
 
     def on_key_press(self, symbol: int, modifiers: int) -> None:
+        if self.show_brief and self.case_instruction is not None:
+            if self.case_instruction.on_key_press(symbol):
+                self.show_brief = self.case_instruction.open
+                return
         if symbol == arcade.key.ESCAPE and self.show_voice:
             if self._voice_stop is not None and not self._voice_stop.is_set():
                 self._voice_stop.set()
@@ -147,7 +158,8 @@ class StartMenuView(arcade.View):
                     vb.on_mouse_motion(x, y)
             return
         if self.show_brief:
-            self.brief_modal.on_mouse_motion(x, y)
+            if self.case_instruction is not None:
+                self.case_instruction.on_mouse_motion(x, y)
             return
         for b in self.buttons:
             b.on_mouse_motion(x, y)
@@ -169,8 +181,9 @@ class StartMenuView(arcade.View):
                 self._refresh_voice_status("Запись удалена.")
             return
         if self.show_brief:
-            if self.brief_modal.close_btn.contains(x, y) or self.brief_modal.is_outside(x, y):
-                self.show_brief = False
+            if self.case_instruction is not None:
+                self.case_instruction.on_mouse_press(x, y)
+                self.show_brief = self.case_instruction.open
             return
         for b in self.buttons:
             if not b.contains(x, y):
@@ -196,7 +209,7 @@ class StartMenuView(arcade.View):
                         "Поощрений пока нет. Раскройте культ, завоюйте доверие жителей — и загляните на сеновал."
                     )
             elif b.action_id == "toggle_brief":
-                self.show_brief = True
+                self._open_case_instruction()
             elif b.action_id == "voice_setup":
                 self.show_voice = True
                 self._refresh_voice_status()
@@ -270,9 +283,8 @@ class StartMenuView(arcade.View):
         self.footer.draw()
         self.info_text.draw()
 
-        if self.show_brief:
-            self.brief_modal.draw_backdrop_and_frame()
-            self.brief_body.draw()
+        if self.show_brief and self.case_instruction is not None:
+            self.case_instruction.draw()
 
         if self.show_voice and self.voice_rec_btn is not None:
             self.voice_modal.draw_backdrop_and_frame()

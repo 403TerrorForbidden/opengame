@@ -241,6 +241,26 @@ class HayloftView(arcade.View):
         phase = (self._bed_t / self._bed_period) % 1.0
         self._bed_sprite.center_y = self._bed_base_y + self._calc_bob_offset(phase)
 
+        self._bed_side_t += dt
+        if self._bed_side_t >= self._bed_side_period:
+            self._bed_side_t = 0.0
+            self._bed_side = -self._bed_side
+            self._bed_shown = 0.0
+            self._bed_moan_last_int = -1
+
+        margin = 90
+        moan_x = self._bed_sprite.center_x + self._bed_side * 150
+        self.bed_moan.x = max(margin, min(self.screen_w - margin, moan_x))
+        self.bed_moan.y = min(self.screen_h - 60, self._bed_sprite.center_y + 60)
+
+        full = self._bed_moan_full
+        if self._bed_shown < len(full):
+            self._bed_shown = min(float(len(full)), self._bed_shown + 9.0 * dt)
+            n = int(self._bed_shown)
+            if n != self._bed_moan_last_int:
+                self._bed_moan_last_int = n
+                self.bed_moan.text = full[:n]
+
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         self.back_btn.on_mouse_motion(x, y)
 
@@ -264,6 +284,7 @@ class HayloftView(arcade.View):
 
         if self.phase == "bed":
             self._bed_list.draw()
+            self.bed_moan.draw()
             self.bed_hint_txt.draw()
             return
 

@@ -66,6 +66,20 @@ def word_prefix_end(text: str, current: int, desired: int) -> int:
     return end if end > current else desired
 
 
+def word_prefix_floor(text: str, desired: int) -> int:
+    """Возвращает последнюю границу целого слова, не превышающую desired."""
+    total = len(text)
+    desired = max(0, min(int(desired), total))
+    if desired >= total:
+        return total
+    end = 0
+    for match in _WORD_TOKEN_RE.finditer(text):
+        if match.end() > desired:
+            break
+        end = match.end()
+    return end
+
+
 class RevealText(CrispTextPil):
     """CrispTextPil с посимвольным появлением текста (эффект печатной машинки)."""
 
@@ -195,7 +209,7 @@ class RevealText(CrispTextPil):
         self._progress = min(
             float(total), self._progress + self._chars_per_sec * max(0.0, float(delta_time))
         )
-        n = int(self._progress)
+        n = word_prefix_floor(self._full_display, int(self._progress))
         if n > self._reveal_n:
             self.reveal(n)
 

@@ -22,12 +22,21 @@ from ui.widgets.primitives import draw_dossier_panel, draw_stamp_rect
 class TypewriterDialogueBox:
     """Спокойный лист стенограммы на бумаге с отделённой шапкой и полными русскими подписями."""
 
-    def __init__(self, x: float, y: float, w: float, h: float, dark_mode: bool = False):
+    def __init__(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        dark_mode: bool = False,
+        show_speaker: bool = True,
+    ):
         self.x = round(x)
         self.y = round(y)
         self.w = round(w)
         self.h = round(h)
         self.dark_mode = bool(dark_mode)
+        self.show_speaker = bool(show_speaker)
         self.pages: list[str] = [""]
         self.page_idx = 0
         self.full_text = ""
@@ -241,7 +250,7 @@ class TypewriterDialogueBox:
                 margin_line=False,
             )
 
-        if self.speaker_text.text:
+        if self.show_speaker and self.speaker_text.text:
             self.speaker_text.draw()
         if self.stamp_text.text:
             self.stamp_text.draw()

@@ -290,3 +290,148 @@ def test_put_away_revolver_clears_hand_message():
 
         assert events == [False, "clear", ""]
         assert view.hud.shoot_btn.visible is False
+
+
+def test_duty_view_does_not_draw_dialogue_speaker_over_hud_name():
+    with _headless_ui():
+        from core.entities import Character, GameState
+        from ui.hud.duty_hud import DutyHUD
+        from ui.views.duty_view import DutyView
+
+        state = GameState()
+        visitor = Character(
+            char_id="visitor",
+            name="Иван Петров",
+            gender="male",
+            profession="плотник",
+            layer1_faction="peaceful",
+            layer1_role="житель",
+            bio="bio",
+            secret="secret",
+        )
+        state.characters[visitor.char_id] = visitor
+        hud = DutyHUD(state)
+        hud.set_visitor(visitor)
+        view = DutyView.__new__(DutyView)
+        view.hud = hud
+        view._build_dialogue_box()
+        view.dialogue_box.set_dialogue(visitor.name, "Тестовая реплика.", mood="neutral")
+
+        drawn = []
+        view.dialogue_box.speaker_text.draw = lambda: drawn.append("dialogue speaker")
+        view.dialogue_box.body_text.draw = lambda: None
+        view.dialogue_box.stamp_text.draw = lambda: None
+        view.dialogue_box.page_hint_text.draw = lambda: None
+        hud.visitor_name_lbl.draw = lambda: drawn.append("hud visitor name")
+        hud.trust_lbl.draw = lambda: None
+        hud.nerve_lbl.draw = lambda: None
+
+        view._built = True
+        view.clear = lambda: None
+        view.world_camera = SimpleNamespace(use=lambda: None)
+        view.ui_camera = SimpleNamespace(use=lambda: None)
+        view.scene = SimpleNamespace(draw=lambda: None)
+        view.looking_at_desk = False
+        view.drawer = SimpleNamespace(draw=lambda: None)
+        view.revolver_fx = SimpleNamespace(draw=lambda **_kwargs: None)
+        view.state = SimpleNamespace(revolver_drawn=False)
+        view.ink_stamp = SimpleNamespace(draw=lambda: None)
+        view.active_overlay = None
+        hud.draw = lambda *_args, **_kwargs: None
+        hud.draw_modals = lambda: None
+
+        view.on_draw()
+
+        assert drawn == ["hud visitor name"]
+
+
+def _assert_dossier_pages_fit(tab, state, char_id, mode):
+    tab.rebuild(state, char_id, mode, 0)
+    total_pages = tab.dos_total_pages
+    assert total_pages > 1
+    pages = []
+    for page in range(total_pages):
+        assert tab.rebuild(state, char_id, mode, page) == page
+        text_obj = tab.dossier_body if mode == "bio" else tab.dossier_facts_body
+        assert not text_obj.was_clipped
+        width = text_obj.measure_rendered_width_exact()
+        height = text_obj.measure_rendered_height_exact()
+        _left, bottom = text_obj._anchor_left_bottom(width, height)
+        navigation_top = tab.dos_next_btn.y + tab.dos_next_btn.h
+        assert bottom >= navigation_top + 8
+        pages.append(text_obj.full_text)
+    return pages
+
+
+def test_dossier_biography_pages_do_not_overlap_navigation():
+    with _headless_ui():
+        from core.entities import Character, GameState
+        from ui.notebook.overlay import NotebookOverlay
+
+        notes = [
+            f"Биография жителя {index}: он работал плотником, знал каждого соседа и часто помогал людям."
+            for index in range(5)
+        ]
+        state = GameState()
+        character = Character(
+            char_id="resident",
+            name="Иван Петров",
+            gender="male",
+            profession="плотник",
+            layer1_faction="peaceful",
+            layer1_role="житель",
+            bio="bio",
+            secret="secret",
+        )
+        character.background_notes = notes
+        state.characters[character.char_id] = character
+
+        for screen_w, screen_h in ((1280, 720), (1024, 600)):
+            notebook = NotebookOverlay(state, None, screen_w, screen_h)
+            pages = _assert_dossier_pages_fit(
+                notebook.dossier_tab, state, character.char_id, "bio"
+            )
+            normalized = " ".join(" ".join(pages).split())
+            for note in notes:
+                assert note in normalized
+
+
+def test_dossier_fact_pages_do_not_overlap_navigation():
+    with _headless_ui():
+        from core.entities import Character, GameState, StatementFact
+        from ui.notebook.overlay import NotebookOverlay
+
+        state = GameState()
+        character = Character(
+            char_id="resident",
+            name="Иван Петров",
+            gender="male",
+            profession="плотник",
+            layer1_faction="peaceful",
+            layer1_role="житель",
+            bio="bio",
+            secret="secret",
+        )
+        state.characters[character.char_id] = character
+        state.facts = [
+            StatementFact(
+                fact_id=str(index),
+                speaker_id=character.char_id,
+                subject_id=character.char_id,
+                day=1,
+                half=1,
+                ray=1,
+                location_type="home",
+                summary=f"Показание {index}: я был дома и видел соседа возле собственного сарая.",
+            )
+            for index in range(5)
+        ]
+
+        for screen_w, screen_h in ((1280, 720), (1024, 600)):
+            notebook = NotebookOverlay(state, None, screen_w, screen_h)
+            pages = _assert_dossier_pages_fit(
+                notebook.dossier_tab, state, character.char_id, "facts"
+            )
+            normalized = " ".join(" ".join(pages).split())
+            for fact in state.facts:
+                assert fact.summary in normalized

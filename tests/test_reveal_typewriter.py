@@ -23,7 +23,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 from ui.crisp_text.fonts import _pt_to_px, resolve_font_path
 from ui.crisp_text.render import _render_rgba_text_image, compute_reveal_geometry
-from ui.crisp_text.reveal import RevealText, word_prefix_end
+from ui.crisp_text.reveal import RevealText
 
 FONT = ("PT Serif", "Oranienbaum", "DejaVu Serif")
 COLOR = (234, 224, 184, 255)
@@ -492,17 +492,6 @@ class RevealDrawFallbackTest(unittest.TestCase):
         finally:
             draw_globals["arcade"] = old_reveal_arcade
             base_draw_globals["arcade"] = old_base_arcade
-
-
-class WordPrefixTest(unittest.TestCase):
-    def test_prefix_never_ends_inside_a_word(self):
-        text = "Одно слово два"
-        first = word_prefix_end(text, 0, 2)
-        second = word_prefix_end(text, first, first + 3)
-
-        self.assertEqual(text[:first].strip(), "Одно")
-        self.assertEqual(text[:second].strip(), "Одно слово")
-        self.assertEqual(word_prefix_end(text, second, len(text)), len(text))
 
 
 if __name__ == "__main__":

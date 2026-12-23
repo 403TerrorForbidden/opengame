@@ -2,18 +2,29 @@ import math
 from types import SimpleNamespace
 
 from tests.test_stability_regressions import _headless_ui
-from ui.crisp_text.reveal import word_prefix_floor
 
 
-def test_word_prefix_floor_keeps_complete_words():
-    text = "Одно слово два"
+def test_reveal_text_update_reveals_each_character():
+    with _headless_ui():
+        from ui.crisp_text.reveal import RevealText
 
-    assert word_prefix_floor(text, 0) == 0
-    assert word_prefix_floor(text, 4) == 0
-    assert word_prefix_floor(text, 5) == 5
-    assert word_prefix_floor(text, 10) == 5
-    assert word_prefix_floor(text, 11) == 11
-    assert word_prefix_floor(text, len(text)) == len(text)
+        text = "Одно слово"
+        reveal = RevealText.__new__(RevealText)
+        reveal._full_display = text
+        reveal._display_text = ""
+        reveal._reveal_n = 0
+        reveal._progress = 0.0
+        reveal._chars_per_sec = 10.0
+
+        reveal.update(0.15)
+        assert math.isclose(reveal._progress, 1.5)
+        assert reveal._reveal_n == 1
+        assert reveal._display_text == "О"
+
+        reveal.update(0.05)
+        assert math.isclose(reveal._progress, 2.0)
+        assert reveal._reveal_n == 2
+        assert reveal._display_text == "Од"
 
 
 def test_dialogue_update_preserves_fractional_typewriter_progress():
@@ -32,17 +43,17 @@ def test_dialogue_update_preserves_fractional_typewriter_progress():
         box._next_warm_pending = False
         box.body_text = SimpleNamespace(calls=[], reveal=lambda n: box.body_text.calls.append(n))
 
-        box.update(0.1)
-        assert math.isclose(box.shown_chars, 1.0)
-        assert box.body_text.calls == [0]
+        box.update(0.15)
+        assert math.isclose(box.shown_chars, 1.5)
+        assert box.body_text.calls == [1]
 
-        box.update(0.1)
+        box.update(0.05)
         assert math.isclose(box.shown_chars, 2.0)
-        assert box.body_text.calls == [0]
+        assert box.body_text.calls == [1, 2]
 
         box.update(0.3)
         assert math.isclose(box.shown_chars, 5.0)
-        assert box.body_text.calls == [0, 5]
+        assert box.body_text.calls == [1, 2, 5]
 
         for _ in range(20):
             box.update(0.1)
@@ -70,6 +81,33 @@ def test_next_report_page_starts_typing_instead_of_revealing_all():
 
         assert view.page_idx == 1
         assert started == ["Второй лист."]
+
+
+def test_report_update_reveals_each_character():
+    with _headless_ui():
+        from ui.views.morning_report_view import MorningReportView
+
+        text = "Одно слово"
+        view = MorningReportView.__new__(MorningReportView)
+        view.loader = None
+        view._texts_warm = True
+        view._page_display_len = len(text)
+        view.full_report = text
+        view.shown_chars = 0.0
+        view.type_speed = 10.0
+        view._last_shown_int = -1
+        revealed = []
+        view._apply_reveal = revealed.append
+        view.click_sound_acc = 0.0
+        view.audio = SimpleNamespace(play_sfx=lambda *_args, **_kwargs: None)
+
+        view.on_update(0.15)
+        assert math.isclose(view.shown_chars, 1.5)
+        assert revealed == [1]
+
+        view.on_update(0.05)
+        assert math.isclose(view.shown_chars, 2.0)
+        assert revealed == [1, 2]
 
 
 def test_revolver_has_subtle_idle_tremor():

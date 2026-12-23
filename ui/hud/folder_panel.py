@@ -191,7 +191,28 @@ class DutyFolderPanel:
 
         # Вкладка «Улики»
         self._add_tactic_item("evidence", pad_x, r0, inner_w, row_h, "Очная ставка по записи", "confront")
-        self._add_tactic_item("evidence", pad_x, r1, inner_w, row_h, "Показать или отдать вещдок", "show_clue")
+        self._add_tactic_item("evidence", pad_x, r1, col3_w, row_h, "Показать", "show_clue", align="center")
+        self._add_tactic_item(
+            "evidence",
+            pad_x + col3_w + 8,
+            r1,
+            col3_w,
+            row_h,
+            "Проверить",
+            "verify_clue",
+            align="center",
+        )
+        self._add_tactic_item(
+            "evidence",
+            pad_x + (col3_w + 8) * 2,
+            r1,
+            inner_w - (col3_w + 8) * 2,
+            row_h,
+            "Отдать",
+            "give_clue",
+            danger=True,
+            align="center",
+        )
         self._add_tactic_item("evidence", pad_x, r2, inner_w, row_h, "Предъявить зацепку", "show_lead")
         self._add_tactic_item(
             "evidence",
@@ -334,6 +355,8 @@ class DutyFolderPanel:
 
         self._sync_btn("confront", has_v and actions_left > 0 and bool(state.facts), state, visitor)
         self._sync_btn("show_clue", has_v and actions_left > 0 and has_clues, state, visitor)
+        self._sync_btn("verify_clue", has_v and actions_left > 0 and has_clues, state, visitor)
+        self._sync_btn("give_clue", has_v and actions_left > 0 and has_clues, state, visitor)
         self._sync_btn("show_lead", has_v and actions_left > 0 and has_leads, state, visitor)
         self._sync_btn("blackmail", has_v and actions_left > 0 and has_clues, state, visitor)
 

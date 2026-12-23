@@ -148,7 +148,7 @@ class OverhaulGameTests(unittest.TestCase):
         )
         self.state.clues["planted_test"] = planted
 
-        self.inter.show_or_give_clue("planted_test", transfer=False)
+        self.inter.verify_clue("planted_test")
         # экспертиза по доменам: генетик (nature) не берёт телесную улику (explicit_cult → body),
         # отказ происходит ДО списания действия
         self.assertIsNone(planted.verified_by_archivist)
@@ -1728,10 +1728,10 @@ class OverhaulGameTests(unittest.TestCase):
         para.can_verify_clues = True
         para.verify_domain = "body"  # телесная улика (explicit_cult) — domain фельдшера
         c_svc = ClueInterrogationService(self.bus, self.state)
-        c_svc.show_or_give_clue(para, "planted_forgery_test", transfer=False)
+        c_svc.verify_clue(para, "planted_forgery_test")
         self.assertTrue(any("[Экспертиза подброса]" in n for n in self.state.gromov_notes))
         comp_before_f = cult_leader.composure
-        c_svc.show_or_give_clue(cult_leader, "planted_forgery_test", transfer=False)
+        c_svc.show_clue(cult_leader, "planted_forgery_test")
         self.assertLess(cult_leader.composure, comp_before_f)
 
         # 5) Новые процедурные звуки синтезатора

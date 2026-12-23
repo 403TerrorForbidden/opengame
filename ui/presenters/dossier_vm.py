@@ -44,14 +44,52 @@ def format_resident_status(char) -> str:
     return str(getattr(char, "profession", "") or "житель")
 
 
-def format_clue_verdict(clue) -> str:
+def format_clue_expertise(clue) -> str:
+    """Кто и в какой области проверил вещдок."""
+    if getattr(clue, "verified_by_archivist", None) is None:
+        return ""
+    domain = str(getattr(clue, "verified_by_domain", "") or "")
+    name = str(getattr(clue, "verified_by_name", "") or "").strip()
+    role = {
+        "nature": "генетиком",
+        "documents": "библиотекарем",
+        "body": "фельдшером",
+    }.get(domain, "")
+    if role and name:
+        return f"Проверено {role} — {name}"
+    if role:
+        return f"Проверено {role}"
+    if name:
+        return f"Проверено: {name}"
+    return ""
+
+
+def format_clue_expert_badge(clue) -> str:
+    """Короткая метка эксперта для узких строк списка."""
+    if getattr(clue, "verified_by_archivist", None) is None:
+        return ""
+    domain = str(getattr(clue, "verified_by_domain", "") or "")
+    return {
+        "nature": "Генетик",
+        "documents": "Библиотекарь",
+        "body": "Фельдшер",
+    }.get(domain, "Эксперт" if getattr(clue, "verified_by_name", "") else "")
+
+
+def format_clue_verdict(clue, include_expert: bool = True) -> str:
     """Статус проверки вещдока без скобочных кодов."""
     ver = getattr(clue, "verified_by_archivist", None)
     if ver is True:
-        return "Подлинник"
-    if ver is False:
-        return "Фальшивка"
-    return "Не проверена"
+        status = "Подлинник"
+    elif ver is False:
+        status = "Фальшивка"
+    else:
+        return "Не проверена"
+    if include_expert:
+        expertise = format_clue_expertise(clue)
+        if expertise:
+            return f"{status} · {expertise}"
+    return status
 
 
 @dataclass(frozen=True)

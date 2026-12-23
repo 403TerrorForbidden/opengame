@@ -16,6 +16,8 @@ class Clue:
     inspect_detail: str = ""
     examined: bool = False
     day: int = 0  # день, когда улика найдена игроком (0 — старый сейв/не отмечена)
+    verified_by_name: str = ""
+    verified_by_domain: str = ""
 
 
 @dataclass

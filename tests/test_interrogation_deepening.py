@@ -96,7 +96,7 @@ class TestVerificationDomains(unittest.TestCase):
         inter.set_daily_call_queue([gen.char_id])
         inter.call_next_in_queue()
         actions_before = self.state.visitor_actions_left
-        inter.show_or_give_clue(clue.clue_id, transfer=False)
+        inter.verify_clue(clue.clue_id)
         self.assertEqual(self.state.visitor_actions_left, actions_before)
 
     def test_cult_specialist_lies_about_brother(self):

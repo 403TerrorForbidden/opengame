@@ -356,9 +356,15 @@ class MorningReportView(arcade.View):
         return self.shown_chars < self._page_display_len
 
     def _sync_page_label(self) -> None:
-        self.page_info.text = (
-            f"Лист {self.page_idx + 1} из {len(self.pages)}" if len(self.pages) > 1 else ""
+        if len(self.pages) <= 1:
+            self.page_info.text = ""
+            return
+        current = self.pages[self.page_idx].rstrip()
+        continues = self.page_idx + 1 < len(self.pages) and not current.endswith(
+            (".", "!", "?", "…", "»", "\"", "'")
         )
+        prefix = "Продолжение · " if continues else ""
+        self.page_info.text = f"{prefix}Лист {self.page_idx + 1} из {len(self.pages)}"
 
     def _next_report_page(self) -> None:
         if len(self.pages) <= 1:

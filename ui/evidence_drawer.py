@@ -9,7 +9,7 @@ except ImportError:  # pragma: no cover
 
 from core.entities import Clue, GameState
 from data.repositories import SceneRepository
-from ui.presenters.dossier_vm import format_clue_verdict
+from ui.presenters.dossier_vm import format_clue_expertise, format_clue_verdict
 from ui.texture_loader import TextureLoader
 from ui.widgets import (
     FONT_BODY,
@@ -158,7 +158,7 @@ class EvidenceDrawerWidget:
             12,
             width=512,
             multiline=True,
-            max_lines=5,
+            max_lines=7,
             anchor_y="top",
             font_name=FONT_BODY,
         )
@@ -323,25 +323,28 @@ class EvidenceDrawerWidget:
 
         if self.is_open and self.hovered_clue:
             cl = self.hovered_clue
-            ver = format_clue_verdict(cl)
+            ver = format_clue_verdict(cl, include_expert=False)
+            expertise = format_clue_expertise(cl)
             bw = 544
             self.tip_title.width = bw - 40
             self.tip_title.text = f"{cl.title} · {ver}"
             self.tip_desc.width = bw - 40
             self.tip_desc.text = cl.description
+            self.tip_detail.width = bw - 40
+            detail_lines = []
+            if expertise:
+                detail_lines.append(expertise)
             if cl.inspect_detail:
-                self.tip_detail.width = bw - 40
-                self.tip_detail.text = f"Осмотр: {cl.inspect_detail}"
-            else:
-                self.tip_detail.text = ""
+                detail_lines.append(f"Осмотр: {cl.inspect_detail}")
+            self.tip_detail.text = "\n".join(detail_lines)
 
-            tip_key = (cl.clue_id, ver, cl.description, cl.inspect_detail or "")
+            tip_key = (cl.clue_id, ver, expertise, cl.description, cl.inspect_detail or "")
             cached = self._tip_cache.get(tip_key)
             if cached is not None:
                 desc_h, detail_h, bh = cached
             else:
                 desc_h = _exact_height(self.tip_desc)
-                detail_h = _exact_height(self.tip_detail) + 14 if cl.inspect_detail else 0
+                detail_h = _exact_height(self.tip_detail) + 14 if self.tip_detail.text else 0
                 bh = max(176, min(370, 86 + desc_h + detail_h))
                 self._tip_cache[tip_key] = (desc_h, detail_h, bh)
 

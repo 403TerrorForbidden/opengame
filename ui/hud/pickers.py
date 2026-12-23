@@ -6,9 +6,10 @@
 from __future__ import annotations
 
 from core.entities import Character, GameState
+from core.rules.verification import DOMAIN_LABELS, clue_domain
 from ui.kit.scroll_strip import ScrollState
 from ui.layout import Rect, centered_rect, inset, split_h, split_v
-from ui.presenters.dossier_vm import format_clue_verdict
+from ui.presenters.dossier_vm import format_clue_expertise, format_clue_verdict
 from ui.presenters.investigation_vm import build_fact_rows_for_confront
 from ui.widgets import (
     FONT_BODY,
@@ -95,6 +96,10 @@ class DutyPickerModal:
         self.title_txt.text = title
 
     def open_clue_picker(self, mode: str, page: int, show_toast_fn) -> bool:
+        if mode == "inspect":
+            mode = "show"
+        if mode not in {"show", "verify", "give", "blackmail"}:
+            mode = "show"
         self.btns.clear()
         self.previews.clear()
         self.hovered_preview = ""
@@ -105,7 +110,13 @@ class DutyPickerModal:
 
         self.open = True
         self.mode = mode
-        self._set_title("Прижать посетителя уликой" if mode == "blackmail" else "Вещественные улики")
+        titles = {
+            "show": "Показать вещдок",
+            "verify": "Проверить вещдок экспертом",
+            "give": "Отдать вещдок безвозвратно",
+            "blackmail": "Прижать посетителя уликой",
+        }
+        self._set_title(titles[mode])
         self.scroll.set_total(len(found))
         total_pages = max(1, (len(found) + self.page_size - 1) // self.page_size)
         self.page = max(0, min(page, total_pages - 1))
@@ -119,59 +130,47 @@ class DutyPickerModal:
             y = start_y - i * (row_h + gap)
             t_char = self.state.characters.get(cl.target_id)
             t_name = t_char.name if t_char else cl.target_id
-            ver = format_clue_verdict(cl)
-            preview = f"{cl.title}\nОтносится к: {t_name}\nПроверка: {ver}\n\n{cl.description}"
-            if mode == "blackmail":
-                aid = f"blackmail:{cl.clue_id}"
-                self.previews[aid] = preview
-                self.btns.append(
-                    TypewriterActionItem(
-                        self._list_x,
-                        y,
-                        self._list_w,
-                        row_h,
-                        cl.title,
-                        aid,
-                        danger=True,
-                        badge=ver,
-                        font_size=12,
-                        font_name=FONT_BOOK,
-                        flat_row=True,
-                    )
+            ver = format_clue_verdict(cl, include_expert=False)
+            expertise = format_clue_expertise(cl)
+            check_text = f"Проверка: {ver}"
+            if expertise:
+                check_text += f"\n{expertise}"
+            if mode == "verify":
+                required = DOMAIN_LABELS.get(clue_domain(cl), "специалист")
+                preview = (
+                    f"{cl.title}\nОтносится к: {t_name}\n"
+                    f"Требуется эксперт: {required}\n{check_text}\n\n{cl.description}"
                 )
+                action, label, danger = "verify", f"Проверить: {cl.title}", False
+            elif mode == "give":
+                preview = (
+                    f"Отдать безвозвратно:\nПолучатель: {t_name}\n"
+                    f"{check_text}\n\n{cl.description}"
+                )
+                action, label, danger = "give", f"Отдать: {cl.title}", True
+            elif mode == "blackmail":
+                preview = f"{cl.title}\nОтносится к: {t_name}\n{check_text}\n\n{cl.description}"
+                action, label, danger = "blackmail", cl.title, True
             else:
-                half_w = (self._list_w - 10) // 2
-                aid_s = f"show:{cl.clue_id}"
-                aid_g = f"give:{cl.clue_id}"
-                self.previews[aid_s] = preview
-                self.previews[aid_g] = f"Отдать безвозвратно:\n\n{preview}"
-                self.btns.append(
-                    TypewriterActionItem(
-                        self._list_x,
-                        y,
-                        half_w,
-                        row_h,
-                        f"Показать: {cl.title}",
-                        aid_s,
-                        font_size=12,
-                        font_name=FONT_BOOK,
-                        flat_row=True,
-                    )
+                preview = f"{cl.title}\nОтносится к: {t_name}\n{check_text}\n\n{cl.description}"
+                action, label, danger = "show", f"Показать: {cl.title}", False
+            aid = f"{action}:{cl.clue_id}"
+            self.previews[aid] = preview
+            self.btns.append(
+                TypewriterActionItem(
+                    self._list_x,
+                    y,
+                    self._list_w,
+                    row_h,
+                    label,
+                    aid,
+                    danger=danger,
+                    badge=ver,
+                    font_size=12,
+                    font_name=FONT_BOOK,
+                    flat_row=True,
                 )
-                self.btns.append(
-                    TypewriterActionItem(
-                        self._list_x + half_w + 10,
-                        y,
-                        half_w,
-                        row_h,
-                        f"Отдать: {t_name}",
-                        aid_g,
-                        danger=True,
-                        font_size=12,
-                        font_name=FONT_BOOK,
-                        flat_row=True,
-                    )
-                )
+            )
 
         self._append_footer(total_pages)
         return True

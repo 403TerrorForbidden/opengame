@@ -198,7 +198,12 @@ class HayloftView(arcade.View):
     def _sync_page(self) -> None:
         self.body_txt.text = self.pages[self.page_idx]
         if len(self.pages) > 1:
-            self.page_txt.text = f"Страница {self.page_idx + 1} из {len(self.pages)}"
+            current = self.pages[self.page_idx].rstrip()
+            continues = self.page_idx + 1 < len(self.pages) and not current.endswith(
+                (".", "!", "?", "…", "»", "\"", "'")
+            )
+            prefix = "Продолжение · " if continues else ""
+            self.page_txt.text = f"{prefix}Страница {self.page_idx + 1} из {len(self.pages)}"
         else:
             self.page_txt.text = ""
         if self.page_idx + 1 < len(self.pages):

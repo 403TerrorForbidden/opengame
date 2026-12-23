@@ -12,7 +12,11 @@ from core.logging_config import get_logger
 from core.rules import check_council_standing, get_council_balance, get_trust_tier_label
 from data.repositories import SceneRepository
 from ui.crisp_text import warm_objects
-from ui.presenters.dossier_vm import format_clue_verdict
+from ui.presenters.dossier_vm import (
+    format_clue_expert_badge,
+    format_clue_expertise,
+    format_clue_verdict,
+)
 from ui.texture_loader import TextureLoader
 from ui.views.court_view_build import build_court_widgets, iter_court_build_steps
 from ui.widgets import (
@@ -265,8 +269,12 @@ class CourtView(arcade.View):
         row_h = 44
         gap = 8
         for i, cl in enumerate(chunk):
-            ver = format_clue_verdict(cl)
+            ver = format_clue_verdict(cl, include_expert=False)
+            expertise = format_clue_expertise(cl)
+            expert_badge = format_clue_expert_badge(cl)
             lbl = f"{cl.title} · {ver}"
+            if expert_badge:
+                lbl += f" · {expert_badge}"
             y = cr.top - row_h - i * (row_h + gap)
             self.clue_picker_btns.append(
                 UIButton(
@@ -281,7 +289,7 @@ class CourtView(arcade.View):
                     text_color=PALETTE["ink"],
                     font_size=12,
                     font_name=FONT_BOOK,
-                    tooltip_text=cl.description,
+                    tooltip_text=cl.description + (f"\n\n{expertise}" if expertise else ""),
                 )
             )
 

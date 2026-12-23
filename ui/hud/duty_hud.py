@@ -173,7 +173,7 @@ class DutyHUD:
             self.inc_accept_btn.visible = False
             self.inc_reject_btn.visible = False
 
-    def open_clue_picker(self, mode: str = "inspect", page: int = 0) -> bool:
+    def open_clue_picker(self, mode: str = "show", page: int = 0) -> bool:
         return self.picker.open_clue_picker(mode, page, self.show_toast)
 
     def open_lead_picker(self, page: int = 0) -> bool:

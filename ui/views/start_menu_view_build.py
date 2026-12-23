@@ -188,7 +188,7 @@ def build_start_menu_widgets(view) -> None:
             sec_y,
             sec_w,
             34,
-            "Вводная справка по делу",
+            "Ознакомиться с делом",
             "toggle_brief",
             bg_color=PALETTE["paper_aged"],
             hover_color=PALETTE["paper_soft"],
@@ -243,34 +243,7 @@ def build_start_menu_widgets(view) -> None:
         "12 / X / 1986", sx, sy - 37, PALETTE["red_dim"], 12, anchor_x="center", font_name=FONT_MONO
     )
 
-    # Модальное окно справки через общий ModalFrame
-    view.brief_modal = ModalFrame(
-        w, h, 760, 396, "Справка по делу № 14/1986", theme="paper", subtitle="Пропажа лейтенанта Громова"
-    )
-    bc = view.brief_modal.content_rect
-    view.brief_title = view.brief_modal.title_txt
-    view.brief_body = CrispText(
-        (
-            "Три дня назад участковый лейтенант Пётр Громов ушёл в ночной обход лесной просеки "
-            "и не вернулся. Дорога на райцентр размыта, связь с областью оборвана.\n\n"
-            "В совхозе «Заря-12» остались одиннадцать жителей. Трое из них тайно возрождают "
-            "голодный обряд 1934 года и жгут ночную печь, а две враждующие группировки — "
-            "«Артель самогонщиков» и «Кружок интеллигенции» — рвутся к большинству в Совете.\n\n"
-            "Работайте через дежурный стол: вызывайте свидетелей по телефону, сверяйте "
-            "показания в блокноте, направляйте оперативников по карте и помните — кому вы "
-            "отдаёте чужие улики, тот и продиктует судьбу посёлка."
-        ),
-        bc.x + 12,
-        bc.top - 12,
-        PALETTE["ink"],
-        13,
-        width=max(320, int(bc.w) - 24),
-        multiline=True,
-        max_lines=10,
-        anchor_y="top",
-        font_name=FONT_BODY,
-    )
-    view.brief_close_btn = view.brief_modal.close_btn
+    view.case_instruction = None
 
     # Модальное окно записи голоса через общий ModalFrame
     view.voice_modal = ModalFrame(

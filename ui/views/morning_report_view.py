@@ -11,7 +11,7 @@ from core.rules import get_ritual_stage_info
 from core.text_utils import paginate_text
 from data.config_loader import get_game_config
 from ui.crisp_text import CrispText, RevealText, warm_objects, wrap_text_by_pixel_width
-from ui.crisp_text.reveal import word_prefix_end
+from ui.crisp_text.reveal import word_prefix_floor
 from ui.layout import Rect, centered_rect, inset, split_h, split_v
 from ui.texture_loader import TextureLoader
 from ui.widgets import (
@@ -373,7 +373,6 @@ class MorningReportView(arcade.View):
         self.page_idx = (self.page_idx + 1) % len(self.pages)
         self.full_report = self.pages[self.page_idx]
         self._start_report_page(self.full_report)
-        self._reveal_all()
         self._sync_page_label()
 
     def on_update(self, delta_time: float) -> None:
@@ -390,14 +389,11 @@ class MorningReportView(arcade.View):
         if not self._texts_warm:
             self._texts_warm = warm_objects(self, budget_ms=4.0)
         if self._is_typing:
-            current = int(self.shown_chars)
-            desired = min(
-                self._page_display_len,
-                int(current + self.type_speed * max(0.0, float(delta_time))),
+            self.shown_chars = min(
+                float(self._page_display_len),
+                self.shown_chars + self.type_speed * max(0.0, float(delta_time)),
             )
-            n = word_prefix_end(self.full_report, current, desired)
-            if n > current:
-                self.shown_chars = float(n)
+            n = word_prefix_floor(self.full_report, int(self.shown_chars))
             if n != self._last_shown_int:
                 self._last_shown_int = n
                 self._apply_reveal(n)

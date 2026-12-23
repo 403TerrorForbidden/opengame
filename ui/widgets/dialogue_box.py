@@ -15,7 +15,6 @@ from ui.crisp_text import (
     measure_text_width,
     wrap_text_by_pixel_width,
 )
-from ui.crisp_text.reveal import word_prefix_floor
 from ui.widgets.palette import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_POSTER, PALETTE
 from ui.widgets.primitives import draw_dossier_panel, draw_stamp_rect
 
@@ -217,7 +216,7 @@ class TypewriterDialogueBox:
         self.shown_chars = min(
             float(len(target)), self.shown_chars + self.speed * max(0.0, float(dt))
         )
-        n = word_prefix_floor(target, int(self.shown_chars))
+        n = int(self.shown_chars)
         if n == self._last_shown_int:
             return
         self._last_shown_int = n

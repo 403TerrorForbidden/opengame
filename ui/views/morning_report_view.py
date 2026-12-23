@@ -11,7 +11,6 @@ from core.rules import get_ritual_stage_info
 from core.text_utils import paginate_text
 from data.config_loader import get_game_config
 from ui.crisp_text import CrispText, RevealText, warm_objects, wrap_text_by_pixel_width
-from ui.crisp_text.reveal import word_prefix_floor
 from ui.layout import Rect, centered_rect, inset, split_h, split_v
 from ui.texture_loader import TextureLoader
 from ui.widgets import (
@@ -393,7 +392,7 @@ class MorningReportView(arcade.View):
                 float(self._page_display_len),
                 self.shown_chars + self.type_speed * max(0.0, float(delta_time)),
             )
-            n = word_prefix_floor(self.full_report, int(self.shown_chars))
+            n = int(self.shown_chars)
             if n != self._last_shown_int:
                 self._last_shown_int = n
                 self._apply_reveal(n)

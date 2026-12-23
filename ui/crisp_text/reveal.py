@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import io
 import math
-import re
 from typing import Any
 
 try:
@@ -42,42 +41,6 @@ except ImportError:  # pragma: no cover
 from .caches import _TEXTURE_CACHE, _get_draw_rect_params, _get_pixel_ratio
 from .render import SS, compute_reveal_geometry
 from .text_pil import CrispTextPil
-
-
-_WORD_TOKEN_RE = re.compile(r"\S+\s*")
-
-
-def word_prefix_end(text: str, current: int, desired: int) -> int:
-    """Возвращает границу префикса, не обрывающего слово."""
-    total = len(text)
-    current = max(0, min(int(current), total))
-    desired = max(current, min(int(desired), total))
-    if desired >= total:
-        return total
-    end = current
-    for match in _WORD_TOKEN_RE.finditer(text):
-        if match.end() <= current:
-            continue
-        if match.start() >= desired:
-            break
-        end = match.end()
-        if end >= desired:
-            break
-    return end if end > current else desired
-
-
-def word_prefix_floor(text: str, desired: int) -> int:
-    """Возвращает последнюю границу целого слова, не превышающую desired."""
-    total = len(text)
-    desired = max(0, min(int(desired), total))
-    if desired >= total:
-        return total
-    end = 0
-    for match in _WORD_TOKEN_RE.finditer(text):
-        if match.end() > desired:
-            break
-        end = match.end()
-    return end
 
 
 class RevealText(CrispTextPil):
@@ -209,7 +172,7 @@ class RevealText(CrispTextPil):
         self._progress = min(
             float(total), self._progress + self._chars_per_sec * max(0.0, float(delta_time))
         )
-        n = word_prefix_floor(self._full_display, int(self._progress))
+        n = int(self._progress)
         if n > self._reveal_n:
             self.reveal(n)
 

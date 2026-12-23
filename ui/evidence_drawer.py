@@ -1,4 +1,4 @@
-"""Выдвижной ящик вещдоков: явная вкладка «Улики», без сокращений и без голых Unicode-стрелок."""
+"""Выдвижной ящик вещдоков: открытие и закрытие кликом по самому спрайту."""
 
 from __future__ import annotations
 
@@ -84,16 +84,8 @@ class EvidenceDrawerWidget:
         )
         self._hover_outline_list.append(self._hover_outline_sprite)
 
-        tab_cfg = self.cfg.get("tab_btn", {})
         prev_cfg = self.cfg.get("prev_btn", {})
         next_cfg = self.cfg.get("next_btn", {})
-        tab_w = max(112, int(tab_cfg.get("w", 112)))
-        tab_h = max(36, int(tab_cfg.get("h", 40)))
-        self._tab_closed_x = max(
-            8, min(int(tab_cfg.get("closed_x", 1184)), 1280 - tab_w - 8)
-        )
-        self._tab_open_min_x = int(tab_cfg.get("open_min_x", 784))
-        self._tab_offset_y = int(tab_cfg.get("offset_y", -22))
         prev_ox = int(prev_cfg.get("offset_x", -114))
         prev_y = int(prev_cfg.get("y", 110))
         prev_w = int(prev_cfg.get("w", 104))
@@ -104,22 +96,6 @@ class EvidenceDrawerWidget:
         next_h = int(next_cfg.get("h", 32))
         page_txt_y = int(self.cfg.get("page_txt_y", 154))
 
-        self.tab_btn = UIButton(
-            self._tab_closed_x,
-            round(self.y + self._tab_offset_y),
-            tab_w,
-            tab_h,
-            "Улики [E]",
-            "toggle_drawer",
-            bg_color=PALETTE["bakelite"],
-            hover_color=PALETTE["slate_hover"],
-            border_color=PALETTE["gold"],
-            text_color=PALETTE["amber_dial"],
-            font_size=12,
-            font_name=FONT_HEADER,
-        )
-        self.tab_btn.visible = True
-        self.tab_btn.tooltip_text = "Открыть ящик улик (E)"
         self.prev_btn = UIButton(
             round(self.open_x + prev_ox),
             prev_y,
@@ -194,13 +170,6 @@ class EvidenceDrawerWidget:
         self.page_txt.text = (
             f"Страница {self.page + 1} из {self.total_pages}" if self.total_pages > 1 else ""
         )
-        self.tab_btn.visible = True
-        self.tab_btn.set_label("Закрыть [E]" if self.is_open else "Улики [E]")
-        self.tab_btn.tooltip_text = (
-            "Закрыть ящик улик (E)" if self.is_open else "Открыть ящик улик (E)"
-        )
-        unseen = int(getattr(self.state, "unseen_clues_count", 0) or 0)
-        self.tab_btn.set_badge(str(unseen) if unseen else "")
         self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
         self.next_btn.visible = (
             self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
@@ -246,12 +215,6 @@ class EvidenceDrawerWidget:
     def _sync_positions(self) -> None:
         self.drawer_sp.center_x = self.cur_x
         self.drawer_sp.center_y = self.y
-        tab_x = (
-            min(self._tab_closed_x, max(self._tab_open_min_x, round(self.drawer_sp.left - 80)))
-            if self.is_open
-            else self._tab_closed_x
-        )
-        self.tab_btn.set_position(tab_x, round(self.y + self._tab_offset_y))
         for idx, (_, sp) in enumerate(self.clue_map):
             pair = self.offsets[idx] if idx < len(self.offsets) else [0.0, 0.0]
             dx, dy = (
@@ -287,13 +250,8 @@ class EvidenceDrawerWidget:
         if abs(goal_x - self.cur_x) > 0.3:
             self.cur_x += (goal_x - self.cur_x) * min(1.0, dt * 10.0)
             self._sync_positions()
-        unseen = int(getattr(self.state, "unseen_clues_count", 0) or 0)
-        badge = str(unseen) if unseen else ""
-        if self.tab_btn.badge != badge:
-            self.tab_btn.set_badge(badge)
 
     def on_mouse_motion(self, x: float, y: float) -> None:
-        self.tab_btn.on_mouse_motion(x, y)
         self.hovered_clue = None
         self.hovered_clue_sprite = None
         if not self.is_open:
@@ -317,9 +275,6 @@ class EvidenceDrawerWidget:
         return (hx0 <= x <= hx1) and (hy0 <= y <= hy1)
 
     def on_mouse_press(self, x: float, y: float) -> bool:
-        if self.tab_btn.contains(x, y):
-            self.toggle()
-            return True
         if self.is_open:
             if self.prev_btn.contains(x, y):
                 self.page = max(0, self.page - 1)
@@ -342,7 +297,6 @@ class EvidenceDrawerWidget:
             return
         self.drawer_list.draw()
         self.clue_sprites.draw()
-        self.tab_btn.draw()
         if self.is_open and self.hovered_clue is not None and self.hovered_clue_sprite is not None:
             sp = self.hovered_clue_sprite
             cache_id = f"clue:{self.hovered_clue.clue_id}:{id(sp.texture)}"

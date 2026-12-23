@@ -410,16 +410,17 @@ def test_phase_publication_can_be_deferred_for_session_ready():
         assert len(phases) == 1
 
 
-def test_evidence_drawer_has_visible_click_target():
+def test_evidence_drawer_has_no_button():
     source = (ROOT / "ui" / "evidence_drawer.py").read_text(encoding="utf-8")
-    assert "self.tab_btn.visible = True" in source
-    assert "self.tab_btn.draw()" in source
-    assert "if self.tab_btn.contains(x, y):" in source
+    duty_source = (ROOT / "ui" / "views" / "duty_view.py").read_text(encoding="utf-8")
+    assert "tab_btn" not in source
+    assert ".tab_btn" not in duty_source
+    assert "self.drawer_sp.collides_with_point((x, y))" in source
 
 
-def test_evidence_drawer_opens_on_screen_and_tab_fits():
+def test_evidence_drawer_sprite_click_and_original_animation():
     cfg = json.loads((ROOT / "assets" / "drawer_layout.json").read_text(encoding="utf-8"))
-    assert cfg["open_x"] < cfg["closed_x"]
+    assert cfg["open_x"] == 1547.0
 
     class _Repo:
         def get_drawer_layout(self):
@@ -444,10 +445,18 @@ def test_evidence_drawer_opens_on_screen_and_tab_fits():
         drawer = EvidenceDrawerWidget(GameState(), _Repo(), _Loader())
         drawer.drawer_sp.width = 906
         drawer.drawer_sp.height = 602
-        assert drawer.tab_btn.x >= 0
-        assert drawer.tab_btn.x + drawer.tab_btn.w <= 1280
-        drawer.toggle()
-        drawer.cur_x = drawer.open_x
-        drawer._sync_positions()
-        assert drawer.drawer_sp.left < 1280
-        assert drawer.tab_btn.x < drawer._tab_closed_x
+        assert not hasattr(drawer, "tab_btn")
+
+        def collides(point):
+            x, y = point
+            return (
+                drawer.drawer_sp.left <= x <= drawer.drawer_sp.right
+                and drawer.drawer_sp.bottom <= y <= drawer.drawer_sp.top
+            )
+
+        drawer.drawer_sp.collides_with_point = collides
+        assert drawer.on_mouse_press(1270, drawer.y)
+        assert drawer.is_open
+        start_x = drawer.cur_x
+        drawer.update(0.01)
+        assert start_x < drawer.cur_x < drawer.open_x

@@ -22,6 +22,9 @@ def test_instruction_overlay_is_paginated_and_drawable_headless():
         overlay.open_view()
         assert overlay.open is True
         assert overlay.page_lbl.text.startswith("Лист 1 из")
+        page_left = overlay.page_lbl.x - overlay.page_lbl.measure_pixel_width() / 2
+        assert page_left >= overlay.next_btn.x + overlay.next_btn.w + 24
+        assert overlay.page_lbl.align == "center"
         overlay.next_page()
         assert overlay.page == 1
         overlay.draw()

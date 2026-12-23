@@ -131,6 +131,20 @@ def wrap_text_by_pixel_width(
         return [""]
     if not max_width or max_width <= 0:
         return text.split("\n")
+    if "\n" in text:
+        lines: list[str] = []
+        for paragraph in text.split("\n"):
+            lines.extend(
+                wrap_text_by_pixel_width(
+                    paragraph,
+                    max_width=max_width,
+                    font_name=font_name,
+                    font_size=font_size,
+                    bold=bold,
+                    italic=italic,
+                )
+            )
+        return lines
 
     def _measure(sample: str) -> float:
         return measure_text_width(
@@ -149,6 +163,18 @@ def wrap_text_by_pixel_width(
         if part:
             parts.append(part)
         return parts or [""]
+
+    def _rebalance_orphan(lines: list[str]) -> list[str]:
+        if len(lines) < 2 or len(lines[-1].split()) != 1:
+            return lines
+        previous = lines[-2].split()
+        if len(previous) < 3:
+            return lines
+        left = " ".join(previous[:-1])
+        right = f"{previous[-1]} {lines[-1]}"
+        if _measure(left) > max_width or _measure(right) > max_width:
+            return lines
+        return [*lines[:-2], left, right]
 
     out_lines: list[str] = []
     for raw_para in text.split("\n"):
@@ -176,4 +202,4 @@ def wrap_text_by_pixel_width(
                 out_lines.append(cur)
                 cur = word
         out_lines.append(cur)
-    return out_lines or [""]
+    return _rebalance_orphan(out_lines) or [""]

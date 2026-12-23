@@ -174,6 +174,8 @@ class DutyView(arcade.View):
     def _ensure_built(self) -> None:
         while not self._built:
             self.warm_step()
+        if self.scene is not None:
+            self.scene.set_revolver_drawn(self.state.revolver_drawn)
 
     def prepare_day(self) -> None:
         self._ensure_built()
@@ -198,6 +200,7 @@ class DutyView(arcade.View):
         self._ensure_built()
         self.audio.play_music("day_ambient", volume=0.35)
         self._subscribe_events()
+        self.scene.set_revolver_drawn(self.state.revolver_drawn)
         self.scene.sync_bullets(self.state.bullets)
         self.scene.sync_note_prop(self.state.active_note is not None)
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
@@ -326,10 +329,15 @@ class DutyView(arcade.View):
     def _on_toggle_revolver(self, ev) -> None:
         drawn = ev.payload.get("drawn", False)
         self.hud.shoot_btn.visible = drawn
-        if drawn:
-            self.audio.play_sfx("cock", volume=0.55)
-            self._set_camera_to_desk(False)
-            self.hud.show_toast("Табельный наган в руке.")
+        if self.scene is not None:
+            self.scene.set_revolver_drawn(drawn)
+        if not drawn:
+            self.hud.clear_toast()
+            self.hud.set_hovered_desk_label("")
+            return
+        self.audio.play_sfx("cock", volume=0.55)
+        self._set_camera_to_desk(False)
+        self.hud.show_toast("Табельный наган в руке.")
 
     def _on_contradiction(self, _ev) -> None:
         self.drawer.rebuild_clues()
@@ -487,7 +495,10 @@ class DutyView(arcade.View):
             self.scene.update_hover(x, y + self.cam_y)
             if hasattr(self.hud, "set_hovered_desk_label"):
                 prop_key = str(getattr(self.scene, "hovered_prop", "") or "")
-                self.hud.set_hovered_desk_label(_DESK_PROP_LABELS.get(prop_key, ""))
+                label = _DESK_PROP_LABELS.get(prop_key, "")
+                if self.state.revolver_drawn and prop_key in {"revolver", "gun"}:
+                    label = "Положить табельный наган"
+                self.hud.set_hovered_desk_label(label)
         elif hasattr(self.hud, "set_hovered_desk_label"):
             self.hud.set_hovered_desk_label("")
         self.hud.on_mouse_motion(x, y, self.looking_at_desk)

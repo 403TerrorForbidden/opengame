@@ -53,7 +53,7 @@ def build_start_menu_widgets(view) -> None:
     view.banner_title = CrispText(
         "СЕЛЬСКИЙ СОВЕТ  ·  ОТДЕЛЕНИЕ МИЛИЦИИ  ·  СОВХОЗ «ЗАРЯ-12»",
         cx,
-        h - m - 28,
+        h - m - 22,
         PALETTE["gold"],
         14,
         width=max(420, w - m * 2 - 180),
@@ -65,7 +65,7 @@ def build_start_menu_widgets(view) -> None:
     view.banner_sub = CrispText(
         "Особое делопроизводство  ·  Октябрь 1986",
         cx,
-        h - m - 54,
+        h - m - 58,
         PALETTE["paper"],
         12,
         anchor_x="center",
@@ -73,11 +73,13 @@ def build_start_menu_widgets(view) -> None:
         font_name=FONT_BOOK,
     )
 
+    grif_y = h - m - 114
+    grif_step = 34
     view.grif_lines = [
-        CrispText("ЭКЗЕМПЛЯР № 1", m + 34, h - m - 114, PALETTE["red_dim"], 12, bold=True, font_name=FONT_BOOK),
-        CrispText("СЕКРЕТНО", m + 34, h - m - 138, PALETTE["red_dim"], 12, bold=True, font_name=FONT_HEADER),
-        CrispText("ДЕЛО № 14/1986", m + 34, h - m - 164, PALETTE["ink_soft"], 12, bold=True, font_name=FONT_MONO),
-        CrispText("Опись № 408 · 12 октября 1986", m + 34, h - m - 186, PALETTE["ink_soft"], 12, font_name=FONT_MONO),
+        CrispText("ЭКЗЕМПЛЯР № 1", m + 34, grif_y, PALETTE["red_dim"], 12, bold=True, font_name=FONT_BOOK),
+        CrispText("СЕКРЕТНО", m + 34, grif_y - grif_step, PALETTE["red_dim"], 12, bold=True, font_name=FONT_HEADER),
+        CrispText("ДЕЛО № 14/1986", m + 34, grif_y - grif_step * 2, PALETTE["ink_soft"], 12, bold=True, font_name=FONT_MONO),
+        CrispText("Опись № 408 · 12 октября 1986", m + 34, grif_y - grif_step * 3, PALETTE["ink_soft"], 12, font_name=FONT_MONO),
     ]
 
     view.title = CrispText(
@@ -93,7 +95,7 @@ def build_start_menu_widgets(view) -> None:
     view.title_line = CrispText(
         "Детективная хроника  ·  Совхоз «Заря-12»",
         cx,
-        h - 208,
+        h - 220,
         PALETTE["red_dim"],
         14,
         anchor_x="center",
@@ -102,7 +104,7 @@ def build_start_menu_widgets(view) -> None:
     )
 
     # Спокойная центральная колонка кнопок
-    bw, bh, gap = 380, 44, 12
+    bw, bh, gap = 380, 44, 16
     btn_x = cx - bw // 2
     top_y = h - 294
     view.buttons = [
@@ -162,7 +164,8 @@ def build_start_menu_widgets(view) -> None:
     ]
 
     # Пара тихих дополнительных кнопок под основным блоком
-    sec_y = top_y - (bh + gap) * 4 - 10
+    sec_h, section_gap = 34, 24
+    sec_y = top_y - (bh + gap) * 3 - section_gap - sec_h
     sec_w = 248
     sec_gap = 18
     sec_start = cx - (sec_w * 2 + sec_gap) // 2
@@ -171,7 +174,7 @@ def build_start_menu_widgets(view) -> None:
             sec_start,
             sec_y,
             sec_w,
-            34,
+            sec_h,
             "Записать голос «Следующий»",
             "voice_setup",
             bg_color=PALETTE["paper_aged"],
@@ -187,7 +190,7 @@ def build_start_menu_widgets(view) -> None:
             sec_start + sec_w + sec_gap,
             sec_y,
             sec_w,
-            34,
+            sec_h,
             "Ознакомиться с делом",
             "toggle_brief",
             bg_color=PALETTE["paper_aged"],

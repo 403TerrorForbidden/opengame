@@ -186,6 +186,10 @@ class DutyHUD:
         self.sys_toast.text = text
         self.toast_timer = 4.2
 
+    def clear_toast(self) -> None:
+        self.toast_timer = 0.0
+        self.sys_toast.text = ""
+
     def set_visitor(self, visitor: Character | None, mood: str = "neutral") -> None:
         self.current_visitor = visitor
         self.current_mood = mood

@@ -113,7 +113,7 @@ class MapOverlay:
             hover_color=PALETTE["paper_soft"],
             border_color=PALETTE["red_dim"],
             text_color=PALETTE["red_dim"],
-            font_size=11,
+            font_size=12,
             font_name=FONT_BOOK,
         )
         self.clear_links_btn.visible = False
@@ -251,7 +251,7 @@ class MapOverlay:
                     ox,
                     oy - 19,
                     PALETTE["ink"],
-                    11,
+                    12,
                     width=138,
                     anchor_x="center",
                     bold=True,

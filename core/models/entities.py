@@ -365,4 +365,7 @@ class GameState:
     psycho_blackmail_stage: int = 0
     unseen_gromov: bool = False
     unseen_clues_count: int = 0
+    current_visitor_id: str = ""
+    current_dialogue: DialogueTurn | None = None
+    dialogue_engine_state: dict = field(default_factory=dict)
     save_version: int = 3

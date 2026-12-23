@@ -43,8 +43,8 @@ def _exact_height(txt) -> int:
 class DutyHUD:
     """Спокойный HUD дежурной части без перегруза, наложений и дублирующего дока."""
 
-    dialogue_rect = (24, 12, 696, 194)
-    folder_rect = (740, 12, 516, 194)
+    dialogue_rect = (24, 5, 704, 174)
+    folder_rect = (746, 5, 510, 174)
 
     def __init__(self, state: GameState, layout: dict | None = None):
         self.state = state

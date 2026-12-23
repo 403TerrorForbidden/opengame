@@ -72,6 +72,52 @@ class DialogueEngine:
             "tone": "neutral",
         }
 
+    def export_state(self) -> dict:
+        visits = {}
+        for char_id, visit in self._visit_state.items():
+            visits[char_id] = {
+                key: sorted(value) if isinstance(value, set) else value
+                for key, value in visit.items()
+            }
+        branches = {}
+        for char_id, context in self._active_branches.items():
+            saved = dict(context)
+            peer = saved.pop("peer", None)
+            if peer is not None:
+                saved["peer_id"] = peer.char_id
+            branches[char_id] = saved
+        return {"visits": visits, "branches": branches}
+
+    def restore_state(self, data: dict) -> None:
+        if not isinstance(data, dict):
+            return
+        for char_id, visit in data.get("visits", {}).items():
+            if not isinstance(visit, dict):
+                continue
+            restored = {
+                "topics": set(),
+                "branches": set(),
+                "rewarded": set(),
+                "turns": 0,
+                "tone": "neutral",
+            }
+            for key, value in visit.items():
+                restored[key] = set(value) if key in {"topics", "branches", "rewarded"} else value
+            self._visit_state[char_id] = restored
+        for char_id, context in data.get("branches", {}).items():
+            if not isinstance(context, dict):
+                continue
+            restored = dict(context)
+            peer_id = restored.pop("peer_id", None)
+            if peer_id:
+                peer = self.state.characters.get(peer_id)
+                if peer is not None:
+                    restored["peer"] = peer
+            self._active_branches[char_id] = restored
+
+    def end_conversation(self, visitor: Character) -> None:
+        self._active_branches.pop(visitor.char_id, None)
+
     def _ensure_memory_flags(self, visitor: Character) -> list[str]:
         return ensure_memory_flags(visitor)
 

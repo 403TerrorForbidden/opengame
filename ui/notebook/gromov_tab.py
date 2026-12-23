@@ -81,7 +81,7 @@ class GromovTabView:
             meta_r.x,
             meta_r.cy,
             PALETTE["ink_soft"],
-            11,
+            12,
             width=max(80, int(meta_r.w)),
             anchor_y="center",
             bold=True,

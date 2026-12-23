@@ -90,6 +90,9 @@ class EveningView(arcade.View):
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
         self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
         self._ammo_cost_base = int(g_cfg.get("balance", {}).get("ammo_cost_base", 2))
+        self._people_scroll = 0
+        self._people_visible_count = 1
+        self._people_max_scroll = 0
 
         build_evening_widgets(self)
 
@@ -110,12 +113,17 @@ class EveningView(arcade.View):
         lr = self._people_list_rect
         count = len(living)
         if count == 0:
+            self._people_scroll = 0
+            self._people_max_scroll = 0
             return
         row_h = min(38.0, max(26.0, lr.h / max(1, count)))
-        for i, c in enumerate(living):
+        visible_count = max(1, int(lr.h // row_h))
+        self._people_visible_count = visible_count
+        self._people_max_scroll = max(0, count - visible_count)
+        self._people_scroll = max(0, min(getattr(self, "_people_scroll", 0), self._people_max_scroll))
+        chunk = living[self._people_scroll : self._people_scroll + visible_count]
+        for i, c in enumerate(chunk):
             ry = lr.top - row_h - i * row_h
-            if ry < lr.y - 2:
-                break
             badge = ""
             stripe = None
             if c.in_kpz:
@@ -259,8 +267,18 @@ class EveningView(arcade.View):
             self.state.vodka >= ammo_cost and not self.state.ammo_bought_tonight
         )
 
-    def on_mouse_scroll(self, _x: float, _y: float, _scroll_x: float, _scroll_y: float) -> None:
-        return
+    def on_mouse_scroll(self, _x: float, _y: float, _scroll_x: float, scroll_y: float) -> None:
+        if self.radio_overlay or self.right_mode != "people" or not scroll_y:
+            return
+        direction = -1 if scroll_y > 0 else 1
+        self._people_scroll = max(
+            0,
+            min(
+                getattr(self, "_people_scroll", 0) + direction,
+                getattr(self, "_people_max_scroll", 0),
+            ),
+        )
+        self._build_people_list(get_living_residents(self.state))
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         if self.radio_overlay:

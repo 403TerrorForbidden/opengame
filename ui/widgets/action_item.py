@@ -88,7 +88,7 @@ class TypewriterActionItem:
             round(self.x + self.w - 10),
             ty,
             self._badge_color or (PALETTE["stamp_red"] if self.danger else PALETTE["ink_soft"]),
-            10,
+            12,
             anchor_x="right",
             anchor_y="center",
             bold=True,

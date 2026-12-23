@@ -65,6 +65,9 @@ class AsyncAssetLoader:
                         self._raw_buffers[key] = b""
         return done, total
 
+    def asset_keys(self) -> tuple[str, ...]:
+        return tuple(self._futures)
+
     def is_missing(self, key: str) -> bool:
         return key in self._missing
 

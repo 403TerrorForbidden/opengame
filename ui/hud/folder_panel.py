@@ -245,19 +245,16 @@ class DutyFolderPanel:
         if tab not in ("ask", "evidence", "pressure"):
             return
         self.active_tab = tab
-        if self.choice_buttons:
-            self.choice_buttons.clear()
-            self._choice_full_labels.clear()
         self.sync_tab_visibility()
 
     def sync_tab_visibility(self) -> None:
-        showing_choices = bool(self.choice_buttons)
+        showing_choices = bool(self.choice_buttons) and self.active_tab == "ask"
         for b in self.tactic_buttons:
-            if showing_choices:
-                b.visible = False
-                continue
             tab = self._btn_tab.get(b.action_id, "ask")
-            b.visible = tab in ("always", self.active_tab)
+            b.visible = not showing_choices and tab in ("always", self.active_tab)
+        for b in self.choice_buttons:
+            b.visible = showing_choices
+        self.choice_back_btn.visible = showing_choices
 
     def sync_topics(self, topics: list[DialogueTopic]) -> None:
         self.topic_slots = list(topics[:3])
@@ -284,6 +281,7 @@ class DutyFolderPanel:
         if not choices:
             self.sync_tab_visibility()
             return
+        self.active_tab = "ask"
         fx, fy, fw, fh = self.folder_rect
         f_top = fy + fh
         pad_x = fx + 16
@@ -359,7 +357,12 @@ class DutyFolderPanel:
 
         next_btn = self._btn_by_action["next_visitor"]
         next_btn.set_label("Следующий свидетель" if has_v else "Пригласить из очереди")
-        next_btn.set_enabled(True)
+        next_btn.set_enabled(has_v or bool(state.call_queue))
+        next_btn.tooltip_text = (
+            ""
+            if next_btn.enabled
+            else "В очереди нет доступных посетителей"
+        )
 
     def _sync_btn(self, act: str, enabled: bool, state: GameState, visitor: Character | None) -> None:
         btn = self._btn_by_action[act]
@@ -388,7 +391,7 @@ class DutyFolderPanel:
             lbl_txt.color = PALETTE["red_dim"] if is_act else PALETTE["ink_soft"]
             lbl_txt.draw()
 
-        if self.choice_buttons:
+        if self.choice_buttons and self.active_tab == "ask":
             self.choice_header_lbl.draw()
             draw_hairline(fx + 16, fy + fh - 28, fx + fw - 16, fy + fh - 28, PALETTE["paper_rule"], 1)
             for b in self.choice_buttons:

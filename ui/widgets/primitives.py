@@ -16,6 +16,29 @@ from ui.widgets.palette import FONT_HEADER, FONT_MONO, PALETTE
 
 _LOG = logging.getLogger(__name__)
 _TEXTURE_DRAW_ERRORS_LOGGED: set[str] = set()
+_TAG_TEXT_CACHE: dict[tuple, CrispText] = {}
+
+
+def _get_tag_text(text, text_color, font_name, font_size, bold):
+    font_key = tuple(font_name) if isinstance(font_name, list) else font_name
+    key = (text, tuple(text_color), font_key, font_size, bold)
+    txt = _TAG_TEXT_CACHE.get(key)
+    if txt is None:
+        if len(_TAG_TEXT_CACHE) >= 128:
+            _TAG_TEXT_CACHE.pop(next(iter(_TAG_TEXT_CACHE)))
+        txt = CrispText(
+            text,
+            0,
+            0,
+            text_color,
+            font_size,
+            anchor_x="center",
+            anchor_y="center",
+            bold=bold,
+            font_name=font_name,
+        )
+        _TAG_TEXT_CACHE[key] = txt
+    return txt
 
 
 def draw_texture_safe(tex, cx: float, cy: float, w: float, h: float) -> bool:
@@ -193,17 +216,10 @@ def draw_measured_tag(
     arcade.draw_lrbt_rectangle_filled(x0, x0 + pw, y0, y0 + height, bg_color)
     if border_color is not None:
         arcade.draw_lrbt_rectangle_outline(x0, x0 + pw, y0, y0 + height, border_color, 1)
-    CrispText(
-        text,
-        x0 + pw * 0.5,
-        center_y,
-        text_color,
-        font_size,
-        anchor_x="center",
-        anchor_y="center",
-        bold=bold,
-        font_name=font_name,
-    ).draw()
+    tag_txt = _get_tag_text(text, text_color, font_name, font_size, bold)
+    tag_txt.x = x0 + pw * 0.5
+    tag_txt.y = center_y
+    tag_txt.draw()
     return float(pw)
 
 
@@ -541,7 +557,7 @@ def draw_soviet_calendar(x: float, y: float, day: int) -> None:
             ix + w // 2,
             iy + h - 11,
             PALETTE["paper"],
-            10,
+            12,
             anchor_x="center",
             anchor_y="center",
             bold=True,

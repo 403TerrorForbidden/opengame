@@ -65,7 +65,7 @@ def build_evening_widgets(view) -> None:
         ni.x,
         ni.top - 8,
         PALETTE["red_dim"],
-        11,
+        12,
         width=max(200, int(ni.w)),
         anchor_y="center",
         bold=True,

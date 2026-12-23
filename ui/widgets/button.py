@@ -81,7 +81,7 @@ class UIButton:
             round(self.x + self.w - 10),
             ty,
             PALETTE["amber_dial"],
-            11,
+            12,
             anchor_x="right",
             anchor_y="center",
             bold=True,

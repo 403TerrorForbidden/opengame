@@ -45,8 +45,12 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
     w_cfg = layout if isinstance(layout, dict) else get_window_layout()
 
     # Адаптивная нижняя зона (стенограмма + папка)
-    default_dlg = (24, 12, max(540, int((sw - 68) * 0.57)), 194)
-    default_fld = (default_dlg[0] + default_dlg[2] + 20, 12, sw - (default_dlg[0] + default_dlg[2] + 44), 194)
+    default_dlg = type(hud).dialogue_rect
+    default_fld = type(hud).folder_rect
+    if sw != 1280:
+        dlg_w = max(540, int((sw - 68) * 0.57))
+        default_dlg = (24, 5, dlg_w, 174)
+        default_fld = (44 + dlg_w, 5, max(280, sw - dlg_w - 68), 174)
     hud.dialogue_rect = _rect_tuple(w_cfg.get("dialogue_box"), default_dlg)
     f_cfg = w_cfg.get("folder_rect", {})
     hud.folder_rect = _rect_tuple(f_cfg, default_fld)
@@ -130,7 +134,7 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
         trust_r.x,
         trust_r.top - 9,
         PALETTE["ink_soft"],
-        10,
+        12,
         width=max(60, int(trust_r.w)),
         anchor_x="left",
         anchor_y="center",
@@ -142,7 +146,7 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
         nerve_r.x,
         nerve_r.top - 9,
         PALETTE["ink_soft"],
-        10,
+        12,
         width=max(60, int(nerve_r.w)),
         anchor_x="left",
         anchor_y="center",
@@ -168,7 +172,7 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
         dx + dw - 20,
         d_top - 18,
         PALETTE["ink_soft"],
-        11,
+        12,
         width=max(140, int(dw * 0.4)),
         anchor_x="right",
         anchor_y="center",
@@ -298,7 +302,7 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
         28,
         "Принять в дело",
         "inc_accept",
-        font_size=11,
+        font_size=12,
         font_name=FONT_HEADER,
         align="center",
         bold=True,
@@ -311,7 +315,7 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
         "Отклонить",
         "inc_reject",
         danger=True,
-        font_size=11,
+        font_size=12,
         font_name=FONT_HEADER,
         align="center",
     )

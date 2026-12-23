@@ -20,7 +20,6 @@ from ui.widgets.palette import (
     FONT_BOOK,
     FONT_HEADER,
     FONT_MONO,
-    FONT_POSTER,
     PALETTE,
 )
 
@@ -28,9 +27,11 @@ logger = get_logger(__name__)
 
 
 def _build_warm_specs() -> list[dict]:
-    """Спеки первых CrispText-рендеров тяжёлых экранов под новый UI."""
-    return [
-        # --- интро (ui/views/intro_view.py) ---
+    """Спеки реальных CrispText-рендеров первых экранов под новый UI."""
+    from data.config_loader import get_ui_layout_section
+    from ui.views.intro_view import INTRO_SLIDES
+
+    specs = [
         {
             "text": "Клик или ПРОБЕЛ — следующий кадр",
             "font_size": 12,
@@ -43,106 +44,110 @@ def _build_warm_specs() -> list[dict]:
             "font_name": FONT_HEADER,
             "color": PALETTE["paper"],
         },
-        {
-            "text": "ЗАРЯ-12",
-            "font_size": 18,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["amber_dial"],
-            "bold": True,
-            "width": 800,
-        },
-        {
-            "text": "Осень 1986 года. Посёлок Заря-12.",
-            "font_size": 15,
-            "font_name": FONT_BODY,
-            "color": PALETTE["paper"],
-            "width": 800,
-            "multiline": True,
-            "align": "center",
-        },
-        # --- дежурный стол и папка (ui/hud/duty_hud.py) ---
-        {
-            "text": "Окошко дежурной части",
-            "font_size": 13,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["red_dim"],
-            "bold": True,
-            "width": 342,
-        },
-        {
-            "text": "Заявление дежурному",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["red_dim"],
-            "bold": True,
-        },
-        {
-            "text": "Завершить смену",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["paper"],
-        },
-        {
-            "text": "Огонь",
-            "font_size": 13,
-            "font_name": FONT_POSTER,
-            "color": PALETTE["paper"],
-        },
-        {
-            "text": "К столу",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["paper"],
-        },
-        {
-            "text": "К окошку",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["paper"],
-        },
-        {
-            "text": "Телефон дежурного",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["paper"],
-        },
-        {
-            "text": "Журнал дела",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["paper"],
-        },
-        {
-            "text": "Доверие: 000",
-            "font_size": 12,
-            "font_name": FONT_BOOK,
-            "color": PALETTE["ink_soft"],
-            "width": 160,
-        },
-        {
-            "text": "Нервы: 000",
-            "font_size": 12,
-            "font_name": FONT_BOOK,
-            "color": PALETTE["ink_soft"],
-            "width": 154,
-        },
-        {
-            "text": "12 / X / 1986",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["ink"],
-            "bold": True,
-            "width": 410,
-        },
-        # --- Совет (ui/views/court_view.py) ---
-        {
-            "text": "СОВЕТ // ЗАРЯ-12",
-            "font_size": 14,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["ink"],
-            "bold": True,
-        },
     ]
+    panel = get_ui_layout_section("intro").get("text_panel_rect", [140, 68, 1000, 148])
+    panel_w = min(1000, max(560, int(panel[2]))) if isinstance(panel, (list, tuple)) else 1000
+    for slide in INTRO_SLIDES:
+        specs.append(
+            {
+                "text": slide["title"],
+                "font_size": 18,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["amber_dial"],
+                "bold": True,
+                "width": max(400, panel_w - 56),
+            }
+        )
+        specs.append(
+            {
+                "text": slide["text"],
+                "font_size": 15,
+                "font_name": FONT_BODY,
+                "color": PALETTE["paper"],
+                "width": max(400, panel_w - 72),
+                "multiline": True,
+                "align": "center",
+            }
+        )
+    specs.extend(
+        [
+            {
+                "text": "Окошко дежурной части",
+                "font_size": 12,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["red_dim"],
+                "bold": True,
+            },
+            {
+                "text": "К столу",
+                "font_size": 12,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["paper"],
+            },
+            {
+                "text": "Завершить смену",
+                "font_size": 12,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["paper"],
+            },
+            {
+                "text": "Выстрел (4)",
+                "font_size": 12,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["paper"],
+            },
+            {
+                "text": "Доверие: Спокоен",
+                "font_size": 12,
+                "font_name": FONT_BOOK,
+                "color": PALETTE["ink_soft"],
+            },
+            {
+                "text": "Выдержка: Спокоен",
+                "font_size": 12,
+                "font_name": FONT_BOOK,
+                "color": PALETTE["ink_soft"],
+            },
+            {
+                "text": "Утренний Совет · Акт 1 из 3 · Смена 1  ·  Настроение: спокойное",
+                "font_size": 15,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["paper"],
+                "bold": True,
+            },
+            {
+                "text": "Изгнать жителя (две трети за)",
+                "font_size": 12,
+                "font_name": FONT_BOOK,
+                "color": PALETTE["paper"],
+            },
+            {
+                "text": "Уличить прямой уликой",
+                "font_size": 12,
+                "font_name": FONT_BOOK,
+                "color": PALETTE["ink"],
+            },
+            {
+                "text": "В дежурную часть",
+                "font_size": 13,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["paper"],
+            },
+            {
+                "text": "Улики [E]",
+                "font_size": 12,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["amber_dial"],
+            },
+            {
+                "text": "Закрыть [E]",
+                "font_size": 12,
+                "font_name": FONT_HEADER,
+                "color": PALETTE["amber_dial"],
+            },
+        ]
+    )
+    return specs
 
 
 class LoadingView(arcade.View):
@@ -244,7 +249,7 @@ class LoadingView(arcade.View):
             cx,
             40,
             PALETTE["ink_soft"],
-            11,
+            12,
             anchor_x="center",
             font_name=FONT_MONO,
         )
@@ -282,13 +287,14 @@ class LoadingView(arcade.View):
 
     def _progress(self) -> tuple[int, int]:
         try:
-            futures = getattr(self.loader, "_futures", None)
-            if not futures:
-                return 0, 0
-            done = 0
-            for fut in futures.values():
-                if fut is not None and fut.done():
-                    done += 1
+            poll = getattr(self.loader, "poll_ready", None)
+            if poll is not None:
+                result = poll()
+                if result is not None:
+                    return tuple(result)
+            source = getattr(self.loader, "source", None)
+            futures = getattr(source, "_futures", {})
+            done = sum(1 for fut in futures.values() if fut is not None and fut.done())
             return done, len(futures)
         except Exception:
             return 0, 0
@@ -298,14 +304,12 @@ class LoadingView(arcade.View):
             self._mat_done, self._mat_total = self.loader.materialize_step(6)
         except Exception as exc:
             logger.warning("materialize_step: %s", exc)
-            self._mat_done, self._mat_total = 1, 1
 
     def _gpu_step(self) -> None:
         try:
             self._gpu_done, self._gpu_total = self.loader.gpu_warm_step(8)
         except Exception as exc:
             logger.warning("gpu_warm_step: %s", exc)
-            self._gpu_done, self._gpu_total = 1, 1
 
     def _warm_step(self) -> None:
         while self._warm_idx < len(self._warm_specs) and self._warm_per_frame > 0:
@@ -379,8 +383,6 @@ class LoadingView(arcade.View):
         if self._finished or self._fatal:
             return
         gc.collect()
-        gc.freeze()
-        gc.set_threshold(100_000, 100, 100)
         cb = self._on_done
         if cb is None:
             self._finished = True
@@ -401,7 +403,15 @@ class LoadingView(arcade.View):
         self._t_show += delta_time
 
         self._warm_per_frame = 4
+        try:
+            self.loader.poll_ready()
+        except Exception:
+            pass
         self._materialize_step()
+        try:
+            self.loader.drain_deferred(max_items=16)
+        except Exception:
+            pass
         self._gpu_step()
         self._warm_step()
         self._audio_step()
@@ -417,20 +427,34 @@ class LoadingView(arcade.View):
 
         all_done = (
             self._warm_idx >= len(self._warm_specs)
-            and not self._audio_names
+            and self._audio_done >= self._audio_total
             and self._audio_primed
         )
         assets_done, assets_total = self._progress()
         assets_ready = assets_total <= 0 or assets_done >= assets_total
         mat_ready = self._mat_total <= 0 or self._mat_done >= self._mat_total
         gpu_ready = self._gpu_total <= 0 or self._gpu_done >= self._gpu_total
-        percent_done = all_done and assets_ready and mat_ready and gpu_ready
+        pending_deferred = getattr(self.loader, "pending_deferred", None)
+        deferred_ready = pending_deferred is None or pending_deferred() == 0
+        percent_done = all_done and assets_ready and mat_ready and gpu_ready and deferred_ready
 
         stalled = (self._t_show - self._last_progress_t) >= self._stall
         expired = self._t_show >= self._max_wait
 
-        if (percent_done and self._t_show >= self._min_show) or stalled or expired:
-            self._finish()
+        if percent_done:
+            if self._t_show >= self._min_show:
+                self._finish()
+            return
+        if expired:
+            self._fatal = "ЗАГРУЗКА НЕ ЗАВЕРШИЛАСЬ"
+            self._fatal_detail = (
+                "Не удалось загрузить все ассеты за отведённое время. "
+                "Проверьте файлы в assets и перезапустите игру."
+            )
+            self.percent.text = "!"
+            self.error_text.text = self._fatal_detail
+        elif stalled:
+            self.status.text = "ожидание ассетов..."
 
     def on_draw(self) -> None:
         self.clear()

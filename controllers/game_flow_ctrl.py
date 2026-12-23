@@ -29,12 +29,21 @@ class GameFlowController:
         if ev.payload.get("was_cult"):
             self._check_win_loss_conditions()
 
-    def start_new_game(self, skip_intro: bool = False) -> GameState:
+    @staticmethod
+    def _clear_dialogue_state(state: GameState) -> None:
+        state.current_visitor_id = ""
+        state.current_dialogue = None
+        state.dialogue_engine_state = {}
+
+    def start_new_game(
+        self, skip_intro: bool = False, *, publish_phase: bool = True
+    ) -> GameState:
         map_objs = self.repo.get_map_objects()
         self.state = create_new_game(map_objects=map_objs)
         self.state.phase = "morning_report" if skip_intro else "intro"
         self.db.save_game(self.state)
-        self.bus.publish("PHASE_CHANGED", phase=self.state.phase, day=self.state.day)
+        if publish_phase:
+            self.bus.publish("PHASE_CHANGED", phase=self.state.phase, day=self.state.day)
         return self.state
 
     def finish_intro(self) -> None:
@@ -50,11 +59,14 @@ class GameFlowController:
         self.state.phase = "morning_council"
         self.bus.publish("PHASE_CHANGED", phase=self.state.phase, day=self.state.day)
 
-    def load_saved_game(self, slot_id: int = 1) -> GameState | None:
+    def load_saved_game(
+        self, slot_id: int = 1, *, publish_phase: bool = True
+    ) -> GameState | None:
         loaded = self.db.load_game(slot_id=slot_id)
         if loaded:
             self.state = loaded
-            self.bus.publish("PHASE_CHANGED", phase=self.state.phase, day=self.state.day)
+            if publish_phase:
+                self.bus.publish("PHASE_CHANGED", phase=self.state.phase, day=self.state.day)
         return loaded
 
     def proceed_to_day_duty(self) -> None:
@@ -77,6 +89,7 @@ class GameFlowController:
                 msg = "Совет деревни 2/3 голосов потребовал вашего немедленного отстранения."
             self._finish_game("defeat_council_shame", msg)
             return
+        self._clear_dialogue_state(self.state)
         self.state.phase = "day_duty"
         self.bus.publish("PHASE_CHANGED", phase="day_duty", day=self.state.day)
 
@@ -165,6 +178,7 @@ class GameFlowController:
             return
         if self._check_win_loss_conditions():
             return
+        self._clear_dialogue_state(self.state)
         self.state.phase = "evening"
         self.db.save_game(self.state)
         self.bus.publish("PHASE_CHANGED", phase="evening", day=self.state.day)
@@ -186,6 +200,7 @@ class GameFlowController:
         self.state.calls_used_today = 0
         self.state.calls_left_today = 6
         self.state.call_queue.clear()
+        self._clear_dialogue_state(self.state)
 
         self.db.save_game(self.state)
         self.bus.publish("PHASE_CHANGED", phase="morning_report", day=self.state.day)

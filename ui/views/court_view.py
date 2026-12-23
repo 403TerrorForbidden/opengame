@@ -56,6 +56,19 @@ class CourtView(arcade.View):
         if not defer_widgets:
             build_court_widgets(self)
 
+    def run_build_step(self, idx: int) -> bool:
+        if self.warm_state != "building" or idx in self._steps_done:
+            return self.warm_state == "ready"
+        try:
+            self._build_steps[idx]()
+        except Exception as exc:
+            logger.warning("court build step %s: %s", idx, exc)
+        self._steps_done.add(idx)
+        if len(self._steps_done) == len(self._build_steps):
+            self.warm_state = "ready"
+            return True
+        return False
+
     def warm_step(self) -> bool:
         if self.warm_state != "building":
             return True
@@ -63,16 +76,7 @@ class CourtView(arcade.View):
         if not pending:
             self.warm_state = "ready"
             return True
-        idx = pending[0]
-        self._steps_done.add(idx)
-        try:
-            self._build_steps[idx]()
-        except Exception as exc:
-            logger.warning("court build step %s: %s", idx, exc)
-        if len(self._steps_done) == len(self._build_steps):
-            self.warm_state = "ready"
-            return True
-        return False
+        return self.run_build_step(pending[0])
 
     def finish_warm(self) -> None:
         while not self.warm_step():

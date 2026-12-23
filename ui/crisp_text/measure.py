@@ -137,6 +137,19 @@ def wrap_text_by_pixel_width(
             sample, font_name=font_name, font_size=font_size, bold=bold, italic=italic
         )
 
+    def _split_word(word: str) -> list[str]:
+        parts: list[str] = []
+        part = ""
+        for ch in word:
+            if part and _measure(part + ch) > max_width:
+                parts.append(part)
+                part = ch
+            else:
+                part += ch
+        if part:
+            parts.append(part)
+        return parts or [""]
+
     out_lines: list[str] = []
     for raw_para in text.split("\n"):
         if raw_para == "":
@@ -145,6 +158,14 @@ def wrap_text_by_pixel_width(
         words = raw_para.split(" ")
         cur = ""
         for word in words:
+            if _measure(word) > max_width:
+                if cur:
+                    out_lines.append(cur)
+                    cur = ""
+                parts = _split_word(word)
+                out_lines.extend(parts[:-1])
+                cur = parts[-1]
+                continue
             if not cur:
                 cur = word
                 continue

@@ -14,7 +14,7 @@
 
 import random
 
-from core.gender import g
+from core.gender import g, is_female  # noqa: F401
 from core.models.entities import Character, GameState, StatementFact
 from core.rules import shift_composure, update_nerve_state, will_cover_for
 from core.content.dialogues import NERVE_MODIFIER_LINES

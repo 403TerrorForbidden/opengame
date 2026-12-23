@@ -122,7 +122,7 @@ def test_interrogation_free_questions_and_archivist_check(env):
     planted = Clue("planted_test", "milkmaid", "explicit_cult", "Рушник", "Подброшено", discovered_by_player=True, is_planted=True)
     state.clues["planted_test"] = planted
 
-    inter.show_or_give_clue("planted_test", transfer=False)
+    inter.verify_clue("planted_test")
     # экспертиза по доменам: генетик (nature) не берёт телесную улику,
     # отказ происходит до списания действия
     assert planted.verified_by_archivist is None

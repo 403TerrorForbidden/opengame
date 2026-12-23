@@ -3,7 +3,7 @@ import random
 from core.entities import Character, Clue, GameState, StatementFact
 from core.event_bus import EventBus
 from core.gender import gender_form
-from core.rules.verification import verification_refusal
+from core.rules.verification import clue_domain, verification_refusal
 from core.rules import (
     check_facts_contradiction,
     clamp,
@@ -222,27 +222,38 @@ class ClueInterrogationService:
             "afraid",
         )
 
-    def show_or_give_clue(self, v: Character, clue_id: str, transfer: bool = False) -> None:
+    def show_clue(self, v: Character, clue_id: str) -> None:
         clue = self.state.clues.get(clue_id)
-        if not clue:
-            return
+        if clue is not None:
+            self._show_clue(v, clue)
 
-        if self.can_verify(v) and not transfer:
+    def verify_clue(self, v: Character, clue_id: str) -> None:
+        clue = self.state.clues.get(clue_id)
+        if clue is not None:
             self._run_expertise(v, clue)
-            return
 
+    def give_clue(self, v: Character, clue_id: str) -> None:
+        clue = self.state.clues.get(clue_id)
+        if clue is None:
+            return
+        victim = self.state.characters.get(clue.target_id)
+        v_name = victim.name if victim else "соседа"
+        code = hand_over_clue(self.state, v, clue_id)
+        reply, emo = get_transfer_clue_reply(v.layer1_faction, v_name, code)
+        self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
+
+    def show_or_give_clue(self, v: Character, clue_id: str, transfer: bool = False) -> None:
+        """Совместимая обёртка: показ без экспертизы или безвозвратная передача."""
         if transfer:
-            victim = self.state.characters.get(clue.target_id)
-            v_name = victim.name if victim else "соседа"
-            code = hand_over_clue(self.state, v, clue_id)
-            reply, emo = get_transfer_clue_reply(v.layer1_faction, v_name, code)
-            self.bus.publish("SHOW_DIALOGUE", text=reply, emotion=emo)
-            return
+            self.give_clue(v, clue_id)
+        else:
+            self.show_clue(v, clue_id)
 
+    def _show_clue(self, v: Character, clue: Clue) -> None:
         clue.examined = True
         if not hasattr(v, "memory_flags") or v.memory_flags is None:
             v.memory_flags = []
-        shown_flag = f"shown_clue:{clue_id}"
+        shown_flag = f"shown_clue:{clue.clue_id}"
         already_shown = shown_flag in v.memory_flags
         if not already_shown:
             v.memory_flags.append(shown_flag)
@@ -381,6 +392,8 @@ class ClueInterrogationService:
         biased = verdict != truthful
 
         clue.verified_by_archivist = verdict
+        clue.verified_by_name = v.name
+        clue.verified_by_domain = getattr(v, "verify_domain", "") or clue_domain(clue)
         clue.examined = True
         if not biased and not verdict:
             note = (

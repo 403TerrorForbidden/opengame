@@ -597,9 +597,15 @@ class DutyView(arcade.View):
                     self.audio.play_sfx("paper", volume=0.45)
                 elif mode == "blackmail":
                     self.inter_ctrl.apply_tactic("blackmail", extra=item_id)
+                elif mode == "show":
+                    self.inter_ctrl.show_clue(item_id)
+                elif mode == "verify":
+                    self.inter_ctrl.verify_clue(item_id)
+                elif mode == "give":
+                    self.inter_ctrl.give_clue(item_id)
                 else:
-                    self.inter_ctrl.show_or_give_clue(item_id, transfer=(mode == "give"))
-                self.drawer.rebuild_clues()
+                    self.inter_ctrl.show_or_give_clue(item_id)
+                self.drawer.rebuild_clues(force=True)
             return
 
     def _handle_dock_action(self, dock_id: str) -> None:
@@ -697,7 +703,11 @@ class DutyView(arcade.View):
         elif act == "confront":
             self.hud.open_confront_picker(page=0)
         elif act == "show_clue":
-            self.hud.open_clue_picker(mode="inspect", page=0)
+            self.hud.open_clue_picker(mode="show", page=0)
+        elif act == "verify_clue":
+            self.hud.open_clue_picker(mode="verify", page=0)
+        elif act == "give_clue":
+            self.hud.open_clue_picker(mode="give", page=0)
         elif act == "show_lead":
             self.hud.open_lead_picker(page=0)
         elif act == "blackmail":

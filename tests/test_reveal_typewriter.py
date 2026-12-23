@@ -467,6 +467,33 @@ class RevealCompleteFrameTest(unittest.TestCase):
             g["arcade"] = old_arcade
 
 
+class RevealDrawFallbackTest(unittest.TestCase):
+    def test_failed_prefix_draw_does_not_fallback_and_draw_twice(self):
+        draw_globals = RevealText.draw.__globals__
+        base_draw_globals = RevealText.__mro__[1].draw.__globals__
+        old_reveal_arcade = draw_globals["arcade"]
+        old_base_arcade = base_draw_globals["arcade"]
+        calls = []
+
+        class FlakyArcade(FakeArcade):
+            @staticmethod
+            def draw_texture_rect(tex, rect, **kwargs):
+                calls.append((tex, rect, kwargs))
+                if len(calls) == 1:
+                    raise RuntimeError("draw failed after submission")
+
+        draw_globals["arcade"] = FlakyArcade
+        base_draw_globals["arcade"] = FlakyArcade
+        try:
+            t = _make_reveal(TEXT, width=560)
+            t.reveal(10)
+            t.draw()
+            self.assertEqual(len(calls), 1, "один draw не должен пытаться рисовать повторно")
+        finally:
+            draw_globals["arcade"] = old_reveal_arcade
+            base_draw_globals["arcade"] = old_base_arcade
+
+
 class WordPrefixTest(unittest.TestCase):
     def test_prefix_never_ends_inside_a_word(self):
         text = "Одно слово два"

@@ -64,7 +64,7 @@ def build_tactic_disabled_reason(action_id: str, state, visitor) -> str:
     has_clues = any(
         getattr(c, "discovered_by_player", False) for c in getattr(state, "clues", {}).values()
     )
-    if action_id in ("show_clue", "blackmail") and not has_clues:
+    if action_id in ("show_clue", "verify_clue", "give_clue", "blackmail") and not has_clues:
         return "Нет улик"
     has_leads = any(getattr(ld, "discovered", False) for ld in getattr(state, "leads", {}).values())
     if action_id == "show_lead" and not has_leads:

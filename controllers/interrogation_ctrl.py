@@ -291,21 +291,39 @@ class InterrogationController:
             return False
         return self.tactic_service.apply_tactic(v, tactic, extra)
 
-    def show_or_give_clue(self, clue_id: str, transfer: bool = False) -> None:
+    def show_clue(self, clue_id: str) -> None:
         v = self.current_visitor
         clue = self.state.clues.get(clue_id)
-        if not v or not clue:
+        if not v or not clue or not clue.discovered_by_player or not self._consume_action():
             return
-        # Гейт экспертизы ДО списания действия: житель не проверяет улику на себя
-        # и не берётся за чужую область — действие не тратится.
-        if not transfer:
-            refusal = verification_refusal(self.state, v, clue)
-            if refusal:
-                self.bus.publish("SHOW_DIALOGUE", text=refusal, emotion="neutral")
-                return
+        self.clue_service.show_clue(v, clue_id)
+
+    def verify_clue(self, clue_id: str) -> None:
+        v = self.current_visitor
+        clue = self.state.clues.get(clue_id)
+        if not v or not clue or not clue.discovered_by_player:
+            return
+        refusal = verification_refusal(self.state, v, clue)
+        if refusal:
+            self.bus.publish("SHOW_DIALOGUE", text=refusal, emotion="neutral")
+            return
         if not self._consume_action():
             return
-        self.clue_service.show_or_give_clue(v, clue_id, transfer)
+        self.clue_service.verify_clue(v, clue_id)
+
+    def give_clue(self, clue_id: str) -> None:
+        v = self.current_visitor
+        clue = self.state.clues.get(clue_id)
+        if not v or not clue or not clue.discovered_by_player or not self._consume_action():
+            return
+        self.clue_service.give_clue(v, clue_id)
+
+    def show_or_give_clue(self, clue_id: str, transfer: bool = False) -> None:
+        """Совместимая обёртка: показ без экспертизы или безвозвратная передача."""
+        if transfer:
+            self.give_clue(clue_id)
+        else:
+            self.show_clue(clue_id)
 
     def confront_with_fact(self, fact_id: str) -> bool:
         """Проверка записи блокнота и очная ставка по противоречию."""

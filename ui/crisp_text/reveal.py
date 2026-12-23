@@ -522,14 +522,14 @@ class RevealText(CrispTextPil):
             except Exception:
                 return None
 
-    def _safe_draw_texture(self, tex: Any, rect: Any, kwargs: dict[str, Any]) -> bool:
+    def _safe_draw_texture(self, tex: Any, rect: Any, kwargs: dict[str, Any]) -> bool | None:
         try:
             arcade.draw_texture_rect(tex, rect, **kwargs)
         except Exception:
-            return False
+            return None
         return True
 
-    def _draw_prefix_frame(self) -> bool:
+    def _draw_prefix_frame(self) -> bool | None:
         """Рисует печать ОДНИМ прямоугольником в геометрии финального кадра.
 
         Кадр собирается на месте в постоянных буферах (_frame_rgba) и заливается
@@ -565,7 +565,10 @@ class RevealText(CrispTextPil):
             geo.logical_w,
             geo.logical_h,
         )
-        if not self._safe_draw_texture(tex, rect, kwargs):
+        draw_result = self._safe_draw_texture(tex, rect, kwargs)
+        if draw_result is None:
+            return None
+        if not draw_result:
             return False
         line_idx, _chars = self._locate_reveal(self._reveal_n)
         nxt = line_idx + 1
@@ -612,7 +615,8 @@ class RevealText(CrispTextPil):
             return
         self.ephemeral = self._reveal_n < total
         if self._geo is not None and self._geo_sig == self._full_texture_sig():
-            if self._draw_prefix_frame():
+            prefix_draw = self._draw_prefix_frame()
+            if prefix_draw is True or prefix_draw is None:
                 return
         self._display_text = self._full_display[: self._reveal_n]
         if self._reveal_n >= total:

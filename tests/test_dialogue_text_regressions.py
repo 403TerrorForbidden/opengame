@@ -5,6 +5,7 @@ from core.models.entities import Character, GameState
 from core.night.sightings import simulate_night_sightings
 from core.rules.endings import compute_character_epilogues
 from core.world.text_utils import paginate_text, wrap_line
+from ui.crisp_text.measure import measure_text_width, wrap_text_by_pixel_width
 from ui.presenters.dossier_vm import format_player_tag_label, format_resident_status
 
 
@@ -33,6 +34,30 @@ def test_pagination_preserves_sentences_and_words():
     assert all(page.rstrip().endswith((".", "!", "?", "…")) for page in pages[:-1])
     assert " ".join(" ".join(pages).split()) == " ".join(text.split())
     assert all(len(page.splitlines()) <= 2 for page in pages)
+
+
+def test_long_sentence_does_not_break_into_dangling_clauses():
+    text = (
+        "Ночью под дверь дежурной части подсунули безымянный конверт: внутри — "
+        "обрывок старой схемы мельничного двора 1934 года и пометка карандашом: "
+        "«Ищи тех, у кого руки в золе, а глаза наполнены мукой»."
+    )
+    pages = paginate_text(text, max_chars_per_line=60, max_lines_per_page=3)
+
+    assert len(pages) == 2
+    assert all(len(page.splitlines()) <= 3 for page in pages)
+    assert not pages[0].rstrip().endswith((":", "—", ","))
+    assert " ".join(" ".join(pages).split()) == " ".join(text.split())
+
+
+def test_pixel_wrap_splits_overlong_words_without_losing_text():
+    word = "Сверхдлинноесловобезпробелов"
+    lines = wrap_text_by_pixel_width(word, max_width=42, font_size=14)
+
+    assert len(lines) > 1
+    assert "".join(lines) == word
+    assert all(line for line in lines)
+    assert all(measure_text_width(line, font_size=14) <= 42 for line in lines)
 
 
 def test_gender_form_uses_character_gender():

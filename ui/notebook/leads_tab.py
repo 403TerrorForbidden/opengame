@@ -10,7 +10,7 @@ except ImportError:  # pragma: no cover
 from core.entities import GameState
 from ui.kit import ScrollState
 from ui.layout import Rect, split_h, split_v
-from ui.presenters.dossier_vm import format_clue_verdict
+from ui.presenters.dossier_vm import format_clue_expertise, format_clue_verdict
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -242,7 +242,8 @@ class LeadsTabView:
             key = f"clue_sel:{cl.clue_id}"
             t_ch = state.characters.get(cl.target_id)
             t_name = t_ch.name.split()[-1] if t_ch else cl.target_id
-            ver = format_clue_verdict(cl)
+            ver = format_clue_verdict(cl, include_expert=False)
+            expertise = format_clue_expertise(cl)
             y = self._right_list_r.top - c_row_h - i * c_row_h
             self.clue_btns.append(
                 TypewriterActionItem(
@@ -259,7 +260,12 @@ class LeadsTabView:
                     tooltip_text=cl.description,
                 )
             )
-            self._item_details[key] = (cl.title, f"Вещественная улика · {t_name} · {ver}", cl.description)
+            meta = f"Вещественная улика · {t_name} · {ver}"
+            body = cl.description
+            if expertise:
+                meta += f" · {expertise}"
+                body += f"\n\n{expertise}"
+            self._item_details[key] = (cl.title, meta, body)
 
         if self.selected_item_key not in self._item_details:
             self.selected_item_key = next(iter(self._item_details.keys()), "")

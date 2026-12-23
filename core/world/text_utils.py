@@ -3,7 +3,6 @@ from collections.abc import Callable
 
 
 _SENTENCE_END_RE = re.compile(r"[.!?…]+[\"'»”)\]]*(?=\s|$)")
-_CLAUSE_SPLIT_RE = re.compile(r"(?<=[,;:—])\s+")
 _ABBREVIATION_WORDS = {
     "г",
     "д",
@@ -60,10 +59,6 @@ def _split_sentences(paragraph: str) -> list[str]:
     return sentences or [paragraph]
 
 
-def _split_clauses(text: str) -> list[str]:
-    return [part.strip() for part in _CLAUSE_SPLIT_RE.split(text) if part.strip()]
-
-
 def _wrap_block(block: str, wrap_fn: Callable[[str], list[str]]) -> list[str]:
     if not block:
         return [""]
@@ -80,7 +75,7 @@ def paginate_text(
     *,
     wrap_fn: Callable[[str], list[str]] | None = None,
 ) -> list[str]:
-    """Разбивает текст на страницы по смысловым границам без потери слов."""
+    """Разбивает текст по предложениям; длинная фраза продолжается без потери слов."""
     clean = (text or "").strip()
     if not clean:
         return [""]
@@ -122,10 +117,6 @@ def paginate_text(
         block = pending.pop(0)
         lines = _wrap_block(block, wrap)
         if len(lines) > max_lines:
-            clauses = _split_clauses(block)
-            if len(clauses) > 1:
-                pending[0:0] = clauses
-                continue
             flush()
             for start in range(0, len(lines), max_lines):
                 page = "\n".join(lines[start : start + max_lines]).strip()

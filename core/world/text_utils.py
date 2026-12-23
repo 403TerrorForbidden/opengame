@@ -68,60 +68,19 @@ def _wrap_block(block: str, wrap_fn: Callable[[str], list[str]]) -> list[str]:
     return [str(line) for line in lines] or [""]
 
 
-def _paginate_filled(
-    clean: str, max_lines: int, wrap: Callable[[str], list[str]]
-) -> list[str]:
-    lines: list[str] = []
-    for paragraph in clean.split("\n"):
-        stripped = paragraph.strip()
-        if not stripped:
-            if lines and lines[-1] != "":
-                lines.append("")
-            continue
-        lines.extend(_wrap_block(stripped, wrap))
-    while lines and lines[0] == "":
-        lines.pop(0)
-    while lines and lines[-1] == "":
-        lines.pop()
-    if not lines:
-        return [""]
-
-    page_count = max(1, (len(lines) + max_lines - 1) // max_lines)
-    base_size, extra = divmod(len(lines), page_count)
-    pages: list[str] = []
-    cursor = 0
-    for page_idx in range(page_count):
-        size = base_size + (1 if page_idx < extra else 0)
-        chunk = lines[cursor : cursor + size]
-        cursor += size
-        while chunk and chunk[0] == "":
-            chunk.pop(0)
-        while chunk and chunk[-1] == "":
-            chunk.pop()
-        if chunk:
-            pages.append("\n".join(chunk).strip())
-    return pages or [""]
-
-
 def paginate_text(
     text: str,
     max_chars_per_line: int = 72,
     max_lines_per_page: int = 3,
     *,
     wrap_fn: Callable[[str], list[str]] | None = None,
-    preserve_sentences: bool = True,
 ) -> list[str]:
-    """Разбивает текст без потери слов.
-
-    При preserve_sentences=False страницы заполняются равномерно.
-    """
+    """Разбивает текст по предложениям; длинная фраза продолжается без потери слов."""
     clean = (text or "").strip()
     if not clean:
         return [""]
     max_lines = max(1, int(max_lines_per_page))
     wrap = wrap_fn or (lambda block: wrap_line(block, max_chars=max_chars_per_line))
-    if not preserve_sentences:
-        return _paginate_filled(clean, max_lines, wrap)
 
     blocks: list[str] = []
     for paragraph in clean.split("\n"):

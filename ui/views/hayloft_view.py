@@ -23,7 +23,6 @@ def _paginate_hayloft(text: str, width: int = 920, max_lines: int = 4) -> list[s
     return paginate_text(
         text,
         max_lines_per_page=max_lines,
-        preserve_sentences=False,
         wrap_fn=lambda block: wrap_text_by_pixel_width(
             block, max_width=width, font_name=FONT_BODY, font_size=15
         ),

@@ -131,7 +131,9 @@ class DutyView(arcade.View):
 
     def _build_dialogue_box(self) -> None:
         dx, dy, dw, dh = self.hud.dialogue_rect
-        self.dialogue_box = TypewriterDialogueBox(dx, dy, dw, dh, dark_mode=False)
+        self.dialogue_box = TypewriterDialogueBox(
+            dx, dy, dw, dh, dark_mode=False, show_speaker=False
+        )
 
     def _build_map_overlay(self) -> None:
         self._overlay_cache["map"] = MapOverlay(

@@ -14,6 +14,8 @@ except ImportError:  # pragma: no cover
 from core.content.dialogues import PERSONAL_ARCS
 from core.entities import GameState
 from core.rules import get_nerve_tier_label, get_trust_tier_label, update_nerve_state
+from core.text_utils import paginate_text
+from ui.crisp_text import estimate_line_step, wrap_text_by_pixel_width
 from ui.kit import SegmentedControl
 from ui.layout import Rect, inset, split_h, split_v
 from ui.presenters.dossier_vm import DossierCardVM, build_dossier_cards
@@ -115,6 +117,8 @@ class DossierTabView:
         self._portrait_rect, info_r = split_h(head_r, [86, -1], gap=16)
         self._bars_rect = bars_r
         self._body_rect = body_r
+        self._body_max_lines = self._body_line_capacity(body_r, top_offset=6)
+        self._facts_body_max_lines = self._body_line_capacity(body_r, top_offset=32)
 
         self.dossier_title = CrispText(
             "",
@@ -221,7 +225,7 @@ class DossierTabView:
             13,
             width=max(80, int(body_r.w)),
             multiline=True,
-            max_lines=10,
+            max_lines=self._body_max_lines,
             anchor_y="top",
             font_name=FONT_BODY,
         )
@@ -233,7 +237,7 @@ class DossierTabView:
             13,
             width=max(80, int(body_r.w)),
             multiline=True,
-            max_lines=9,
+            max_lines=self._facts_body_max_lines,
             anchor_y="top",
             font_name=FONT_BODY,
         )
@@ -350,6 +354,28 @@ class DossierTabView:
             self.row_items.append(item)
         self.grid_hint.text = f"Жителей в деле: {count}"
 
+    @staticmethod
+    def _body_line_capacity(rect: Rect, top_offset: int) -> int:
+        line_step = estimate_line_step(13) + 4
+        available = max(0.0, rect.h - top_offset - 6)
+        return max(1, int(available // line_step))
+
+    def _paginate_body(
+        self, text: str, text_obj: CrispText, max_lines: int
+    ) -> list[str]:
+        return paginate_text(
+            text,
+            max_lines_per_page=max_lines,
+            wrap_fn=lambda block: wrap_text_by_pixel_width(
+                block,
+                max_width=text_obj.width,
+                font_name=text_obj.font_name,
+                font_size=text_obj.font_size,
+                bold=text_obj.bold,
+                italic=text_obj.italic,
+            ),
+        )
+
     def on_mouse_scroll(self, _x: float, _y: float, _delta: float) -> bool:
         return False
 
@@ -374,7 +400,11 @@ class DossierTabView:
             self.dossier_body.text = ""
             self.dossier_facts_header.text = ""
             self.dossier_facts_body.text = ""
+            self.dos_total_pages = 1
+            self._dos_page = 0
             self.page_lbl.text = ""
+            self.dos_prev_btn.set_enabled(False)
+            self.dos_next_btn.set_enabled(False)
             return 0
 
         if self._portrait_cid != d_ch.char_id:
@@ -422,27 +452,35 @@ class DossierTabView:
         subj_facts = [f for f in reversed(state.facts) if f.subject_id == d_ch.char_id]
 
         if dos_sub_mode == "bio":
-            per_page = 3
-            self.dos_total_pages = max(1, (len(notes) + per_page - 1) // per_page)
+            pages = self._paginate_body(
+                "\n\n".join(f"— {note}" for note in notes),
+                self.dossier_body,
+                self._body_max_lines,
+            )
+            self.dos_total_pages = max(1, len(pages))
             clamped_page = max(0, min(dos_page, self.dos_total_pages - 1))
-            chunk = notes[clamped_page * per_page : (clamped_page + 1) * per_page]
-            self.dossier_body.text = "\n\n".join(f"— {n}" for n in chunk)
+            self.dossier_body.text = pages[clamped_page]
             self.dossier_facts_header.text = ""
             self.dossier_facts_body.text = ""
         else:
-            per_page = 4
-            self.dos_total_pages = max(1, (len(subj_facts) + per_page - 1) // per_page)
+            lines = []
+            for fact in subj_facts:
+                flag = " (выжжено)" if getattr(fact, "compromised", False) else ""
+                lines.append(f"— {fact.summary}{flag}")
+            facts_text = (
+                "\n\n".join(lines)
+                if lines
+                else "Записей и показаний по этому жителю пока нет."
+            )
+            pages = self._paginate_body(
+                facts_text,
+                self.dossier_facts_body,
+                self._facts_body_max_lines,
+            )
+            self.dos_total_pages = max(1, len(pages))
             clamped_page = max(0, min(dos_page, self.dos_total_pages - 1))
-            chunk = subj_facts[clamped_page * per_page : (clamped_page + 1) * per_page]
             self.dossier_facts_header.text = f"Записи по жителю: {len(subj_facts)}"
-            if chunk:
-                lines = []
-                for f in chunk:
-                    flag = " (выжжено)" if getattr(f, "compromised", False) else ""
-                    lines.append(f"— {f.summary}{flag}")
-                self.dossier_facts_body.text = "\n\n".join(lines)
-            else:
-                self.dossier_facts_body.text = "Записей и показаний по этому жителю пока нет."
+            self.dossier_facts_body.text = pages[clamped_page]
 
         self._dos_page = clamped_page
         self.page_lbl.text = f"Страница {clamped_page + 1} из {self.dos_total_pages}"

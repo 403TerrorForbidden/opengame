@@ -173,7 +173,6 @@ class CaseInstructionOverlay:
                 chunks = paginate_text(
                     paragraph.text,
                     max_lines_per_page=max_lines,
-                    preserve_sentences=False,
                     wrap_fn=lambda block: wrap_text_by_pixel_width(
                         block,
                         max_width=self._text_rect.w,

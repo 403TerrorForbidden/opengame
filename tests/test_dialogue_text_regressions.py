@@ -70,23 +70,25 @@ def test_pixel_wrap_rebalances_single_word_orphan():
     assert " ".join(lines) == text
 
 
-def test_filled_pagination_avoids_nearly_empty_pages():
-    text = (
-        "Это довольно длинная фраза, которая должна переноситься по нормальной ширине "
-        "диалогового окна, а не обрезаться на полуслове и не оставлять одно слово на отдельной "
-        "строке. Ещё одна фраза для проверки."
-    )
+def test_pagination_moves_whole_sentence_to_next_page():
+    sentences = [
+        "Первая завершённая фраза.",
+        "Вторая завершённая фраза.",
+        "Третья завершённая фраза.",
+    ]
+    text = " ".join(sentences)
 
     pages = paginate_text(
         text,
-        max_lines_per_page=3,
-        preserve_sentences=False,
-        wrap_fn=lambda block: wrap_text_by_pixel_width(block, max_width=260, font_size=14),
+        max_lines_per_page=2,
+        wrap_fn=lambda block: wrap_line(block, max_chars=18),
     )
+    normalized_pages = [" ".join(page.split()) for page in pages]
 
-    assert len(pages) == 3
-    assert all(2 <= len(page.splitlines()) <= 3 for page in pages)
-    assert " ".join(" ".join(pages).split()) == " ".join(text.split())
+    assert len(pages) >= 2
+    for sentence in sentences:
+        assert sum(sentence in page for page in normalized_pages) == 1
+    assert all(page.endswith((".", "!", "?", "…")) for page in normalized_pages[:-1])
 
 
 def test_gender_form_uses_character_gender():

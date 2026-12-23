@@ -58,7 +58,6 @@ def paginate_report_by_pixels(
     return paginate_text(
         text,
         max_lines_per_page=max_lines_per_page,
-        preserve_sentences=False,
         wrap_fn=lambda block: wrap_text_by_pixel_width(
             block,
             max_width=max_width,

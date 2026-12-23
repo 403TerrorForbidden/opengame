@@ -112,7 +112,6 @@ class TypewriterDialogueBox:
         return paginate_text(
             text,
             max_lines_per_page=self.max_lines,
-            preserve_sentences=False,
             wrap_fn=lambda block: wrap_text_by_pixel_width(
                 block,
                 max_width=self.body_text.width,

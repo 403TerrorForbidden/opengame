@@ -16,6 +16,7 @@ from core.dialogue.memory import (
     nerve_flavor,
     register_pressure,
 )
+from core.gender import gender_form
 from core.dialogue.special_topics import (
     handle_followup_topic,
     handle_gromov_oven_topic,
@@ -239,7 +240,10 @@ class DialogueEngine:
             ]
             nerve_note = nerve_flavor(visitor)
             if not first_time_this_visit and len(rem_branches) < len(spec["slot1_branches"]):
-                lead_in = "Я же отвечал(а) уже... Ладно, если смотреть с другой стороны — спрашивай точнее."
+                lead_in = (
+                    f"Я же {gender_form(visitor, 'отвечал', 'отвечала')} уже... "
+                    "Ладно, если смотреть с другой стороны — спрашивай точнее."
+                )
             else:
                 lead_in = spec["slot1_reply"]
             txt = lead_in + (f"\n{nerve_note}" if nerve_note else "")
@@ -393,7 +397,10 @@ class DialogueEngine:
 
             reward_key = f"dlg_reward:probe:{visitor.char_id}:{choice_id}"
             if not self._claim_reward(visitor, reward_key, persist=True):
-                text = "Я вам на этот самый вопрос уже отвечал(а), начальник — ничего нового тут не выжмешь."
+                text = (
+                    f"Я вам на этот самый вопрос уже {gender_form(visitor, 'отвечал', 'отвечала')}, "
+                    "начальник — ничего нового тут не выжмешь."
+                )
                 pressure_note = register_pressure(visitor)
                 if pressure_note:
                     text = f"{text}\n\n{pressure_note}"
@@ -463,7 +470,9 @@ class DialogueEngine:
                     else " Спасибо... отпустило чуть-чуть."
                 )
                 return DialogueTurn(
-                    speaker_name=visitor.name, text=f"Сделал(а) глоток...{extra}", emotion="happy"
+                    speaker_name=visitor.name,
+                    text=f"{gender_form(visitor, 'Сделал', 'Сделала')} глоток...{extra}",
+                    emotion="happy",
                 )
             visitor.player_relation = clamp(visitor.player_relation - 7)
             nerve = shift_composure(visitor, -14)
@@ -493,7 +502,10 @@ class DialogueEngine:
             if not self._claim_reward(visitor, reward_key, persist=True):
                 return DialogueTurn(
                     speaker_name=visitor.name,
-                    text="Всё, что знал(а) про текущие дела, уже сказал(а).",
+                    text=(
+                        f"Всё, что {gender_form(visitor, 'знал', 'знала')} про текущие дела, "
+                        f"уже {gender_form(visitor, 'сказал', 'сказала')}."
+                    ),
                     emotion="neutral",
                 )
             if choice_id == "fu_act_ally":
@@ -502,7 +514,10 @@ class DialogueEngine:
                 if insight:
                     return DialogueTurn(
                         speaker_name=visitor.name,
-                        text=f"Если до весны дотянуть надо — слушай, что видел(а): {insight}",
+                        text=(
+                            "Если до весны дотянуть надо — слушай, что "
+                            f"{gender_form(visitor, 'видел', 'видела')}: {insight}"
+                        ),
                         emotion="happy",
                     )
                 return DialogueTurn(

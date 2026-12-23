@@ -7,6 +7,7 @@ import math
 import arcade
 
 from core.audio_manager import AudioManager
+from core.text_utils import paginate_text
 from data.bed_scenes import bed_image_rel_path, get_bed_scene, load_bed_config
 from data.config_loader import get_game_config, get_ui_layout_section
 from ui.crisp_text import wrap_text_by_pixel_width
@@ -19,13 +20,13 @@ SCREEN_HEIGHT = 720
 
 
 def _paginate_hayloft(text: str, width: int = 920, max_lines: int = 4) -> list[str]:
-    wrapped = wrap_text_by_pixel_width(
-        (text or "").strip(), max_width=width, font_name=FONT_BODY, font_size=15
+    return paginate_text(
+        text,
+        max_lines_per_page=max_lines,
+        wrap_fn=lambda block: wrap_text_by_pixel_width(
+            block, max_width=width, font_name=FONT_BODY, font_size=15
+        ),
     )
-    pages = [
-        "\n".join(wrapped[i : i + max_lines]).strip() for i in range(0, len(wrapped), max_lines)
-    ]
-    return [p for p in pages if p] or [""]
 
 
 class HayloftView(arcade.View):

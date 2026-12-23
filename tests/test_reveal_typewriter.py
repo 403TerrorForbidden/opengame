@@ -23,7 +23,7 @@ from PIL import Image, ImageChops, ImageDraw
 
 from ui.crisp_text.fonts import _pt_to_px, resolve_font_path
 from ui.crisp_text.render import _render_rgba_text_image, compute_reveal_geometry
-from ui.crisp_text.reveal import RevealText
+from ui.crisp_text.reveal import RevealText, word_prefix_end
 
 FONT = ("PT Serif", "Oranienbaum", "DejaVu Serif")
 COLOR = (234, 224, 184, 255)
@@ -465,6 +465,17 @@ class RevealCompleteFrameTest(unittest.TestCase):
             self.assertEqual(rect_after, rect_before, "\u043f\u0440\u044f\u043c\u043e\u0443\u0433\u043e\u043b\u044c\u043d\u0438\u043a \u043d\u0435 \u0434\u043e\u043b\u0436\u0435\u043d \u0441\u0434\u0432\u0438\u0433\u0430\u0442\u044c\u0441\u044f \u043d\u0430 \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043d\u0438\u0438")
         finally:
             g["arcade"] = old_arcade
+
+
+class WordPrefixTest(unittest.TestCase):
+    def test_prefix_never_ends_inside_a_word(self):
+        text = "Одно слово два"
+        first = word_prefix_end(text, 0, 2)
+        second = word_prefix_end(text, first, first + 3)
+
+        self.assertEqual(text[:first].strip(), "Одно")
+        self.assertEqual(text[:second].strip(), "Одно слово")
+        self.assertEqual(word_prefix_end(text, second, len(text)), len(text))
 
 
 if __name__ == "__main__":

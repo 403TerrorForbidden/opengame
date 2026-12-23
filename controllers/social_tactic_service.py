@@ -5,6 +5,7 @@ import random
 from controllers.clue_interrogation_service import ClueInterrogationService
 from core.entities import Character, GameState, StatementFact
 from core.event_bus import EventBus
+from core.gender import gender_form
 from core.rules import (
     can_justify_execution,
     can_overcome_intimidation,
@@ -49,7 +50,9 @@ class SocialTacticService:
             return
         if v.player_relation >= 25:
             reply = (
-                "Я про свою жизнь уже всё рассказал(а) в прошлый раз, начальник. Спрашивай по делу."
+                f"Я про свою жизнь уже всё "
+                f"{gender_form(v, 'рассказал', 'рассказала')} в прошлый раз, "
+                "начальник. Спрашивай по делу."
             )
             emo = "happy"
         elif v.player_relation <= -15:
@@ -207,11 +210,18 @@ class SocialTacticService:
                             half=half,
                             ray=peer.house_ray,
                             location_type="home",
-                            summary=f"[Порука: {speaker.name}] Уверяет, что в {half}-ю пол. ночи {peer.name} сидел(а) дома",
+                            summary=(
+                                f"[Порука: {speaker.name}] Уверяет, что в {half}-ю пол. ночи "
+                                f"{peer.name} {gender_form(peer, 'сидел', 'сидела')} дома"
+                            ),
                             is_lie=True,
                         )
                     )
-                    return f"Ручаюсь за своего человека: в {half}-ю пол. ночи {peer.name} точно никуда со двора не выходил(а)."
+                    return (
+                        f"Ручаюсь за своего человека: в {half}-ю пол. ночи {peer.name} "
+                        f"точно никуда со двора не "
+                        f"{gender_form(peer, 'выходил', 'выходила')}."
+                    )
 
         for eid in speaker.enemy_ids:
             enemy = self.state.characters.get(eid)
@@ -229,11 +239,20 @@ class SocialTacticService:
                     half=1,
                     ray=1 if enemy.house_ray != 1 else 3,
                     location_type="sighting",
-                    summary=f"[Навет: {speaker.name}] Твердит, что в 1-ю пол. ночи {enemy.name} шёл в сторону лесной просеки",
+                    summary=(
+                        f"[Навет: {speaker.name}] Твердит, что в 1-ю пол. ночи "
+                        f"{enemy.name} "
+                        f"{gender_form(enemy, 'шёл', 'шла')} в сторону лесной просеки"
+                    ),
                     is_lie=(enemy.layer2_faction != "cult"),
                 )
             )
-            return f"Не верьте вы этому типу — {enemy.name} по ночам точно к лесной просеке шляется, я сам(а) силуэт видел(а)!"
+            return (
+                f"Не верьте вы этому типу — {enemy.name} по ночам точно к лесной "
+                f"просеке шляется, я "
+                f"{gender_form(speaker, 'сам', 'сама')} силуэт "
+                f"{gender_form(speaker, 'видел', 'видела')}!"
+            )
 
         return None
 
@@ -272,7 +291,10 @@ class SocialTacticService:
             and v.layer2_faction != "cult"
         ):
             ray, loc_type, label = actual
-            reply = f"Скрывать нечего: в {half}-ю половину ночи я был(а) — {label.lower()}."
+            reply = (
+                f"Скрывать нечего: в {half}-ю половину ночи я "
+                f"{gender_form(v, 'был', 'была')} — {label.lower()}."
+            )
             is_lie = False
             fact_summary = f"[{v.name}] Показания за {half}-ю пол. ночи: {label}"
         else:
@@ -294,12 +316,16 @@ class SocialTacticService:
                 loc_type = "visit"
                 is_lie = not (actual and actual[1] == "visit" and actual[0] == ray)
                 reply = (
-                    f"В {half}-ю половину ночи меня дома не ждали: я был(а) в гостях "
-                    f"у {peer.name}, у него(неё) на дворе и засиделся(лась). "
+                    f"В {half}-ю половину ночи меня дома не ждали: я "
+                    f"{gender_form(v, 'был', 'была')} в гостях "
+                    f"у {peer.name}, у "
+                    f"{gender_form(peer, 'него', 'неё')} на дворе и "
+                    f"{gender_form(v, 'засиделся', 'засиделась')}. "
                     "Хотите — спросите, живут люди не в лесу."
                 )
                 fact_summary = (
-                    f"[{v.name}] Утверждает: в {half}-ю пол. ночи был(а) "
+                    f"[{v.name}] Утверждает: в {half}-ю пол. ночи "
+                    f"{gender_form(v, 'был', 'была')} "
                     f"в гостях у {peer.name} ({peer.home_locative})"
                 )
             else:
@@ -308,7 +334,10 @@ class SocialTacticService:
                 ray = v.house_ray
                 loc_type = "home"
                 is_lie = bool(actual and actual[1] != "home")
-                fact_summary = f"[{v.name}] Утверждает: в {half}-ю пол. ночи был(а) {v.home_locative}"
+                fact_summary = (
+                    f"[{v.name}] Утверждает: в {half}-ю пол. ночи "
+                    f"{gender_form(v, 'был', 'была')} {v.home_locative}"
+                )
 
         fact = StatementFact(
             fact_id=f"alibi_{v.char_id}_d{night_day}_h{half}",
@@ -408,13 +437,16 @@ class SocialTacticService:
                         location_type=loc_type,
                         summary=(
                             f"[Донос под давлением: {v.name}] {c.name} в {half}-ю пол. ночи "
-                            f"был(а) не дома — {label.lower()}"
+                            f"{gender_form(c, 'был', 'была')} не дома — {label.lower()}"
                         ),
                     )
                 )
                 return (
-                    f"Хорошо-хорошо, только не при мне шумите! {c.name} той ночью по небу ходил(а): "
-                    f"в {half}-й половине его(её) видели — {label.lower()}. Проверяйте, мне скрывать нечего!"
+                    f"Хорошо-хорошо, только не при мне шумите! {c.name} той ночью "
+                    f"{gender_form(c, 'ходил', 'ходила')} по небу: "
+                    f"в {half}-й половине "
+                    f"{gender_form(c, 'его', 'её')} видели — {label.lower()}. "
+                    "Проверяйте, мне скрывать нечего!"
                 )
         return None
 
@@ -482,11 +514,15 @@ class SocialTacticService:
                 if extracted:
                     subj_name, half_num, loc_lbl = extracted
                     msg = (
-                        f"Раз ты на деле показал(а), что не отступишь... Слушай: "
+                        "Раз ты на деле показываешь, что не отступишь... Слушай: "
                         f"в {half_num}-ю пол. ночи {subj_name} {loc_lbl}."
                     )
                 else:
-                    msg = "Вижу, за тобой сила и дело, товарищ следователь. Выдохнул(а) — не стану больше молчать!"
+                    msg = (
+                        "Вижу, за тобой сила и дело, товарищ следователь. "
+                        f"{gender_form(v, 'Выдохнул', 'Выдохнула')} — "
+                        "не стану больше молчать!"
+                    )
                 self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="happy")
                 return True
             self.bus.publish("SHOW_DIALOGUE", text=reason_or_msg, emotion="afraid")
@@ -620,7 +656,11 @@ class SocialTacticService:
             mark_faction_quarrel(self.state, v, severity=2)
             self.bus.publish(
                 "SYSTEM_MSG",
-                text=f"Трагическая ошибка: {v.name} не был(а) в культе! Патронов: {self.state.bullets}",
+                text=(
+                    f"Трагическая ошибка: {v.name} не "
+                    f"{gender_form(v, 'был', 'была')} в культе! "
+                    f"Патронов: {self.state.bullets}"
+                ),
             )
 
         self.bus.publish("REVOLVER_FIRED", target_id=v.char_id, bullets_left=self.state.bullets)

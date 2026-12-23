@@ -2,6 +2,7 @@
 
 import random
 
+from ..gender import gender_form
 from ..models.entities import GameState, WindowIncident
 from ..rules import get_living_residents
 
@@ -89,7 +90,10 @@ def generate_daily_incidents(state: GameState) -> list[WindowIncident]:
         if kind == "theft_report":
             txt = (
                 f"У меня из сеней пропали две пачки свечей и моток шпагата! Я на «{subj.name}» не тычу пальцем, "
-                f"но именно он(а) вчера крутился(ась) рядом. Выдадите ордер на проверку или спишете в архив?"
+                f"но именно "
+                f"{gender_form(subj, 'он', 'она')} вчера "
+                f"{gender_form(subj, 'крутился', 'крутилась')} рядом. "
+                "Выдадите ордер на проверку или спишете в архив?"
             )
             acc = f"Оформить сигнал на {subj.name}"
             rej = "Списать как бытовую пропажу"
@@ -111,7 +115,9 @@ def generate_daily_incidents(state: GameState) -> list[WindowIncident]:
         elif kind == "strange_books":
             txt = (
                 f"У «{subj.name}» в избе пахнет воском, а на полке — тетрадки с крестиками, словно из дела "
-                f"тридцать четвёртого года! Я такие в школе видел(а) один раз. Ордер на осмотр дадите?"
+                f"тридцать четвёртого года! Я такие в школе "
+                f"{gender_form(vis, 'видел', 'видела')} один раз. "
+                "Ордер на осмотр дадите?"
             )
             acc = f"Занести в журнал (на {subj.name})"
             rej = "Книги — не дело милиции"
@@ -119,14 +125,18 @@ def generate_daily_incidents(state: GameState) -> list[WindowIncident]:
         elif kind == "sweet_taste":
             txt = (
                 f"У половины деревни во рту стоит приторный привкус горелого сахара, и люди грехотят на "
-                f"«{subj.name}» — мол, он(а) в муку что-то мешает! Совет шепчется, а мне спокойно нет."
+                f"«{subj.name}» — мол, "
+                f"{gender_form(subj, 'он', 'она')} в муку что-то мешает! "
+                "Совет шепчется, а мне спокойно нет."
             )
             acc = f"Взять на заметку (на {subj.name})"
             rej = "Привкус — от болтушки, не паниковать"
             title = "Паника из-за сладкого привкуса"
         elif kind == "ash_hands":
             txt = (
-                f"Я утром у колодца спросил(а) время — а у «{subj.name}» рукава в печёной золе и "
+                f"Я утром у колодца "
+                f"{gender_form(vis, 'спросил', 'спросила')} время — "
+                f"а у «{subj.name}» рукава в печёной золе и "
                 f"под ногтями чёрно! Это не от самовара, я знаю золу. Примите заявление!"
             )
             acc = f"Занести заявление (на {subj.name})"

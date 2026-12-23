@@ -7,6 +7,7 @@ try:
 except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
+from core.text_utils import paginate_text
 from ui.crisp_text import (
     CrispText,
     RevealText,
@@ -14,6 +15,7 @@ from ui.crisp_text import (
     measure_text_width,
     wrap_text_by_pixel_width,
 )
+from ui.crisp_text.reveal import word_prefix_end
 from ui.widgets.palette import FONT_BODY, FONT_HEADER, FONT_MONO, FONT_POSTER, PALETTE
 from ui.widgets.primitives import draw_dossier_panel, draw_stamp_rect
 
@@ -108,19 +110,16 @@ class TypewriterDialogueBox:
 
     def _paginate_by_pixels(self, text: str) -> list[str]:
         self.max_lines = self._compute_max_lines()
-        lines = wrap_text_by_pixel_width(
+        return paginate_text(
             text,
-            max_width=self.body_text.width,
-            font_name=FONT_BODY,
-            font_size=self.body_text.font_size,
+            max_lines_per_page=self.max_lines,
+            wrap_fn=lambda block: wrap_text_by_pixel_width(
+                block,
+                max_width=self.body_text.width,
+                font_name=FONT_BODY,
+                font_size=self.body_text.font_size,
+            ),
         )
-        if not lines:
-            return [""]
-        pages: list[str] = []
-        for i in range(0, len(lines), self.max_lines):
-            chunk = lines[i : i + self.max_lines]
-            pages.append("\n".join(chunk))
-        return pages or [""]
 
     def _start_page(self, idx: int) -> None:
         self.page_idx = max(0, min(idx, len(self.pages) - 1))
@@ -136,8 +135,11 @@ class TypewriterDialogueBox:
     def _sync_page_hint(self) -> None:
         if len(self.pages) > 1:
             if self.page_idx + 1 < len(self.pages):
+                current = self.pages[self.page_idx].rstrip()
+                continues = not current.endswith((".", "!", "?", "…", "»", "\"", "'"))
+                prefix = "Продолжение · " if continues else ""
                 self.page_hint_text.text = (
-                    f"Страница {self.page_idx + 1} из {len(self.pages)} · нажмите пробел"
+                    f"{prefix}Страница {self.page_idx + 1} из {len(self.pages)} · нажмите пробел"
                 )
             else:
                 self.page_hint_text.text = f"Страница {self.page_idx + 1} из {len(self.pages)}"
@@ -212,8 +214,14 @@ class TypewriterDialogueBox:
                     self._next_text.prepare()
         if self.shown_chars >= len(target):
             return
-        self.shown_chars = min(float(len(target)), self.shown_chars + self.speed * dt)
-        n = int(self.shown_chars)
+        current = int(self.shown_chars)
+        desired = min(
+            len(target), int(current + self.speed * max(0.0, float(dt)))
+        )
+        n = word_prefix_end(target, current, desired)
+        if n <= current:
+            return
+        self.shown_chars = float(n)
         if n == self._last_shown_int:
             return
         self._last_shown_int = n

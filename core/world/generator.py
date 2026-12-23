@@ -3,6 +3,7 @@ import random
 from core.content.dialogues import CULT_TRAIT_CATALOG, GROMOV_CHAPTERS
 from core.content.roster_db import ROSTER_BLUEPRINTS
 
+from ..gender import gender_form
 from ..models.entities import Character, DetectiveAgent, GameState, Sighting, StatementFact
 from ..night_sim import generate_daily_incidents
 
@@ -296,7 +297,10 @@ def _seed_zero_night(state: GameState) -> None:
             day=0,
             half=2,
             ray=w.house_ray,
-            location_label=f"проходил мимо двора ({obs.house_label}) {d_str}",
+            location_label=(
+                f"{gender_form(w, 'проходил', 'проходила')} мимо двора "
+                f"({obs.house_label}) {d_str}"
+            ),
         )
         obs.known_sightings.append(sight)
         state.facts.append(
@@ -308,7 +312,10 @@ def _seed_zero_night(state: GameState) -> None:
                 half=2,
                 ray=w.house_ray,
                 location_type="sighting",
-                summary=f"[Запись л-та Громова] В ночь пропажи {w.name} замечен(а) {d_str} от {obs.house_label}",
+                summary=(
+                    f"[Запись л-та Громова] В ночь пропажи {w.name} "
+                    f"{gender_form(w, 'замечен', 'замечена')} {d_str} от {obs.house_label}"
+                ),
             )
         )
 

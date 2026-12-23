@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from core.gender import gender_form
+
 RAY_LABELS = {1: "Запад", 2: "Север", 3: "Восток"}
 RAY_LABELS_FULL = {
     1: "Западная чаща",
@@ -20,10 +22,10 @@ RAY_LABELS_FULL = {
 def format_player_tag_label(char, proven_cult_ids) -> tuple[str, str]:
     """Короткая подпись пометки и её тон ('proven'|'cult'|'suspect'|'cleared'|'')."""
     if char.char_id in (proven_cult_ids or ()):
-        return ("Уличён", "proven")
+        return (gender_form(char, "Уличён", "Уличена"), "proven")
     tag = getattr(char, "player_tag", "") or ""
     if tag == "cult":
-        return ("Сектант", "cult")
+        return (gender_form(char, "Сектант", "Сектантка"), "cult")
     if tag == "suspect":
         return ("Под подозрением", "suspect")
     if tag == "cleared" or getattr(char, "cleared_by_alibi", False):
@@ -34,9 +36,9 @@ def format_player_tag_label(char, proven_cult_ids) -> tuple[str, str]:
 def format_resident_status(char) -> str:
     """Короткий статус жителя простым русским языком."""
     if not getattr(char, "alive", True):
-        return "погиб"
+        return gender_form(char, "погиб", "погибла")
     if getattr(char, "exiled", False):
-        return "изгнан"
+        return gender_form(char, "изгнан", "изгнана")
     if getattr(char, "in_kpz", False):
         return "в КПЗ"
     return str(getattr(char, "profession", "") or "житель")

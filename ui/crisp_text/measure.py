@@ -146,33 +146,13 @@ def wrap_text_by_pixel_width(
         cur = ""
         for word in words:
             if not cur:
-                if _measure(word) <= max_width:
-                    cur = word
-                else:
-                    part = ""
-                    for ch in word:
-                        if part and _measure(part + ch) > max_width:
-                            out_lines.append(part)
-                            part = ch
-                        else:
-                            part += ch
-                    cur = part
+                cur = word
+                continue
+            cand = f"{cur} {word}"
+            if _measure(cand) <= max_width:
+                cur = cand
             else:
-                cand = f"{cur} {word}"
-                if _measure(cand) <= max_width:
-                    cur = cand
-                else:
-                    out_lines.append(cur)
-                    if _measure(word) <= max_width:
-                        cur = word
-                    else:
-                        part = ""
-                        for ch in word:
-                            if part and _measure(part + ch) > max_width:
-                                out_lines.append(part)
-                                part = ch
-                            else:
-                                part += ch
-                        cur = part
+                out_lines.append(cur)
+                cur = word
         out_lines.append(cur)
     return out_lines or [""]

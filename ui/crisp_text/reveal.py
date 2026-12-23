@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import io
 import math
+import re
 from typing import Any
 
 try:
@@ -41,6 +42,28 @@ except ImportError:  # pragma: no cover
 from .caches import _TEXTURE_CACHE, _get_draw_rect_params, _get_pixel_ratio
 from .render import SS, compute_reveal_geometry
 from .text_pil import CrispTextPil
+
+
+_WORD_TOKEN_RE = re.compile(r"\S+\s*")
+
+
+def word_prefix_end(text: str, current: int, desired: int) -> int:
+    """Возвращает границу префикса, не обрывающего слово."""
+    total = len(text)
+    current = max(0, min(int(current), total))
+    desired = max(current, min(int(desired), total))
+    if desired >= total:
+        return total
+    end = current
+    for match in _WORD_TOKEN_RE.finditer(text):
+        if match.end() <= current:
+            continue
+        if match.start() >= desired:
+            break
+        end = match.end()
+        if end >= desired:
+            break
+    return end if end > current else desired
 
 
 class RevealText(CrispTextPil):

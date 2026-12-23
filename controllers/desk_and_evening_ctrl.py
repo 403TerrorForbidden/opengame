@@ -1,5 +1,6 @@
 from core.entities import Clue, GameState
 from core.event_bus import EventBus
+from core.gender import gender_form
 from core.rules import (
     check_facts_contradiction,
     get_dominant_faction,
@@ -242,7 +243,10 @@ class DeskAndEveningController:
             self.state.village_anger = min(100, self.state.village_anger + 6)
             self.state.night_log.insert(
                 0,
-                f"Ночной инцидент: {target.name} найден(а) мёртвым(ой) у лесной тропы. Посёлок притих в тревоге.",
+                f"Ночной инцидент: {target.name} "
+                f"{gender_form(target, 'найден', 'найдена')} "
+                f"{gender_form(target, 'мёртвым', 'мёртвой')} у лесной тропы. "
+                "Посёлок притих в тревоге.",
             )
 
         if len(used_kills) + 1 >= 2:

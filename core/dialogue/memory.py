@@ -14,6 +14,7 @@
 
 import random
 
+from core.gender import g
 from core.models.entities import Character, GameState, StatementFact
 from core.rules import shift_composure, update_nerve_state, will_cover_for
 from core.content.dialogues import NERVE_MODIFIER_LINES
@@ -34,19 +35,6 @@ _DISINFO_TEMPLATES = [
     ("спешил от конторы в сторону оврага", "спешила от конторы в сторону оврага"),
     ("возился у поленницы уже после отбоя", "возилась у поленницы уже после отбоя"),
 ]
-
-
-def is_female(char: Character) -> bool:
-    """Безопасно определяет женский пол персонажа по доступным атрибутам модели."""
-    if getattr(char, "is_female", False):
-        return True
-    gender = str(getattr(char, "gender", getattr(char, "sex", ""))).lower().strip()
-    return gender in ("f", "female", "ж", "жен", "woman")
-
-
-def g(char: Character, male: str, female: str) -> str:
-    """Возвращает словоформу в нужном роде."""
-    return female if is_female(char) else male
 
 
 def is_cult_genius(char: Character) -> bool:

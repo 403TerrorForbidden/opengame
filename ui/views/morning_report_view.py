@@ -8,8 +8,10 @@ from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.night.crises import get_crisis_choices, resolve_crisis
 from core.rules import get_ritual_stage_info
+from core.text_utils import paginate_text
 from data.config_loader import get_game_config
 from ui.crisp_text import CrispText, RevealText, warm_objects, wrap_text_by_pixel_width
+from ui.crisp_text.reveal import word_prefix_end
 from ui.layout import Rect, centered_rect, inset, split_h, split_v
 from ui.texture_loader import TextureLoader
 from ui.widgets import (
@@ -53,23 +55,17 @@ def _get_stage_atmosphere_map() -> dict[int, str]:
 def paginate_report_by_pixels(
     text: str, max_width: int = 860, max_lines_per_page: int = 7
 ) -> list[str]:
-    """Разбивает текст утренней сводки на страницы по точной ширине строки."""
-    clean = (text or "").strip()
-    if not clean:
-        return [""]
-    wrapped = wrap_text_by_pixel_width(
-        clean,
-        max_width=max_width,
-        font_name=FONT_BODY,
-        font_size=_REPORT_FONT_SIZE,
+    """Разбивает текст утренней сводки на страницы по смысловым границам."""
+    return paginate_text(
+        text,
+        max_lines_per_page=max_lines_per_page,
+        wrap_fn=lambda block: wrap_text_by_pixel_width(
+            block,
+            max_width=max_width,
+            font_name=FONT_BODY,
+            font_size=_REPORT_FONT_SIZE,
+        ),
     )
-    pages: list[str] = []
-    for i in range(0, len(wrapped), max_lines_per_page):
-        chunk = wrapped[i : i + max_lines_per_page]
-        page_str = "\n".join(chunk).strip()
-        if page_str:
-            pages.append(page_str)
-    return pages or [""]
 
 
 class MorningReportView(arcade.View):
@@ -388,11 +384,14 @@ class MorningReportView(arcade.View):
         if not self._texts_warm:
             self._texts_warm = warm_objects(self, budget_ms=4.0)
         if self._is_typing:
-            self.shown_chars = min(
-                float(self._page_display_len),
-                self.shown_chars + self.type_speed * delta_time,
+            current = int(self.shown_chars)
+            desired = min(
+                self._page_display_len,
+                int(current + self.type_speed * max(0.0, float(delta_time))),
             )
-            n = int(self.shown_chars)
+            n = word_prefix_end(self.full_report, current, desired)
+            if n > current:
+                self.shown_chars = float(n)
             if n != self._last_shown_int:
                 self._last_shown_int = n
                 self._apply_reveal(n)

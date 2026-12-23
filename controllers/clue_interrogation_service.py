@@ -2,6 +2,7 @@ import random
 
 from core.entities import Character, Clue, GameState, StatementFact
 from core.event_bus import EventBus
+from core.gender import gender_form
 from core.rules.verification import verification_refusal
 from core.rules import (
     check_facts_contradiction,
@@ -55,13 +56,17 @@ class ClueInterrogationService:
                     continue
                 dir_word = {1: "западной", 2: "северной", 3: "восточной"}.get(ray, "дальней")
                 if loc_type in ("shrine", "bakery", "glade"):
-                    detail = f"уходил(а) на {dir_word} просеку с тяжёлым мешком и воском"
+                    detail = (
+                        f"{gender_form(c, 'уходил', 'уходила')} на {dir_word} "
+                        "просеку с тяжёлым мешком и воском"
+                    )
                 elif loc_type in ("barn", "cellar", "shed"):
                     detail = (
-                        f"пробирался(лась) к {dir_word} заимке с бидонами — похоже, гнали спирт"
+                        f"{gender_form(c, 'пробирался', 'пробиралась')} к {dir_word} "
+                        "заимке с бидонами — похоже, гнали спирт"
                     )
                 else:
-                    detail = f"был(а) вне дома ({label.lower()})"
+                    detail = f"{gender_form(c, 'был', 'была')} вне дома ({label.lower()})"
                 self.state.facts.append(
                     StatementFact(
                         fact_id=fid,
@@ -71,10 +76,17 @@ class ClueInterrogationService:
                         half=half,
                         ray=ray,
                         location_type=loc_type,
-                        summary=f"[{tag}: {speaker.name}] Сдал(а) {c.name}: в {half}-ю пол. ночи {detail}",
+                        summary=(
+                            f"[{tag}: {speaker.name}] "
+                            f"{gender_form(speaker, 'Сдал', 'Сдала')} {c.name}: "
+                            f"в {half}-ю пол. ночи {detail}"
+                        ),
                     )
                 )
-                return f"Если проверишь {c.name} за {half}-ю половину ночи — дома его(её) не было: {detail}!"
+                return (
+                    f"Если проверишь {c.name} за {half}-ю половину ночи — "
+                    f"дома {gender_form(c, 'его', 'её')} не было: {detail}!"
+                )
         return None
 
     def build_blackmail_payload(self, v: Character, clue_id: str | None) -> tuple[str, str]:
@@ -162,7 +174,11 @@ class ClueInterrogationService:
                     "afraid",
                 )
             return (
-                f"Всё, я один остался... Наша точка — {cult_spot.lower()}. Больше в посёлке из наших никого не осталось.",
+                f"Всё, я "
+                    f"{gender_form(v, 'один', 'одна')} "
+                    f"{gender_form(v, 'остался', 'осталась')}... "
+                    f"Наша точка — {cult_spot.lower()}. "
+                    "Больше в посёлке из наших никого не осталось.",
                 "afraid",
             )
 
@@ -201,7 +217,8 @@ class ClueInterrogationService:
                 "afraid",
             )
         return (
-            f"{prefix}\n\nБольше мне отдать нечего, начальник — и так уже всё выложил(а).",
+            f"{prefix}\n\nБольше мне отдать нечего, начальник — и так уже всё "
+            f"{gender_form(v, 'выложил', 'выложила')}.",
             "afraid",
         )
 
@@ -267,7 +284,10 @@ class ClueInterrogationService:
                         sc = v.last_night_schedule.get(half)
                         if sc and sc[1] not in ("home", "kpz", "dead"):
                             ray, ltype, lbl = sc
-                            admitted.append(f"в {half}-ю пол. ночи был(а) — {lbl.lower()}")
+                            admitted.append(
+                                f"в {half}-ю пол. ночи "
+                                f"{gender_form(v, 'был', 'была')} — {lbl.lower()}"
+                            )
                             fid = f"confess_{v.char_id}_d{night_day}_h{half}"
                             if not any(f.fact_id == fid for f in self.state.facts):
                                 self.state.facts.append(
@@ -282,8 +302,15 @@ class ClueInterrogationService:
                                         summary=f"[Сознался {v.name}] Реально в {half}-ю пол. ночи: {lbl}",
                                     )
                                 )
-                    where_txt = "; ".join(admitted) if admitted else "выходил по хозяйству"
-                    reply = f"Ладно, поймал(а)... На самом деле я {where_txt}. Грех за мной простой: {v.secret}"
+                    where_txt = (
+                        "; ".join(admitted)
+                        if admitted
+                        else gender_form(v, 'выходил', 'выходила') + " по хозяйству"
+                    )
+                    reply = (
+                        f"Ладно, {gender_form(v, 'поймал', 'поймала')}... "
+                        f"На самом деле я {where_txt}. Грех за мной простой: {v.secret}"
+                    )
                     emo = "afraid"
             else:
                 shift_composure(v, -10)
@@ -364,13 +391,27 @@ class ClueInterrogationService:
                 self.state.gromov_notes.append(note)
 
         domain_hint = {
-            "nature": "зерно, копоть и следы на мешковине я проверил(а) под лупой",
-            "documents": "почерк, чернила и счёт бумаги я сверил(а) с архивом",
-            "body": "предмет я осмотрел(а) на телесные следы и запахи настоек",
+            "nature": (
+                f"зерно, копоть и следы на мешковине я "
+                f"{gender_form(v, 'проверил', 'проверила')} под лупой"
+            ),
+            "documents": (
+                f"почерк, чернила и счёт бумаги я "
+                f"{gender_form(v, 'сверил', 'сверила')} с архивом"
+            ),
+            "body": (
+                f"предмет я "
+                f"{gender_form(v, 'осмотрел', 'осмотрела')} "
+                "на телесные следы и запахи настоек"
+            ),
         }
+        domain_text = domain_hint.get(
+            getattr(v, "verify_domain", ""),
+            f"{gender_form(v, 'проверил', 'проверила')} улику по своей части",
+        )
         if verdict:
             msg = (
-                f"Я {domain_hint.get(getattr(v, 'verify_domain', ''), 'проверил(а) улику по своей части')}: "
+                f"Я {domain_text}: "
                 "материал подлинный, следы давние. Можете приобщать к делу."
             )
         else:
@@ -443,7 +484,10 @@ class ClueInterrogationService:
         if intel <= 3 or v.nerve_state in ("cracking", "shut_down"):
             admitted = []
             for half, ray, ltype, lbl in real_parts:
-                admitted.append(f"в {half}-ю пол. ночи был(а) — {lbl.lower()}")
+                admitted.append(
+                    f"в {half}-ю пол. ночи "
+                    f"{gender_form(v, 'был', 'была')} — {lbl.lower()}"
+                )
                 fid = f"confess_{v.char_id}_d{night_day}_h{half}"
                 if not any(f.fact_id == fid for f in self.state.facts):
                     self.state.facts.append(
@@ -458,13 +502,21 @@ class ClueInterrogationService:
                             summary=f"[Сознался {v.name}] Реально в {half}-ю пол. ночи: {lbl}",
                         )
                     )
-            where_txt = "; ".join(admitted) if admitted else "выходил по хозяйству"
+            where_txt = (
+                "; ".join(admitted)
+                if admitted
+                else gender_form(v, 'выходил', 'выходила') + " по хозяйству"
+            )
             reply = (
-                f"Ладно, поймал(а)... На самом деле я {where_txt}. Грех за мной простой: {v.secret}"
+                f"Ладно, {gender_form(v, 'поймал', 'поймала')}... На самом деле я {where_txt}. "
+                f"Грех за мной простой: {v.secret}"
             )
             outing = self.crack_real_night_outing(v, tag="Раскол на очной ставке")
             if outing:
-                reply = f"{reply}\n\nЗато видел кое-что поважнее: {outing}"
+                reply = (
+                    f"{reply}\n\nЗато "
+                    f"{gender_form(v, 'видел', 'видела')} кое-что поважнее: {outing}"
+                )
             return reply, "afraid", True
 
         # Гений — легенда со ссылкой на свидетеля (в половине случаев врёт).
@@ -479,12 +531,15 @@ class ClueInterrogationService:
                     half,
                     peer.house_ray,
                     "visit",
-                    f"[Легенда {v.name}] Утверждает: в {half}-ю пол. ночи был(а) в гостях у {peer.name}",
+                    f"[Легенда {v.name}] Утверждает: в {half}-ю пол. ночи "
+                    f"{gender_form(v, 'был', 'была')} в гостях у {peer.name}",
                     is_lie=lying,
                 )
                 reply = (
-                    f"Вы всё перепутали, товарищ начальник. В {half}-ю половину ночи я был(а) "
-                    f"в гостях у {peer.name} — двор-то другой, спросите хотя бы у него(неё). "
+                    f"Вы всё перепутали, товарищ начальник. В {half}-ю половину ночи я "
+                    f"{gender_form(v, 'был', 'была')} "
+                    f"в гостях у {peer.name} — двор-то другой, спросите хотя бы у "
+                    f"{gender_form(peer, 'него', 'неё')}. "
                     f"А запись эта — чья-то ошибка, а то и чей-то умысел."
                 )
                 return reply, "neutral", False
@@ -497,11 +552,13 @@ class ClueInterrogationService:
                 half,
                 ray,
                 ltype,
-                f"[Оправдание {v.name}] На очной ставке: реально был(а) в {half}-ю пол. ночи — {lbl}",
+                f"[Оправдание {v.name}] На очной ставке: реально "
+                f"{gender_form(v, 'был', 'была')} в {half}-ю пол. ночи — {lbl}",
                 is_lie=False,
             )
             reply = (
-                f"Стойте, тут ошибка. В {half}-ю пол. ночи я был(а) — {lbl.lower()}. "
+                f"Стойте, тут ошибка. В {half}-ю пол. ночи я "
+                f"{gender_form(v, 'был', 'была')} — {lbl.lower()}. "
                 "Проверьте хоть по соседям, врать мне смысла нет."
             )
             return reply, "neutral", True
@@ -512,7 +569,10 @@ class ClueInterrogationService:
         )
         outing = self.crack_real_night_outing(v, tag="Очная ставка")
         if outing:
-            reply = f"{reply}\n\nЗато видел кое-что поважнее: {outing}"
+            reply = (
+                f"{reply}\n\nЗато "
+                f"{gender_form(v, 'видел', 'видела')} кое-что поважнее: {outing}"
+            )
         return reply, "afraid", True
 
     def _cult_genius_legend(self, v: Character) -> str | None:
@@ -545,12 +605,14 @@ class ClueInterrogationService:
             half,
             peer.house_ray,
             "visit",
-            f"[Легенда {v.name}] Утверждает: в {half}-ю пол. ночи помогал(а) {peer.name} по хозяйству",
+            f"[Легенда {v.name}] Утверждает: в {half}-ю пол. ночи "
+            f"{gender_form(v, 'помогал', 'помогала')} {peer.name} по хозяйству",
             is_lie=True,
         )
         return (
             f"Погрейте голову, начальник, прежде чем людей пугать. В ту ночь я до рассвета "
-            f"возился(лась) у {peer.name} на дворе — у него(неё) запряг худо. Проверяйте, "
+            f"{gender_form(v, 'возился', 'возилась')} у {peer.name} на дворе — "
+            f"у {gender_form(peer, 'него', 'неё')} запряг худо. Проверяйте, "
             f"люди тут не лесные, все на виду."
         )
 

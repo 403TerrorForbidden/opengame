@@ -1,5 +1,6 @@
 from core.entities import GameState
 from core.event_bus import EventBus
+from core.gender import gender_form
 from core.generator import create_new_game
 from core.night.crises import ignore_pending_crisis
 from core.night_sim import resolve_night_phase
@@ -108,10 +109,15 @@ class GameFlowController:
             self.state.unjustified_victims.append(target.name)
             shift_faction_relation(self.state, target.layer1_faction, -15)
             mark_faction_quarrel(self.state, target, severity=2)
-            self.state.council_feedback = f"Решением Совета изгнан(а) {target.name}. В деревне шепчутся, что ошибка дорого обойдётся."
+            self.state.council_feedback = (
+                f"Решением Совета "
+                f"{gender_form(target, 'изгнан', 'изгнана')} {target.name}. "
+                "В деревне шепчутся, что ошибка дорого обойдётся."
+            )
         else:
             self.state.council_feedback = (
-                f"Решением Совета сектант {target.name} выдворен(а) за околицу под конвоем."
+                f"Решением Совета сектант {target.name} "
+                f"{gender_form(target, 'выдворен', 'выдворена')} за околицу под конвоем."
             )
 
         if not self._check_win_loss_conditions():
@@ -162,7 +168,10 @@ class GameFlowController:
             if c.char_id != target.char_id and c.layer2_faction != "cult":
                 c.player_relation = clamp(c.player_relation + 12)
 
-        msg = f"УЛИКА ПРИНЯТА СОВЕТОМ! {target.name} лишён(а) доверия односельчан."
+        msg = (
+            f"УЛИКА ПРИНЯТА СОВЕТОМ! {target.name} "
+            f"{gender_form(target, 'лишён', 'лишена')} доверия односельчан."
+        )
         self.state.council_feedback = msg
         self.bus.publish(
             "COUNCIL_CLUE_PRESENTED",

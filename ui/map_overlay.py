@@ -11,6 +11,7 @@ try:
 except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
+from core.gender import gender_form
 from core.content.config_defaults import DEFAULT_VILLAGE_OBJECTS
 from core.entities import GameState
 from data.config_loader import get_ui_layout_section
@@ -665,7 +666,11 @@ class MapOverlay:
                 status = (
                     "в КПЗ"
                     if res_char.in_kpz
-                    else ("выбыл" if not res_char.alive or res_char.exiled else res_char.profession)
+                    else (
+                        gender_form(res_char, "выбыл", "выбыла")
+                        if not res_char.alive or res_char.exiled
+                        else res_char.profession
+                    )
                 )
                 title_str = f"{res_char.name} ({status})"
                 desc_str = res_char.bio

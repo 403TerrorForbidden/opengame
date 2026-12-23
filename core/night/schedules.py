@@ -7,6 +7,7 @@
 
 import random
 
+from ..gender import gender_form
 from ..models.entities import GameState
 from ..rules import get_living_residents
 from .world import (
@@ -32,7 +33,8 @@ def build_night_schedules(state: GameState) -> dict[str, dict[int, tuple[int, st
 
     for c in state.characters.values():
         if not c.alive or c.exiled:
-            sched = {1: (0, "dead", "Выбыл"), 2: (0, "dead", "Выбыл")}
+            status = gender_form(c, "Выбыл", "Выбыла")
+            sched = {1: (0, "dead", status), 2: (0, "dead", status)}
             schedules[c.char_id] = sched
             c.last_night_schedule = sched
             continue

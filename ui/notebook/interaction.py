@@ -43,9 +43,12 @@ class NotebookInteraction:
                     self.active_tab = aid.split(":", 1)[1]
                     if self.active_tab == "gromov":
                         self.state.unseen_gromov = False
+                    self.verdict_text.text = ""
                     self.tooltip.clear()
                     self.mark_dirty()
                     return False
+
+
 
         if self.active_tab == "gromov":
             for b in self.gromov_tab.ch_btns:

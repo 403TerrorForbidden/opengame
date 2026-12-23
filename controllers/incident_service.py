@@ -133,12 +133,13 @@ class IncidentService:
                     speaker_id=v.char_id,
                     subject_id=subj.char_id,
                     day=night_day,
-                    half=2,
+                    half=1,  # было half=2 (в тексте сказано «в сумерках»)
                     ray=1,
                     location_type="sighting",
                     summary=f"[Заявление: {v.name}] Утверждает, что {subj.name} ходил с мешком на запад к просеке",
                     is_lie=(subj.layer2_faction != "cult"),
                 )
+
                 if not any(f.fact_id == fact.fact_id for f in self.state.facts):
                     self.state.facts.append(fact)
                 reply = "Хорошо, что записали в журнал! Проверьте его, товарищ начальник, не спускайте на тормозах."
@@ -204,10 +205,11 @@ class IncidentService:
                     day=night_day,
                     half=2,
                     ray=subj.house_ray,
-                    location_type="errand",
+                    location_type="specialist",  # было "errand" (жалоба про вещи в избе, а не прогулку ночью)
                     summary=f"[Донос: {v.name}] Видел(а) у {subj.name} старые тетрадки 1934 года и восковые свечи в избе",
                     is_lie=(subj.layer2_faction != "cult"),
                 )
+
                 if not any(f.fact_id == fact.fact_id for f in self.state.facts):
                     self.state.facts.append(fact)
                 reply = "Записал(а), товарищ. Проверим избу и тетрадки — ночью, тихо."

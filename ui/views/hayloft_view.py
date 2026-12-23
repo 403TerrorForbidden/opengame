@@ -86,13 +86,16 @@ class HayloftView(arcade.View):
             if head_tex is not None:
                 self._bed_sprite = arcade.Sprite(head_tex)
                 self._bed_sprite.center_x = float(bed_scene["x"])
-                self._bed_sprite.center_y = float(bed_scene["y"])
+                # Переводим Y из системы координат редактора (сверху вниз) в Arcade (снизу вверх)
+                self._bed_sprite.center_y = self.screen_h - float(bed_scene["y"])
                 self._bed_sprite.scale = float(bed_scene.get("scale", 1.0))
                 self._bed_list.append(self._bed_sprite)
-                self._bed_base_y = float(bed_scene["y"])
+                self._bed_base_y = self._bed_sprite.center_y
                 self._bed_amp = float(bed_scene.get("amp", 9.0))
                 self._bed_period = max(0.2, float(bed_scene.get("period", 0.8)))
+                self._bed_wave = str(bed_scene.get("wave", "sine")).split()[0]
                 self.phase = "bed"
+
                 # Звуки («ах ах») — плавающий текст БЕЗ диалогового окна:
                 # появляется то справа, то слева от героини, как всплывающие
                 # реплики, пока игрок не нажмёт пробел/клик. Диалоговая панель
@@ -185,35 +188,25 @@ class HayloftView(arcade.View):
         else:
             self.on_finish()
 
+    def _calc_bob_offset(self, phase: float) -> float:
+        amp = self._bed_amp
+        wave = getattr(self, "_bed_wave", "sine")
+        if wave == "bounce":
+            return -amp * abs(math.sin(math.pi * phase))
+        if wave == "pulse":
+            return -amp * (math.sin(math.pi * phase) ** 4)
+        if wave == "sawtooth":
+            return -amp * (2.0 * phase - 1.0)
+        if wave == "triangle":
+            return -amp * (1.0 - 4.0 * abs(round(phase - 0.25) - (phase - 0.25)))
+        return -amp * math.sin(2.0 * math.pi * phase)
+
     def on_update(self, dt: float) -> None:
         if self.phase != "bed" or self._bed_sprite is None:
             return
         self._bed_t += dt
-        offset = self._bed_amp * math.sin(2.0 * math.pi * self._bed_t / self._bed_period)
-        self._bed_sprite.center_y = self._bed_base_y + offset
-
-        # смена стороны «звука»
-        self._bed_side_t += dt
-        if self._bed_side_t >= self._bed_side_period:
-            self._bed_side_t = 0.0
-            self._bed_side = -self._bed_side
-            self._bed_shown = 0.0
-            self._bed_moan_last_int = -1
-
-        # позиция: сбоку от героини, чуть выше
-        margin = 90
-        mx = self._bed_sprite.center_x + self._bed_side * 150
-        self.bed_moan.x = max(margin, min(self.screen_w - margin, mx))
-        self.bed_moan.y = min(self.screen_h - 60, self._bed_sprite.center_y + 60)
-
-        # печатная машинка звука
-        full = self._bed_moan_full
-        if self._bed_shown < len(full):
-            self._bed_shown = min(float(len(full)), self._bed_shown + 9.0 * dt)
-            n = int(self._bed_shown)
-            if n != self._bed_moan_last_int:
-                self._bed_moan_last_int = n
-                self.bed_moan.text = full[:n]
+        phase = (self._bed_t / self._bed_period) % 1.0
+        self._bed_sprite.center_y = self._bed_base_y + self._calc_bob_offset(phase)
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         self.back_btn.on_mouse_motion(x, y)
@@ -235,16 +228,9 @@ class HayloftView(arcade.View):
         self.clear()
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (10, 12, 18))
         self.bg_list.draw()
+
         if self.phase == "bed":
             self._bed_list.draw()
-
-        px, py, pw, ph = self.text_panel
-        arcade.draw_lrbt_rectangle_filled(px, px + pw, py, py + ph, (16, 14, 12, 232))
-        arcade.draw_lrbt_rectangle_outline(px, px + pw, py, py + ph, PALETTE["gold"], 1)
-
-        self.title_txt.draw()
-        if self.phase == "bed":
-            self.bed_moan.draw()
             arcade.draw_text(
                 "ПРОБЕЛ — продолжить",
                 self.screen_w // 2,
@@ -255,6 +241,12 @@ class HayloftView(arcade.View):
                 font_name=FONT_MONO,
             )
             return
+
+        px, py, pw, ph = self.text_panel
+        arcade.draw_lrbt_rectangle_filled(px, px + pw, py, py + ph, (16, 14, 12, 232))
+        arcade.draw_lrbt_rectangle_outline(px, px + pw, py, py + ph, PALETTE["gold"], 1)
+
+        self.title_txt.draw()
         self.body_txt.draw()
         if self.page_txt.text:
             self.page_txt.draw()

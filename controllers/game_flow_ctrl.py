@@ -181,6 +181,12 @@ class GameFlowController:
                 self.state.night_log.insert(0, line)
         if self._check_win_loss_conditions():
             return logs
+
+        # Сброс дневных лимитов вызовов на новый день
+        self.state.calls_used_today = 0
+        self.state.calls_left_today = 6
+        self.state.call_queue.clear()
+
         self.db.save_game(self.state)
         self.bus.publish("PHASE_CHANGED", phase="morning_report", day=self.state.day)
         return logs

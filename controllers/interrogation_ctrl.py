@@ -57,16 +57,17 @@ class InterrogationController:
         if not ch or not ch.alive or ch.exiled or ch.in_kpz:
             return False
         if self.state.phase == "day_duty":
-            if self.queue_service.remaining_call_budget() <= 0:
+            if not self.queue_service.consume_call():
                 self.bus.publish(
                     "SYSTEM_MSG",
                     text="Лимит вызовов на смену (6/6) исчерпан. Завершите смену >>",
                 )
                 return False
-            self.state.calls_used_today = int(getattr(self.state, "calls_used_today", 0)) + 1
-            self.state.calls_left_today = self.queue_service.remaining_call_budget()
+            if char_id in self.state.call_queue:
+                self.state.call_queue.remove(char_id)
         self.state.visitor_actions_left = 3
         self.current_visitor = ch
+
         self.dialogue_engine.start_conversation(ch)
         incident = self.get_current_incident()
         greeting, emo = self.tactic_service.build_opening_greeting(ch, incident)

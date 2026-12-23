@@ -117,7 +117,7 @@ def last_cultist_sabotage(state: GameState) -> list[str]:
     if lines:
         lines.insert(
             0,
-            f"Кажется, {genius.name} не сидит сложа руки: в кабинете что-то сдвинуто, "
+            f"Кажется, враг не сидит сложа руки: в кабинете что-то сдвинуто, "
             "пахнет печной золой.",
         )
     return lines

@@ -77,7 +77,7 @@ def handle_arc_topic(
                 state.gromov_notes.append(note)
             txt = f"{txt}\n\n{tip}"
         return DialogueTurn(speaker_name=v.name, text=txt, emotion="happy", speaker_id=v.char_id)
-
+    
     if stage == 1:
         v.arc_stage = 2
         if claim_reward_fn(v, f"dlg_reward:arc:{v.char_id}:s1"):

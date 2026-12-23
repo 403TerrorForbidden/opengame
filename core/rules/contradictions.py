@@ -29,15 +29,39 @@ def exposed_genius_liars(
     return {cid for cid in liars if cid in genius_speaker_ids(characters)}
 
 
+_NON_ALIBI_TYPES = {"specialist"}
+_GENERIC_OUTSIDE_TYPES = {"sighting", "away"}
+_HOME_TYPES = {"home", "kpz", "dead"}
+
+
 def check_facts_contradiction(f1: StatementFact, f2: StatementFact) -> bool:
     if f1.subject_id != f2.subject_id or f1.day != f2.day or f1.half != f2.half:
         return False
-    if f1.location_type != f2.location_type:
+
+    t1, t2 = f1.location_type, f2.location_type
+
+    # 1. Заметки специалистов не привязаны ко времени ночи — игнорируем при сверке алиби
+    if t1 in _NON_ALIBI_TYPES or t2 in _NON_ALIBI_TYPES:
+        return False
+
+    # 2. «Сидел дома» против «выходил на улицу» (сюда попадают и доносы, и обыск по ключу)
+    in1 = t1 in _HOME_TYPES
+    in2 = t2 in _HOME_TYPES
+    if in1 != in2:
         return True
+    if in1 and in2:
+        return False
+
+    # 3. Оба факта говорят, что человек был на улице, но в разных секторах (лучах)
     if f1.ray != 0 and f2.ray != 0 and f1.ray != f2.ray:
         return True
-    return False
 
+    # 4. Общее наблюдение («видел вне дома» / «изба пустовала») не спорит с точным местом в том же луче
+    if t1 in _GENERIC_OUTSIDE_TYPES or t2 in _GENERIC_OUTSIDE_TYPES:
+        return False
+
+    # 5. Два разных конкретных места в одном луче (например, «в гостях» против «у печи культа»)
+    return t1 != t2
 
 def find_contradiction_pairs_for_char(
     facts: list[StatementFact],

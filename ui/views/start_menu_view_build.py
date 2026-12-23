@@ -76,8 +76,8 @@ def build_start_menu_widgets(view) -> None:
     view.grif_lines = [
         CrispText("ЭКЗЕМПЛЯР № 1", m + 34, h - m - 114, PALETTE["red_dim"], 12, bold=True, font_name=FONT_BOOK),
         CrispText("СЕКРЕТНО", m + 34, h - m - 138, PALETTE["red_dim"], 12, bold=True, font_name=FONT_HEADER),
-        CrispText("ДЕЛО № 14/1986", m + 34, h - m - 164, PALETTE["ink_soft"], 11, bold=True, font_name=FONT_MONO),
-        CrispText("Опись № 408 · 12 октября 1986", m + 34, h - m - 186, PALETTE["ink_soft"], 11, font_name=FONT_MONO),
+        CrispText("ДЕЛО № 14/1986", m + 34, h - m - 164, PALETTE["ink_soft"], 12, bold=True, font_name=FONT_MONO),
+        CrispText("Опись № 408 · 12 октября 1986", m + 34, h - m - 186, PALETTE["ink_soft"], 12, font_name=FONT_MONO),
     ]
 
     view.title = CrispText(
@@ -213,7 +213,7 @@ def build_start_menu_widgets(view) -> None:
         cx,
         94,
         PALETTE["ink_soft"],
-        11,
+        12,
         anchor_x="center",
         font_name=FONT_MONO,
     )
@@ -237,10 +237,10 @@ def build_start_menu_widgets(view) -> None:
         "УТВЕРЖДЕНО", sx, sy, PALETTE["red_dim"], 13, anchor_x="center", bold=True, font_name=FONT_HEADER
     )
     view.stamp_sub = CrispText(
-        "РОВД · ЗАРЯ-12", sx, sy - 19, PALETTE["red_dim"], 11, anchor_x="center", bold=True, font_name=FONT_MONO
+        "РОВД · ЗАРЯ-12", sx, sy - 19, PALETTE["red_dim"], 12, anchor_x="center", bold=True, font_name=FONT_MONO
     )
     view.stamp_date = CrispText(
-        "12 / X / 1986", sx, sy - 37, PALETTE["red_dim"], 11, anchor_x="center", font_name=FONT_MONO
+        "12 / X / 1986", sx, sy - 37, PALETTE["red_dim"], 12, anchor_x="center", font_name=FONT_MONO
     )
 
     # Модальное окно справки через общий ModalFrame

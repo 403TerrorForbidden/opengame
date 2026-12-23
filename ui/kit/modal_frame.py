@@ -56,7 +56,7 @@ class ModalFrame:
             rx + 22,
             ry + rh - self.header_h + 10,
             s_col,
-            11,
+            12,
             width=max(120, rw - 170),
             anchor_y="center",
             font_name=FONT_HEADER,

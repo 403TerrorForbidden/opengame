@@ -101,9 +101,7 @@ class DetectiveGameWindow(arcade.Window):
         """ЕДИНЫЙ тик прогрева (единственная точка сборки всего отложенного).
 
         1) главнопоточные задачи WarmCoordinator — в рамках бюджета 5 мс/кадр;
-        2) сбор готовых фоновых текстур лоадера вне кадра отрисовки;
-        3) поэтапная сборка предсобираемого CourtView (страховка, если шаги
-           по какой-то причине не встали в очередь coordinator'а).
+        2) сбор готовых фоновых текстур лоадера вне кадра отрисовки.
         """
         try:
             self.warm.tick()
@@ -113,12 +111,6 @@ class DetectiveGameWindow(arcade.Window):
             self.loader.drain_deferred(max_items=1)
         except Exception:
             pass
-        cv = self._court_view
-        if cv is not None and getattr(cv, "warm_state", "ready") == "building":
-            try:
-                cv.warm_step()
-            except Exception:
-                pass
 
     def open_loading(self) -> None:
         """Экран загрузки: греет ассеты, тексты и звук, затем открывает меню."""
@@ -134,7 +126,6 @@ class DetectiveGameWindow(arcade.Window):
 
     def open_main_menu(self) -> None:
         gc.collect()
-        gc.freeze()
         self.audio.stop_current()
         self.show_view(
             StartMenuView(self.flow_ctrl, self.db, self._on_session_ready, loader=self.loader)
@@ -159,7 +150,13 @@ class DetectiveGameWindow(arcade.Window):
             logger.warning("Не удалось предзагрузить текстуры суда: %s", exc)
 
     def _on_phase_changed(self, ev) -> None:
-        self._switch_to_phase(ev.payload.get("phase", "morning_report"))
+        phase = ev.payload.get("phase", "morning_report")
+        state = self.flow_ctrl.state
+        if self.inter_ctrl is not None and (
+            phase != "day_duty" or not getattr(state, "current_visitor_id", "")
+        ):
+            self.inter_ctrl.clear_dialogue()
+        self._switch_to_phase(phase)
 
     def _on_game_ended(self, _ev) -> None:
         self.audio.stop_current()
@@ -172,9 +169,9 @@ class DetectiveGameWindow(arcade.Window):
         state = self.flow_ctrl.state
         if not state:
             return
-        if not self.inter_ctrl:
+        if self.inter_ctrl is None or self.inter_ctrl.state is not state:
             self.inter_ctrl = InterrogationController(self.bus, state)
-        if not self.desk_ctrl:
+        if self.desk_ctrl is None or self.desk_ctrl.state is not state:
             self.desk_ctrl = DeskAndEveningController(self.bus, state, self.db)
 
         if phase == "intro":
@@ -298,11 +295,10 @@ class DetectiveGameWindow(arcade.Window):
             # Шаги сборки — в единую очередь coordinator'а: один виджет за кадр,
             # ни один кадр геймплея не несёт полной сборки экрана.
             prefix = f"court:{id(view)}:"
-            for i, step in enumerate(view._build_steps):
+            for i in range(len(view._build_steps)):
 
-                def make(_step=step, _view=view, _i=i):
-                    _view._steps_done.add(_i)
-                    _step()
+                def make(_view=view, _i=i):
+                    _view.run_build_step(_i)
 
                 self.warm.submit_main(prefix + str(i), make)
             logger.info(

@@ -85,7 +85,7 @@ class PhotoCard:
             self.x + self.w * 0.5,
             name_y,
             PALETTE["ink"],
-            11,
+            12,
             width=max(24, self.w - 10),
             anchor_x="center",
             anchor_y="center",
@@ -97,7 +97,7 @@ class PhotoCard:
             self.x + self.w * 0.5,
             sub_y,
             PALETTE["ink_soft"],
-            10,
+            12,
             width=max(24, self.w - 10),
             anchor_x="center",
             anchor_y="center",
@@ -119,7 +119,7 @@ class PhotoCard:
             0,
             0,
             PALETTE["paper"],
-            10,
+            12,
             anchor_x="center",
             anchor_y="center",
             bold=True,
@@ -130,7 +130,7 @@ class PhotoCard:
             0,
             0,
             PALETTE["paper"],
-            10,
+            12,
             anchor_x="center",
             anchor_y="center",
             bold=True,
@@ -215,7 +215,7 @@ class PhotoCard:
 
         if self.badge:
             bg, fg = self._badge_colors()
-            text_w = measure_text_width(self.badge, font_name=FONT_MONO, font_size=10, bold=True)
+            text_w = measure_text_width(self.badge, font_name=FONT_MONO, font_size=12, bold=True)
             pill_w = min(bw - 6, round(text_w + 12))
             pill_h = 18
             px1 = bx + bw - 3

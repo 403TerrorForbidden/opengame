@@ -52,12 +52,12 @@ class ToolDock:
         for item in self.items:
             lbl_w = measure_text_width(item.label, font_name=FONT_HEADER, font_size=12, bold=True)
             hk_w = (
-                measure_text_width(item.hotkey, font_name=FONT_MONO, font_size=10, bold=True) + 12.0
+                measure_text_width(item.hotkey, font_name=FONT_MONO, font_size=12, bold=True) + 12.0
                 if item.hotkey
                 else 0.0
             )
             bg_w = (
-                measure_text_width(item.badge, font_name=FONT_MONO, font_size=10, bold=True) + 12.0
+                measure_text_width(item.badge, font_name=FONT_MONO, font_size=12, bold=True) + 12.0
                 if item.badge
                 else 0.0
             )
@@ -78,7 +78,7 @@ class ToolDock:
                 cx + w - 10 - (bg_w if item.badge else 0.0),
                 self.y + self.item_h // 2,
                 PALETTE["amber_dial"],
-                10,
+                12,
                 anchor_x="right",
                 anchor_y="center",
                 bold=True,
@@ -89,7 +89,7 @@ class ToolDock:
                 cx + w - 8,
                 self.y + self.item_h // 2,
                 PALETTE["paper"],
-                10,
+                12,
                 anchor_x="right",
                 anchor_y="center",
                 bold=True,

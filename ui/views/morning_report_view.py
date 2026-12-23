@@ -182,7 +182,7 @@ class MorningReportView(arcade.View):
             rep_in.right,
             rep_in.y + 4,
             PALETTE["ink_soft"],
-            11,
+            12,
             anchor_x="right",
             anchor_y="center",
             bold=True,

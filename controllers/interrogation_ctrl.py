@@ -5,12 +5,19 @@
 """
 
 from controllers.clue_interrogation_service import ClueInterrogationService
-from core.rules.verification import verification_refusal
 from controllers.tactic_service import TacticService
 from controllers.visitor_queue_service import VisitorQueueService
 from core.dialogue_engine import DialogueEngine
-from core.entities import Character, DialogueTopic, DialogueTurn, GameState, WindowIncident
+from core.entities import (
+    Character,
+    DialogueChoice,
+    DialogueTopic,
+    DialogueTurn,
+    GameState,
+    WindowIncident,
+)
 from core.event_bus import EventBus
+from core.rules.verification import verification_refusal
 
 
 class InterrogationController:
@@ -25,6 +32,86 @@ class InterrogationController:
         self.tactic_service = TacticService(bus, state, self.clue_service)
         self.queue_service = VisitorQueueService(bus, state)
         self.dialogue_engine = DialogueEngine(state)
+        self.dialogue_engine.restore_state(getattr(state, "dialogue_engine_state", {}))
+        visitor_id = getattr(state, "current_visitor_id", "")
+        if visitor_id:
+            visitor = state.characters.get(visitor_id)
+            if visitor is not None and visitor.alive and not visitor.exiled and not visitor.in_kpz:
+                self.current_visitor = visitor
+        if self.current_visitor is None:
+            state.current_visitor_id = ""
+            state.current_dialogue = None
+
+    def _sync_dialogue_state(self) -> None:
+        self.state.dialogue_engine_state = self.dialogue_engine.export_state()
+
+    def _remember_turn(self, turn: DialogueTurn) -> None:
+        self.state.current_dialogue = turn
+        if self.current_visitor is not None:
+            self.state.current_visitor_id = self.current_visitor.char_id
+        self._sync_dialogue_state()
+
+    def remember_dialogue_payload(self, payload: dict) -> None:
+        visitor = self.current_visitor
+        choices = []
+        for choice in payload.get("choices") or []:
+            if isinstance(choice, DialogueChoice):
+                choices.append(choice)
+            elif isinstance(choice, dict):
+                choices.append(DialogueChoice(**choice))
+        turn = DialogueTurn(
+            speaker_name=payload.get("speaker") or (visitor.name if visitor else ""),
+            text=str(payload.get("text", "")),
+            emotion=payload.get("emotion", "neutral"),
+            choices=choices,
+            speaker_id=payload.get("speaker_id") or (visitor.char_id if visitor else ""),
+            topic_id=payload.get("topic_id", ""),
+            active_node_id=payload.get("active_node_id", ""),
+            completed=bool(payload.get("completed", False)),
+        )
+        self._remember_turn(turn)
+
+    def clear_dialogue(self) -> None:
+        if self.current_visitor is not None:
+            self.dialogue_engine.end_conversation(self.current_visitor)
+        self.current_visitor = None
+        self.state.current_visitor_id = ""
+        self.state.current_dialogue = None
+        self._sync_dialogue_state()
+
+    def _publish_visitor_called(
+        self, visitor: Character, text: str, emotion: str, incident: WindowIncident | None
+    ) -> None:
+        turn = DialogueTurn(
+            speaker_name=visitor.name,
+            text=text,
+            emotion=emotion,
+            speaker_id=visitor.char_id,
+        )
+        self._remember_turn(turn)
+        self.bus.publish(
+            "VISITOR_CALLED",
+            char_id=visitor.char_id,
+            name=visitor.name,
+            text=text,
+            emotion=emotion,
+            actions_left=self.state.visitor_actions_left,
+            incident=incident,
+        )
+
+    def _publish_turn(self, turn: DialogueTurn) -> None:
+        self._remember_turn(turn)
+        self.bus.publish(
+            "SHOW_DIALOGUE",
+            text=turn.text,
+            emotion=turn.emotion,
+            choices=turn.choices,
+            speaker=turn.speaker_name,
+            speaker_id=turn.speaker_id,
+            topic_id=turn.topic_id,
+            active_node_id=turn.active_node_id,
+            completed=turn.completed,
+        )
 
     # --- Совместимые приватные обёртки -------------------------------------
 
@@ -69,17 +156,10 @@ class InterrogationController:
         self.current_visitor = ch
 
         self.dialogue_engine.start_conversation(ch)
+        self._sync_dialogue_state()
         incident = self.get_current_incident()
         greeting, emo = self.tactic_service.build_opening_greeting(ch, incident)
-        self.bus.publish(
-            "VISITOR_CALLED",
-            char_id=ch.char_id,
-            name=ch.name,
-            text=greeting,
-            emotion=emo,
-            actions_left=self.state.visitor_actions_left,
-            incident=incident,
-        )
+        self._publish_visitor_called(ch, greeting, emo, incident)
         return True
 
     def call_next_in_queue(self) -> bool:
@@ -88,7 +168,7 @@ class InterrogationController:
 
         ch = self.queue_service.take_next_visitor()
         if ch is None:
-            self.current_visitor = None
+            self.clear_dialogue()
             self.bus.publish("VISITOR_DISMISSED", reason="queue_empty")
             rem = self.queue_service.remaining_call_budget()
             msg = (
@@ -101,17 +181,10 @@ class InterrogationController:
 
         self.current_visitor = ch
         self.dialogue_engine.start_conversation(ch)
+        self._sync_dialogue_state()
         incident = self.get_current_incident()
         greeting, emo = self.tactic_service.build_opening_greeting(ch, incident)
-        self.bus.publish(
-            "VISITOR_CALLED",
-            char_id=ch.char_id,
-            name=ch.name,
-            text=greeting,
-            emotion=emo,
-            actions_left=self.state.visitor_actions_left,
-            incident=incident,
-        )
+        self._publish_visitor_called(ch, greeting, emo, incident)
         return True
 
     def get_current_incident(self) -> WindowIncident | None:
@@ -150,24 +223,12 @@ class InterrogationController:
             can_arc, _ = self.dialogue_engine.can_advance_arc(v)
             if not can_arc:
                 turn = self.dialogue_engine.start_topic(v, topic_id)
-                self.bus.publish(
-                    "SHOW_DIALOGUE",
-                    text=turn.text,
-                    emotion=turn.emotion,
-                    choices=turn.choices,
-                    speaker=turn.speaker_name,
-                )
+                self._publish_turn(turn)
                 return turn
         if topic and topic.cost > 0 and not self._consume_action():
             return None
         turn = self.dialogue_engine.start_topic(v, topic_id)
-        self.bus.publish(
-            "SHOW_DIALOGUE",
-            text=turn.text,
-            emotion=turn.emotion,
-            choices=turn.choices,
-            speaker=turn.speaker_name,
-        )
+        self._publish_turn(turn)
         return turn
 
     def choose_dialogue_branch(self, choice_id: str) -> DialogueTurn | None:
@@ -175,13 +236,7 @@ class InterrogationController:
         if not v:
             return None
         turn = self.dialogue_engine.choose_branch(v, choice_id)
-        self.bus.publish(
-            "SHOW_DIALOGUE",
-            text=turn.text,
-            emotion=turn.emotion,
-            choices=turn.choices,
-            speaker=turn.speaker_name,
-        )
+        self._publish_turn(turn)
         return turn
 
     def present_lead(self, lead_id: str) -> DialogueTurn | None:
@@ -189,13 +244,7 @@ class InterrogationController:
         if not v or not self._consume_action():
             return None
         turn = self.dialogue_engine.present_lead(v, lead_id)
-        self.bus.publish(
-            "SHOW_DIALOGUE",
-            text=turn.text,
-            emotion=turn.emotion,
-            choices=turn.choices,
-            speaker=turn.speaker_name,
-        )
+        self._publish_turn(turn)
         return turn
 
     # --- Совместимые методы разговоров --------------------------------------
@@ -272,12 +321,12 @@ class InterrogationController:
         v = self.current_visitor
         if not v:
             return
-        self.current_visitor = None
+        self.clear_dialogue()
         self.tactic_service.send_visitor_to_kpz(v)
 
     def shoot_visitor(self) -> bool:
         v = self.current_visitor
         if not v or not self.state.revolver_drawn or self.state.bullets <= 0:
             return False
-        self.current_visitor = None
+        self.clear_dialogue()
         return self.tactic_service.shoot_visitor(v)

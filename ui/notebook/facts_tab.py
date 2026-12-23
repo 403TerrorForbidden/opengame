@@ -53,7 +53,7 @@ class _FactLedgerRow:
         if vm.player_verified_tag:
             tag_reserve = (
                 measure_text_width(
-                    vm.player_verified_tag, font_name=FONT_MONO, font_size=10, bold=True
+                    vm.player_verified_tag, font_name=FONT_MONO, font_size=12, bold=True
                 )
                 + 24
             )
@@ -62,7 +62,7 @@ class _FactLedgerRow:
             self.x + 12,
             self.y + self.h - 13,
             PALETTE["charred_fg"] if vm.compromised else PALETTE["red_dim"],
-            11,
+            12,
             width=max(60, int(self.w - 22 - tag_reserve)),
             anchor_y="center",
             bold=True,
@@ -141,7 +141,7 @@ class _FactLedgerRow:
                 bg_color=t_fill,
                 text_color=t_fg,
                 font_name=FONT_MONO,
-                font_size=10,
+                font_size=12,
                 pad_x=7,
                 height=16,
             )
@@ -197,7 +197,7 @@ class FactsTabView:
             filter_r.h,
             "Отбор: все жители",
             "facts_filter_toggle",
-            font_size=11,
+            font_size=12,
             font_name=FONT_BOOK,
         )
         self.filter_menu_open = False
@@ -211,7 +211,7 @@ class FactsTabView:
             up_r.h,
             "Новее",
             "up",
-            font_size=11,
+            font_size=12,
             font_name=FONT_BOOK,
             align="center",
         )
@@ -222,7 +222,7 @@ class FactsTabView:
             down_r.h,
             "Раньше",
             "down",
-            font_size=11,
+            font_size=12,
             font_name=FONT_BOOK,
             align="center",
         )
@@ -231,7 +231,7 @@ class FactsTabView:
             info_r.right,
             info_r.cy,
             PALETTE["ink_soft"],
-            11,
+            12,
             width=max(60, int(info_r.w)),
             anchor_x="right",
             anchor_y="center",
@@ -262,7 +262,7 @@ class FactsTabView:
             slot_a_r.x + 12,
             slot_a_r.top - 14,
             PALETTE["red_dim"],
-            11,
+            12,
             anchor_y="center",
             bold=True,
             font_name=FONT_MONO,
@@ -272,7 +272,7 @@ class FactsTabView:
             slot_b_r.x + 12,
             slot_b_r.top - 14,
             PALETTE["red_dim"],
-            11,
+            12,
             anchor_y="center",
             bold=True,
             font_name=FONT_MONO,
@@ -373,7 +373,7 @@ class FactsTabView:
                     row_h,
                     name,
                     aid,
-                    font_size=11,
+                    font_size=12,
                     font_name=FONT_BOOK,
                     bold=(cid == filter_cid),
                     selected=(cid == filter_cid),

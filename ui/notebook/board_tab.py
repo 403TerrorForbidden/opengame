@@ -134,7 +134,7 @@ class BoardTabView:
                 sr.cx,
                 sr.cy,
                 PALETTE["ink"],
-                11,
+                12,
                 width=max(40, int(sr.w - 12)),
                 anchor_x="center",
                 anchor_y="center",

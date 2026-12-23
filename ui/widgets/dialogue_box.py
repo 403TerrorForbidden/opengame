@@ -46,7 +46,7 @@ class TypewriterDialogueBox:
             self.x + self.w - 16,
             self.y + 10,
             hint_col,
-            11,
+            12,
             anchor_x="right",
             anchor_y="bottom",
             bold=False,
@@ -92,7 +92,7 @@ class TypewriterDialogueBox:
             self.x + 20,
             self.y + 10,
             PALETTE["red_dim"] if not self.dark_mode else PALETTE["amber_dial"],
-            11,
+            12,
             width=max(160, int(self.w - 180)),
             anchor_x="left",
             anchor_y="bottom",
@@ -176,6 +176,19 @@ class TypewriterDialogueBox:
 
     def has_more_pages(self) -> bool:
         return self.page_idx + 1 < len(self.pages)
+
+    def is_complete(self) -> bool:
+        target = self._wrapped_full_text or self.full_text
+        return self.shown_chars >= len(target) and not self.has_more_pages()
+
+    def reveal_all(self) -> None:
+        if not self.pages:
+            return
+        self._start_page(len(self.pages) - 1)
+        target = self._wrapped_full_text or self.full_text
+        self.shown_chars = float(len(target))
+        self._last_shown_int = len(target)
+        self.body_text.reveal(len(target))
 
     def skip_animation(self) -> bool:
         target = self._wrapped_full_text or self.full_text

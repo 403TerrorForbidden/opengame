@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import random
 from collections.abc import Callable
 from typing import cast
@@ -87,6 +88,7 @@ class DutyView(arcade.View):
         self.revolver_fx = cast("FirstPersonRevolverEffect", None)
         self.dialogue_box = cast("TypewriterDialogueBox", None)
         self.active_overlay = None
+        self._pending_choices = None
         self._bindings: list[tuple[str, Callable]] = []
         self._overlay_cache: dict[str, object] = {}
         self._poll_acc = 0.0
@@ -178,6 +180,7 @@ class DutyView(arcade.View):
         self.scene.hide_visitor()
         self.scene.sync_bullets(self.state.bullets)
         self.scene.sync_note_prop(self.state.active_note is not None)
+        self._pending_choices = None
         self.hud.set_dialogue_choices([])
         self.hud.set_active_incident(None)
         self.dialogue_box.reset()
@@ -199,6 +202,8 @@ class DutyView(arcade.View):
         self.scene.sync_note_prop(self.state.active_note is not None)
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
         self.hud.sync_dock_camera(self.looking_at_desk)
+        if self.state.current_dialogue is not None and self.inter_ctrl.current_visitor is not None:
+            self._restore_dialogue()
         if self.state.last_night_findings:
             self.hud.show_toast(
                 f"Оперативники доставили новых улик: {len(self.state.last_night_findings)}."
@@ -231,33 +236,66 @@ class DutyView(arcade.View):
             self.bus.unsubscribe(name, handler)
         self._bindings.clear()
 
+    def _show_dialogue(self, speaker: str, text: str, mood: str, choices: list) -> None:
+        self._pending_choices = list(choices or [])
+        self.dialogue_box.set_dialogue(speaker, text, mood=mood)
+        self.hud.set_dialogue_choices([])
+
+    def _restore_dialogue(self) -> None:
+        turn = self.state.current_dialogue
+        visitor = self.inter_ctrl.current_visitor
+        if turn is None or visitor is None:
+            return
+        self.current_mood = turn.emotion
+        self.scene.show_visitor(visitor.char_id, turn.emotion)
+        self.dialogue_box.set_dialogue(
+            turn.speaker_name or visitor.name, turn.text, mood=turn.emotion
+        )
+        self.dialogue_box.reveal_all()
+        self._pending_choices = None
+        self.hud.set_dialogue_choices(turn.choices)
+        self.hud.set_active_incident(self.inter_ctrl.get_current_incident())
+        self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
+
+    def _sync_pending_choices(self) -> None:
+        if self._pending_choices is not None and self.dialogue_box.is_complete():
+            choices = self._pending_choices
+            self._pending_choices = None
+            self.hud.set_dialogue_choices(choices)
+
     def _on_visitor_called(self, ev) -> None:
+        self.inter_ctrl.remember_dialogue_payload(ev.payload)
         emo = ev.payload.get("emotion", "neutral")
         self.current_mood = emo
         self.audio.play_sfx("window_knock", volume=0.45)
         self.scene.show_visitor(ev.payload["char_id"], emo)
-        self.dialogue_box.set_dialogue(ev.payload["name"], ev.payload["text"], mood=emo)
-        self.dialogue_box.speaker_text.text = ""
+        self._show_dialogue(ev.payload["name"], ev.payload["text"], emo, [])
         self.hud.set_active_incident(ev.payload.get("incident"))
-        self.hud.set_dialogue_choices([])
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
         self._set_camera_to_desk(False)
 
     def _on_show_dialogue(self, ev) -> None:
+        self.inter_ctrl.remember_dialogue_payload(ev.payload)
         v = self.inter_ctrl.current_visitor
+        emo = ev.payload.get("emotion", "neutral")
+        self.current_mood = emo
         if v:
-            emo = ev.payload.get("emotion", "neutral")
-            self.current_mood = emo
             self.scene.set_emotion(v.char_id, emo)
-            speaker = ev.payload.get("speaker") or v.name
-            self.dialogue_box.set_dialogue(speaker, ev.payload["text"], mood=emo)
-            self.dialogue_box.speaker_text.text = ""
-            self.hud.set_dialogue_choices(ev.payload.get("choices") or [])
-            self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
-            self.drawer.rebuild_clues()
+        speaker = ev.payload.get("speaker") or (v.name if v else "Дежурная часть")
+        self._show_dialogue(
+            speaker,
+            ev.payload["text"],
+            emo,
+            ev.payload.get("choices") or [],
+        )
+        self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
+        self.drawer.rebuild_clues()
 
     def _on_visitor_dismissed(self, ev) -> None:
+        self.inter_ctrl.clear_dialogue()
+        self._pending_choices = None
         self.scene.hide_visitor()
+        self.dialogue_box.reset()
         self.hud.set_active_incident(None)
         self.hud.set_dialogue_choices([])
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
@@ -274,6 +312,8 @@ class DutyView(arcade.View):
         self.hud.show_toast(ev.payload.get("text", ""))
 
     def _on_revolver_fired(self, _ev) -> None:
+        self.inter_ctrl.clear_dialogue()
+        self._pending_choices = None
         self.audio.play_sfx("gunshot", volume=0.75)
         self.revolver_fx.trigger_shot()
         self.scene.sync_bullets(self.state.bullets)
@@ -282,7 +322,6 @@ class DutyView(arcade.View):
         self.hud.sync_topics(self.inter_ctrl.get_contextual_topics())
         self.ink_stamp.trigger("ОГНЕВОЙ КОНТАКТ", is_positive=False)
         self.dialogue_box.set_system_msg("Выстрел. Посетитель упал за окошком.")
-        self.dialogue_box.speaker_text.text = ""
 
     def _on_toggle_revolver(self, ev) -> None:
         drawn = ev.payload.get("drawn", False)
@@ -332,6 +371,7 @@ class DutyView(arcade.View):
         if self.drawer.is_open:
             self.drawer.rebuild_clues()
             self.state.unseen_clues_count = 0
+            self.drawer.tab_btn.set_badge("")
         self.audio.play_sfx("drawer", volume=0.5)
 
     def _set_camera_to_desk(self, to_desk: bool) -> None:
@@ -375,9 +415,25 @@ class DutyView(arcade.View):
             self._spawn_delay -= dt
             if self._spawn_delay <= 0.0:
                 self._spawn_delay = None
+                next_id = next(
+                    (
+                        char_id
+                        for char_id in self.state.call_queue
+                        if (ch := self.state.characters.get(char_id)) is not None
+                        and ch.alive
+                        and not ch.exiled
+                        and not ch.in_kpz
+                    ),
+                    "",
+                )
+                if next_id:
+                    try:
+                        self.loader.warm_character_emotions(next_id)
+                    except Exception as exc:
+                        logger.warning("warm emotions: %s", exc)
                 self.inter_ctrl.call_next_in_queue()
                 visitor = self.inter_ctrl.current_visitor
-                if visitor is not None:
+                if visitor is not None and visitor.char_id != next_id:
                     try:
                         self.loader.warm_character_emotions(visitor.char_id)
                     except Exception as exc:
@@ -387,6 +443,7 @@ class DutyView(arcade.View):
         if self.active_overlay is not None and hasattr(self.active_overlay, "update"):
             self.active_overlay.update(anim_dt)
         self.dialogue_box.update(anim_dt)
+        self._sync_pending_choices()
         self.revolver_fx.update(anim_dt)
         self.drawer.update(anim_dt)
         self.ink_stamp.update(anim_dt)
@@ -490,9 +547,18 @@ class DutyView(arcade.View):
     def _handle_overlay_press(self, x: float, y: float, button: int = 1) -> None:
         press_fn = self.active_overlay.on_mouse_press
         try:
-            res = press_fn(x, y, button)
-        except TypeError:
-            res = press_fn(x, y)
+            parameters = list(inspect.signature(press_fn).parameters.values())
+            accepts_button = any(
+                parameter.kind == inspect.Parameter.VAR_POSITIONAL
+                for parameter in parameters
+            ) or sum(
+                parameter.kind
+                in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                for parameter in parameters
+            ) >= 3
+        except (TypeError, ValueError):
+            accepts_button = True
+        res = press_fn(x, y, button) if accepts_button else press_fn(x, y)
         if res in (True, "close", "close_and_raise"):
             self.active_overlay = None
             self.hud.tooltip.clear()
@@ -576,10 +642,15 @@ class DutyView(arcade.View):
                 self.flow_ctrl.proceed_to_evening()
             return True
 
-        if not self.looking_at_desk and self.hud.choice_buttons:
+        if (
+            not self.looking_at_desk
+            and self.hud.active_tab == "ask"
+            and self.hud.choice_buttons
+        ):
             for b in self.hud.choice_buttons:
                 if b.contains(x, y):
                     _, choice_id = b.action_id.split(":", 1)
+                    self._pending_choices = None
                     self.audio.play_sfx("paper", volume=0.35)
                     self.inter_ctrl.choose_dialogue_branch(choice_id)
                     return True
@@ -604,6 +675,7 @@ class DutyView(arcade.View):
                 return
             self.scene.hide_visitor()
             self.dialogue_box.reset()
+            self._pending_choices = None
             self.hud.set_dialogue_choices([])
             self._next_cue_timer = 0.25
         elif not self.inter_ctrl.current_visitor:
@@ -612,12 +684,15 @@ class DutyView(arcade.View):
             topic_id = act.split(":", 1)[1]
             self.inter_ctrl.start_topic(topic_id)
         elif act == "ask_h1":
+            self._pending_choices = None
             self.hud.set_dialogue_choices([])
             self.inter_ctrl.ask_night_whereabouts(1)
         elif act == "ask_h2":
+            self._pending_choices = None
             self.hud.set_dialogue_choices([])
             self.inter_ctrl.ask_night_whereabouts(2)
         elif act == "ask_sightings":
+            self._pending_choices = None
             self.hud.set_dialogue_choices([])
             self.inter_ctrl.ask_about_sightings()
         elif act == "confront":
@@ -629,11 +704,13 @@ class DutyView(arcade.View):
         elif act == "blackmail":
             self.hud.open_clue_picker(mode="blackmail", page=0)
         elif act == "gift":
+            self._pending_choices = None
             self.hud.set_dialogue_choices([])
             self.inter_ctrl.apply_tactic("gift", extra=next(iter(self.state.gifts), None))
         elif act == "kpz":
             self.inter_ctrl.send_visitor_to_kpz()
         else:
+            self._pending_choices = None
             self.hud.set_dialogue_choices([])
             self.inter_ctrl.apply_tactic(act)
 

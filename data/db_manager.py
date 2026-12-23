@@ -8,6 +8,8 @@ from core.entities import (
     AnonymousNote,
     Character,
     Clue,
+    DialogueChoice,
+    DialogueTurn,
     DetectiveAgent,
     GameState,
     Lead,
@@ -179,6 +181,17 @@ class DatabaseManager:
             note_reply=data.get("note_reply", ""),
             last_hayloft_partner_id=data.get("last_hayloft_partner_id", ""),
         )
+
+        state.current_visitor_id = str(data.get("current_visitor_id", "") or "")
+        state.dialogue_engine_state = data.get("dialogue_engine_state", {}) or {}
+        raw_dialogue = data.get("current_dialogue")
+        if isinstance(raw_dialogue, dict):
+            dialogue_data = dict(raw_dialogue)
+            dialogue_data["choices"] = [
+                DialogueChoice(**choice) if isinstance(choice, dict) else choice
+                for choice in dialogue_data.get("choices", [])
+            ]
+            state.current_dialogue = DialogueTurn(**dialogue_data)
 
         for inc_dict in data.get("daily_incidents", []):
             state.daily_incidents.append(WindowIncident(**inc_dict))

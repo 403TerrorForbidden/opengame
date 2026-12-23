@@ -153,7 +153,7 @@ class DutyPickerModal:
                         row_h,
                         f"Показать: {cl.title}",
                         aid_s,
-                        font_size=11,
+                        font_size=12,
                         font_name=FONT_BOOK,
                         flat_row=True,
                     )
@@ -167,7 +167,7 @@ class DutyPickerModal:
                         f"Отдать: {t_name}",
                         aid_g,
                         danger=True,
-                        font_size=11,
+                        font_size=12,
                         font_name=FONT_BOOK,
                         flat_row=True,
                     )

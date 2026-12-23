@@ -107,7 +107,7 @@ class DutyDeskScene:
             0,
             0,
             PALETTE["ink"],
-            11,
+            12,
             anchor_x="center",
             anchor_y="center",
             bold=True,
@@ -503,9 +503,6 @@ class DutyDeskScene:
                 ty = round(sp.top + 18)
                 arcade.draw_lrbt_rectangle_filled(
                     tx - tw // 2, tx + tw // 2, ty - th // 2, ty + th // 2, (*PALETTE["paper_soft"], 248)
-                )
-                arcade.draw_lrbt_rectangle_outline(
-                    tx - tw // 2, tx + tw // 2, ty - th // 2, ty + th // 2, PALETTE["folder_dark"], 1
                 )
                 self._hover_tag_txt.x = tx
                 self._hover_tag_txt.y = ty

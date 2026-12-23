@@ -176,10 +176,10 @@ class StartMenuView(arcade.View):
             if not b.contains(x, y):
                 continue
             if b.action_id == "new_game":
-                state = self.flow_ctrl.start_new_game()
+                state = self.flow_ctrl.start_new_game(publish_phase=False)
                 self.on_game_started(state)
             elif b.action_id == "load_game":
-                state = self.flow_ctrl.load_saved_game(slot_id=1)
+                state = self.flow_ctrl.load_saved_game(slot_id=1, publish_phase=False)
                 if state:
                     self.on_game_started(state)
                 else:

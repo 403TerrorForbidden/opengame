@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from core.content.dialogues.arcs import PERSONAL_ARCS
 from core.gender import gender_form, is_female
 from core.models.entities import Character, GameState
 from core.night.sightings import simulate_night_sightings
@@ -89,6 +90,24 @@ def test_pagination_moves_whole_sentence_to_next_page():
     for sentence in sentences:
         assert sum(sentence in page for page in normalized_pages) == 1
     assert all(page.endswith((".", "!", "?", "…")) for page in normalized_pages[:-1])
+
+
+def test_short_sentence_flows_after_previous_sentence_when_it_fits():
+    text = PERSONAL_ARCS["postman"]["stages"][1]
+    pages = paginate_text(
+        f"«{text}»",
+        max_lines_per_page=3,
+        wrap_fn=lambda block: wrap_text_by_pixel_width(
+            block, max_width=664, font_size=14
+        ),
+    )
+
+    assert len(pages) == 2
+    assert "пар. Ошиблись." in pages[0]
+    assert "\nОшиблись." not in pages[0]
+    assert pages[1].startswith("Я про каждого")
+    assert all(len(page.splitlines()) <= 3 for page in pages)
+    assert " ".join(" ".join(pages).split()) == " ".join(f"«{text}»".split())
 
 
 def test_gender_form_uses_character_gender():

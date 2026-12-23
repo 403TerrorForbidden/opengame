@@ -62,10 +62,35 @@ def _split_sentences(paragraph: str) -> list[str]:
 def _wrap_block(block: str, wrap_fn: Callable[[str], list[str]]) -> list[str]:
     if not block:
         return [""]
-    lines = wrap_fn(block)
-    if isinstance(lines, str):
-        lines = [lines]
-    return [str(line) for line in lines] or [""]
+    lines: list[str] = []
+    for paragraph in block.split("\n"):
+        wrapped = wrap_fn(paragraph)
+        if isinstance(wrapped, str):
+            wrapped = [wrapped]
+        lines.extend(str(line) for line in wrapped)
+    return lines or [""]
+
+
+def _sentence_blocks(text: str) -> list[tuple[str, str]]:
+    blocks: list[tuple[str, str]] = []
+    blank_paragraph = False
+    for paragraph in text.split("\n"):
+        stripped = paragraph.strip()
+        if not stripped:
+            if blocks:
+                blank_paragraph = True
+            continue
+        sentences = _split_sentences(stripped)
+        if not blocks:
+            separator = ""
+        elif blank_paragraph:
+            separator = "\n\n"
+        else:
+            separator = "\n"
+        for index, sentence in enumerate(sentences):
+            blocks.append((sentence, separator if index == 0 else " "))
+        blank_paragraph = False
+    return blocks
 
 
 def paginate_text(
@@ -75,57 +100,43 @@ def paginate_text(
     *,
     wrap_fn: Callable[[str], list[str]] | None = None,
 ) -> list[str]:
-    """Разбивает текст по предложениям; длинная фраза продолжается без потери слов."""
+    """Переносит текст по словам, а на новую страницу — целые предложения."""
     clean = (text or "").strip()
     if not clean:
         return [""]
     max_lines = max(1, int(max_lines_per_page))
     wrap = wrap_fn or (lambda block: wrap_line(block, max_chars=max_chars_per_line))
-
-    blocks: list[str] = []
-    for paragraph in clean.split("\n"):
-        stripped = paragraph.strip()
-        if not stripped:
-            if blocks and blocks[-1] != "":
-                blocks.append("")
-            continue
-        blocks.extend(_split_sentences(stripped))
-    while blocks and blocks[0] == "":
-        blocks.pop(0)
-    while blocks and blocks[-1] == "":
-        blocks.pop()
+    blocks = _sentence_blocks(clean)
     if not blocks:
         return [""]
 
     pages: list[str] = []
-    current: list[str] = []
-    pending = list(blocks)
+    current = ""
 
     def flush() -> None:
         nonlocal current
-        while current and current[0] == "":
-            current.pop(0)
-        while current and current[-1] == "":
-            current.pop()
-        if current:
-            page = "\n".join(current).strip()
+        if current.strip():
+            page = "\n".join(_wrap_block(current.strip(), wrap)).strip()
             if page:
                 pages.append(page)
-        current = []
+        current = ""
 
-    while pending:
-        block = pending.pop(0)
-        lines = _wrap_block(block, wrap)
-        if len(lines) > max_lines:
-            flush()
-            for start in range(0, len(lines), max_lines):
-                page = "\n".join(lines[start : start + max_lines]).strip()
-                if page:
-                    pages.append(page)
+    for sentence, separator in blocks:
+        candidate = current + separator + sentence if current else sentence
+        if len(_wrap_block(candidate, wrap)) <= max_lines:
+            current = candidate
             continue
-        if len(current) + len(lines) > max_lines:
+
+        sentence_lines = _wrap_block(sentence, wrap)
+        if current:
             flush()
-        current.extend(lines)
+        if len(sentence_lines) <= max_lines:
+            current = sentence
+            continue
+        for start in range(0, len(sentence_lines), max_lines):
+            page = "\n".join(sentence_lines[start : start + max_lines]).strip()
+            if page:
+                pages.append(page)
 
     flush()
     return pages or [""]

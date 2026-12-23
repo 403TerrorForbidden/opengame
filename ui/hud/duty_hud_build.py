@@ -1,11 +1,13 @@
-"""
-Постройка виджетов DutyHUD из layout-конфига (вынесено из ui/hud/duty_hud.py).
-"""
+"""Постройка виджетов DutyHUD в духе Papers, Please: чистое окно, 3 раздельных слота шапки и папка."""
+
+from __future__ import annotations
 
 from core.entities import WindowIncident
-from data.config_loader import get_window_layout
+from data.config_loader import get_game_config, get_window_layout
 from ui.hud.folder_panel import DutyFolderPanel
 from ui.hud.pickers import DutyPickerModal
+from ui.kit import DockItem, ToolDock
+from ui.layout import Rect, inset, split_h, split_v
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -17,9 +19,6 @@ from ui.widgets import (
     TypewriterActionItem,
     UIButton,
 )
-
-SCREEN_WIDTH = 1280
-SCREEN_HEIGHT = 720
 
 
 def _rect_tuple(val, default: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
@@ -36,134 +35,63 @@ def _rect_tuple(val, default: tuple[int, int, int, int]) -> tuple[int, int, int,
 
 
 def build_duty_hud_widgets(hud, layout: dict | None) -> None:
-    """Создаёт подписи, кнопки и панели HUD и навешивает их на экземпляр."""
+    """Создаёт спокойный, чистый HUD без верхней стены кнопок и без наложений."""
+    scr = get_game_config().get("screen", {})
+    sw = int(getattr(hud, "screen_w", scr.get("width", 1280)))
+    sh = int(getattr(hud, "screen_h", scr.get("height", 720)))
+    hud.screen_w = sw
+    hud.screen_h = sh
+
     w_cfg = layout if isinstance(layout, dict) else get_window_layout()
-    hud.dialogue_rect = _rect_tuple(w_cfg.get("dialogue_box"), type(hud).dialogue_rect)
+
+    # Адаптивная нижняя зона (стенограмма + папка)
+    default_dlg = (24, 12, max(540, int((sw - 68) * 0.57)), 194)
+    default_fld = (default_dlg[0] + default_dlg[2] + 20, 12, sw - (default_dlg[0] + default_dlg[2] + 44), 194)
+    hud.dialogue_rect = _rect_tuple(w_cfg.get("dialogue_box"), default_dlg)
     f_cfg = w_cfg.get("folder_rect", {})
-    hud.folder_rect = _rect_tuple(f_cfg, type(hud).folder_rect)
-    tab_h = int(f_cfg.get("tab_h", 24)) if isinstance(f_cfg, dict) else 24
+    hud.folder_rect = _rect_tuple(f_cfg, default_fld)
+    tab_h = max(26, int(f_cfg.get("tab_h", 28))) if isinstance(f_cfg, dict) else 28
     tab_labels = f_cfg.get("tabs") if isinstance(f_cfg, dict) else None
-    inc_cfg = _rect_tuple(
-        w_cfg.get("incident_box"),
-        (hud.dialogue_rect[0], hud.dialogue_rect[1] + hud.dialogue_rect[3] + 16, 320, 128),
-    )
-    ctrl_cfg = w_cfg.get("hud_controls", {})
 
     dx, dy, dw, dh = hud.dialogue_rect
     d_top = dy + dh
 
-    top_pos = ctrl_cfg.get("hud_top_pos", [28, SCREEN_HEIGHT - 30])
-    toast_pos = ctrl_cfg.get("sys_toast_pos", [SCREEN_WIDTH // 2, SCREEN_HEIGHT - 30])
-    cam_rect = _rect_tuple(
-        ctrl_cfg.get("toggle_cam_btn"), (SCREEN_WIDTH - 346, SCREEN_HEIGHT - 46, 158, 34)
-    )
-    end_rect = _rect_tuple(
-        ctrl_cfg.get("end_day_btn"), (SCREEN_WIDTH - 180, SCREEN_HEIGHT - 46, 164, 34)
-    )
-    shoot_rect = _rect_tuple(
-        ctrl_cfg.get("shoot_btn"),
-        (1048, hud.folder_rect[1] + hud.folder_rect[3] + 44, 208, 38),
-    )
-
+    # Верхняя кромка: минимум хрома! Слева тихий жетон смены, справа 2 рычага («К столу» и «Завершить смену»)
+    top_strip_y = sh - 46
+    hud._top_badge_rect = Rect(18, top_strip_y, 384, 34)
     hud.hud_top = CrispText(
         "",
-        int(top_pos[0]),
-        int(top_pos[1]),
-        PALETTE["ink"],
+        hud._top_badge_rect.x + 14,
+        hud._top_badge_rect.cy,
+        PALETTE["paper"],
         12,
-        width=410,
+        width=int(hud._top_badge_rect.w - 28),
         anchor_y="center",
         bold=True,
         font_name=FONT_HEADER,
-    )
-    hud.sys_toast = CrispText(
-        "",
-        int(toast_pos[0]),
-        int(toast_pos[1]),
-        PALETTE["red_dim"],
-        13,
-        width=442,
-        anchor_x="center",
-        anchor_y="center",
-        bold=True,
-        font_name=FONT_HEADER,
-    )
-    hud.toast_timer = 0.0
-
-    hud.visitor_name_lbl = CrispText(
-        "",
-        dx + 20,
-        d_top - 10,
-        PALETTE["red_dim"],
-        13,
-        width=342,
-        anchor_y="center",
-        bold=True,
-        font_name=FONT_HEADER,
-    )
-    hud.trust_lbl = CrispText(
-        "",
-        dx + 368,
-        d_top - 8,
-        PALETTE["ink_soft"],
-        12,
-        width=160,
-        anchor_x="left",
-        anchor_y="center",
-        bold=True,
-        font_name=FONT_BOOK,
-    )
-    hud.nerve_lbl = CrispText(
-        "",
-        dx + 534,
-        d_top - 8,
-        PALETTE["ink_soft"],
-        12,
-        width=154,
-        anchor_x="left",
-        anchor_y="center",
-        bold=True,
-        font_name=FONT_BOOK,
-    )
-    hud.empty_window_lbl = CrispText(
-        "ОКОШКО ДЕЖУРНОЙ ЧАСТИ",
-        dx + 20,
-        d_top - 10,
-        PALETTE["red_dim"],
-        13,
-        width=342,
-        anchor_y="center",
-        bold=True,
-        font_name=FONT_HEADER,
-    )
-    hud.empty_calls_lbl = CrispText(
-        "",
-        dx + dw - 14,
-        d_top - 10,
-        PALETTE["ink_soft"],
-        12,
-        width=260,
-        anchor_x="right",
-        anchor_y="center",
-        bold=True,
-        font_name=FONT_MONO,
     )
 
     hud.toggle_cam_btn = UIButton(
-        *cam_rect,
-        "Стол [S]",
+        sw - 344,
+        top_strip_y,
+        142,
+        34,
+        "К столу",
         "toggle_cam",
-        bg_color=PALETTE["paper_dark"],
-        hover_color=PALETTE["paper"],
-        border_color=PALETTE["folder_dark"],
-        text_color=PALETTE["ink"],
+        bg_color=PALETTE["slate_card"],
+        hover_color=PALETTE["slate_hover"],
+        border_color=PALETTE["gold"],
+        text_color=PALETTE["paper"],
         font_size=12,
         font_name=FONT_HEADER,
-        tooltip_text="Перейти к оперстолу [S] / окошку [W]. Быстро: [N] Журнал, [M] Карта, [T] Телефон.",
+        tooltip_text="Посмотреть на стол с предметами (клавиша S / стрелка вниз)",
     )
     hud.end_day_btn = UIButton(
-        *end_rect,
-        "Конец смены >>",
+        sw - 190,
+        top_strip_y,
+        172,
+        34,
+        "Завершить смену",
         "end_day",
         bg_color=PALETTE["red_dim"],
         hover_color=PALETTE["stamp_red"],
@@ -171,10 +99,157 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
         text_color=PALETTE["paper"],
         font_size=12,
         font_name=FONT_HEADER,
+        tooltip_text="Закончить дневной приём и перейти к вечеру",
+    )
+
+    # Совместимый не-видимый ToolDock (на экране не рисуется, чтобы не дублировать предметы стола!)
+    hud.dock = ToolDock(0, -200, [DockItem("desk", "Стол")], item_h=1)
+    hud.dock_visible = False
+
+    # Разделённая шапка стенограммы: Имя | Доверие + Выдержка | Жетоны вопросов (пересечение НЕВОЗМОЖНО)
+    hdr_rect = Rect(dx + 14, d_top - 36, dw - 28, 36)
+    name_r, trust_r, nerve_r, tokens_r = split_h(hdr_rect, [-42, -23, -23, 66], gap=10)
+    hud._hdr_name_r = name_r
+    hud._hdr_trust_r = trust_r
+    hud._hdr_nerve_r = nerve_r
+    hud._hdr_tokens_r = tokens_r
+
+    hud.visitor_name_lbl = CrispText(
+        "",
+        name_r.x,
+        name_r.cy,
+        PALETTE["red_dim"],
+        12,
+        width=max(100, int(name_r.w)),
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_HEADER,
+    )
+    hud.trust_lbl = CrispText(
+        "",
+        trust_r.x,
+        trust_r.top - 9,
+        PALETTE["ink_soft"],
+        10,
+        width=max(60, int(trust_r.w)),
+        anchor_x="left",
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_BOOK,
+    )
+    hud.nerve_lbl = CrispText(
+        "",
+        nerve_r.x,
+        nerve_r.top - 9,
+        PALETTE["ink_soft"],
+        10,
+        width=max(60, int(nerve_r.w)),
+        anchor_x="left",
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_BOOK,
+    )
+    hud._trust_bar_rect = Rect(trust_r.x, trust_r.y + 6, trust_r.w, 7)
+    hud._nerve_bar_rect = Rect(nerve_r.x, nerve_r.y + 6, nerve_r.w, 7)
+
+    hud.empty_window_lbl = CrispText(
+        "Окошко дежурной части",
+        dx + 20,
+        d_top - 18,
+        PALETTE["red_dim"],
+        12,
+        width=max(160, int(dw * 0.5)),
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_HEADER,
+    )
+    hud.empty_calls_lbl = CrispText(
+        "",
+        dx + dw - 20,
+        d_top - 18,
+        PALETTE["ink_soft"],
+        11,
+        width=max(140, int(dw * 0.4)),
+        anchor_x="right",
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_MONO,
+    )
+
+    # Компактный талон пустого окошка: строго по центру свободного пространства над стенограммой
+    empty_w = 432
+    empty_h = 148
+    empty_x = (sw - empty_w) // 2
+    empty_y = max(d_top + 66, int(sh * 0.46 - empty_h * 0.5))
+    hud._empty_card_rect = (empty_x, empty_y, empty_w, empty_h)
+    ec_in = inset(Rect(empty_x, empty_y, empty_w, empty_h), left=22, right=22, top=16, bottom=16)
+    et_r, eb_r, ebtn_r = split_v(ec_in, [26, -1, 38], gap=8)
+    hud.empty_card_title = CrispText(
+        "Окошко пусто",
+        et_r.cx,
+        et_r.cy,
+        PALETTE["red_dim"],
+        14,
+        width=int(et_r.w),
+        anchor_x="center",
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_HEADER,
+    )
+    hud.empty_card_body = CrispText(
+        "",
+        eb_r.cx,
+        eb_r.cy,
+        PALETTE["ink"],
+        12,
+        width=int(eb_r.w),
+        multiline=True,
+        max_lines=3,
+        align="center",
+        anchor_x="center",
+        anchor_y="center",
+        font_name=FONT_BODY,
+    )
+    hud.empty_cta_btn = UIButton(
+        ebtn_r.x + 36,
+        ebtn_r.y,
+        ebtn_r.w - 72,
+        ebtn_r.h,
+        "Открыть телефон",
+        "empty_cta",
+        bg_color=PALETTE["baize"],
+        hover_color=PALETTE["baize_hover"],
+        border_color=PALETTE["gold"],
+        text_color=PALETTE["paper"],
+        font_size=12,
+        font_name=FONT_HEADER,
+    )
+    hud.empty_cta_action = "open_phone"
+
+    # Системное сообщение (тост) — тонкий бумажный штамп над окном
+    hud._toast_rect = Rect((sw - 496) // 2, sh - 92, 496, 36)
+    hud.sys_toast = CrispText(
+        "",
+        hud._toast_rect.cx,
+        hud._toast_rect.cy,
+        PALETTE["red_dim"],
+        12,
+        width=int(hud._toast_rect.w - 28),
+        anchor_x="center",
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_HEADER,
+    )
+    hud.toast_timer = 0.0
+
+    # Кнопка выстрела (появляется только когда наган поднят)
+    shoot_rect = _rect_tuple(
+        w_cfg.get("hud_controls", {}).get("shoot_btn"),
+        (sw - 224, hud.folder_rect[1] + hud.folder_rect[3] + 44, 200, 38),
     )
     hud.shoot_btn = UIButton(
         *shoot_rect,
-        "ВЫСТРЕЛ",
+        "Выстрел",
         "shoot",
         bg_color=PALETTE["stamp_red"],
         hover_color=(190, 42, 34),
@@ -185,10 +260,15 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
     )
     hud.shoot_btn.visible = False
 
+    # Входящее заявление (отрывной талон над левым краем стенограммы)
+    inc_cfg = _rect_tuple(
+        w_cfg.get("incident_box"),
+        (dx, d_top + 18, 336, 134),
+    )
     inc_x, inc_y, inc_w, inc_h = inc_cfg
     hud._incident_box = (inc_x, inc_y, inc_w, inc_h)
     hud.incident_hdr = CrispText(
-        "ЗАЯВЛЕНИЕ ДЕЖУРНОМУ",
+        "Заявление дежурному",
         inc_x + 14,
         inc_y + inc_h - 18,
         PALETTE["red_dim"],
@@ -201,7 +281,7 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
     hud.incident_title = CrispText(
         "",
         inc_x + 14,
-        inc_y + inc_h - 40,
+        inc_y + inc_h - 44,
         PALETTE["ink"],
         12,
         width=inc_w - 28,
@@ -213,29 +293,44 @@ def build_duty_hud_widgets(hud, layout: dict | None) -> None:
     )
     hud.inc_accept_btn = TypewriterActionItem(
         inc_x + 12,
-        inc_y + 12,
-        140,
-        26,
+        inc_y + 14,
+        (inc_w - 32) // 2,
+        28,
         "Принять в дело",
         "inc_accept",
-        font_size=12,
-        font_name=FONT_MONO,
+        font_size=11,
+        font_name=FONT_HEADER,
         align="center",
         bold=True,
     )
     hud.inc_reject_btn = TypewriterActionItem(
-        inc_x + 164,
-        inc_y + 12,
-        140,
-        26,
+        inc_x + 20 + (inc_w - 32) // 2,
+        inc_y + 14,
+        (inc_w - 32) // 2,
+        28,
         "Отклонить",
         "inc_reject",
         danger=True,
-        font_size=12,
-        font_name=FONT_MONO,
+        font_size=11,
+        font_name=FONT_HEADER,
         align="center",
     )
     hud.active_incident: WindowIncident | None = None
 
+    # Подпись предмета на столе при наведении (чистая латунная бирка)
+    hud._desk_prop_rect = Rect((sw - 290) // 2, 16, 290, 34)
+    hud.desk_prop_lbl = CrispText(
+        "",
+        hud._desk_prop_rect.cx,
+        hud._desk_prop_rect.cy,
+        PALETTE["amber_dial"],
+        12,
+        width=int(hud._desk_prop_rect.w - 20),
+        anchor_x="center",
+        anchor_y="center",
+        bold=True,
+        font_name=FONT_HEADER,
+    )
+
     hud.folder = DutyFolderPanel(hud.folder_rect, tab_h=tab_h, tab_labels=tab_labels)
-    hud.picker = DutyPickerModal(hud.state, SCREEN_WIDTH, SCREEN_HEIGHT)
+    hud.picker = DutyPickerModal(hud.state, sw, sh)

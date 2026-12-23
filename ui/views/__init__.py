@@ -1,4 +1,4 @@
-"""Пакет экранов игры (StartMenuView, Intro, MorningReport, Court, Duty, Evening, Hayloft, Raid, Ending)."""
+"""Пакет экранов игры «Свидетели Колобка»."""
 
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView

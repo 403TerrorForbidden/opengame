@@ -1,4 +1,4 @@
-"""Совместимый фасад Журнала дела; вкладки вынесены в пакет ui/notebook/."""
+"""Совместимый фасад для Журнала дела (`ui.notebook`)."""
 
 from ui.notebook import NotebookOverlay
 

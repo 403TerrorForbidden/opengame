@@ -176,13 +176,18 @@ class TextureLoader:
             logger.warning("warm procedural '%s': %s", getattr(fn, "__name__", fn), exc)
 
     # ------------------------------------------------- процедурный СССР-антураж
+    @staticmethod
+    def _int_dim(value: int | float, minimum: int = 1) -> int:
+        return max(minimum, int(round(value)))
+
     def get_soviet_paper_texture(
         self, width: int = 920, height: int = 580, tone: str = "paper"
     ) -> arcade.Texture:
-        key = f"proc_paper_v2:{width}x{height}:{tone}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_paper_v2:{w}x{h}:{tone}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_soviet_paper_image(width, height, tone))
+        tex = self._pil_to_texture(proc.build_soviet_paper_image(w, h, tone))
         self._remember(key, tex)
         return tex
 
@@ -193,11 +198,12 @@ class TextureLoader:
         Пока бумага не готова, get_cached_soviet_paper_texture() возвращает None и вьюха
         спокойно рисует досье-панель без подложки.
         """
-        key = f"proc_paper_v2:{width}x{height}:{tone}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_paper_v2:{w}x{h}:{tone}"
         if key in self._textures or key in self._paper_futures:
             return False
         self._paper_futures[key] = self.source.submit(
-            proc.build_soviet_paper_image, width, height, tone
+            proc.build_soviet_paper_image, w, h, tone
         )
         return True
 
@@ -205,29 +211,33 @@ class TextureLoader:
         self, width: int, height: int, tone: str = "paper"
     ) -> arcade.Texture | None:
         """Возвращает только уже готовую бумагу, без генерации в кадре."""
-        return self._textures.get(f"proc_paper_v2:{width}x{height}:{tone}")
+        w, h = self._int_dim(width), self._int_dim(height)
+        return self._textures.get(f"proc_paper_v2:{w}x{h}:{tone}")
 
     def get_oak_desk_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
-        key = f"proc_oak:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_oak:{w}x{h}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_oak_desk_image(width, height))
+        tex = self._pil_to_texture(proc.build_oak_desk_image(w, h))
         self._remember(key, tex)
         return tex
 
     def get_baize_texture(self, width: int = 1280, height: int = 240) -> arcade.Texture:
-        key = f"proc_baize:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_baize:{w}x{h}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_baize_image(width, height))
+        tex = self._pil_to_texture(proc.build_baize_image(w, h))
         self._remember(key, tex)
         return tex
 
     def get_lamp_vignette_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
-        key = f"proc_lamp_v2:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_lamp_v2:{w}x{h}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_lamp_vignette_image(width, height))
+        tex = self._pil_to_texture(proc.build_lamp_vignette_image(w, h))
         self._remember(key, tex)
         return tex
 
@@ -240,11 +250,12 @@ class TextureLoader:
         и вьюха спокойно рисует кадр без затемнения по краям — вместо синхронной
         генерации 1280x720 в конструкторе (бывший фриз перехода в Совет/вечер/рейд).
         """
-        key = f"proc_lamp_v2:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_lamp_v2:{w}x{h}"
         if key in self._textures or key in self._paper_futures:
             return False
         self._paper_futures[key] = self.source.submit(
-            proc.build_lamp_vignette_image, width, height
+            proc.build_lamp_vignette_image, w, h
         )
         return True
 
@@ -252,7 +263,8 @@ class TextureLoader:
         self, width: int, height: int
     ) -> arcade.Texture | None:
         """Возвращает только уже готовую виньетку, без генерации в кадре."""
-        return self._textures.get(f"proc_lamp_v2:{width}x{height}")
+        w, h = self._int_dim(width), self._int_dim(height)
+        return self._textures.get(f"proc_lamp_v2:{w}x{h}")
 
     # ------------------------------------------------- векторная графика
     def _svg_to_texture(
@@ -260,7 +272,7 @@ class TextureLoader:
     ) -> arcade.Texture | None:
         if key in self._textures:
             return self._textures[key]
-        img = proc.render_svg_image(svg_xml, out_w, out_h)
+        img = proc.render_svg_image(svg_xml, self._int_dim(out_w), self._int_dim(out_h))
         if img is None:
             return None
         tex = self._pil_to_texture(img)
@@ -269,15 +281,18 @@ class TextureLoader:
 
     def get_svg_soviet_emblem(self, size: int = 96) -> arcade.Texture | None:
         """Векторная гербовая эмблема дела МВД / Сельсовета 1986 года."""
-        return self._svg_to_texture(f"svg_emblem:{size}", proc.SVG_SOVIET_EMBLEM, size, size)
+        s = self._int_dim(size)
+        return self._svg_to_texture(f"svg_emblem:{s}", proc.SVG_SOVIET_EMBLEM, s, s)
 
     def get_svg_wax_seal(self, size: int = 132) -> arcade.Texture | None:
         """Круглый казённый штемпель сельсовета / РОВД с зубчатой кромкой."""
-        return self._svg_to_texture(f"svg_seal:{size}", proc.SVG_WAX_SEAL, size, size)
+        s = self._int_dim(size)
+        return self._svg_to_texture(f"svg_seal:{s}", proc.SVG_WAX_SEAL, s, s)
 
     def get_svg_divider(self, width: int = 560, height: int = 24) -> arcade.Texture | None:
         """Архивный линейный разделитель со звездой по центру."""
-        return self._svg_to_texture(f"svg_div:{width}x{height}", proc.SVG_DIVIDER, width, height)
+        w, h = self._int_dim(width), self._int_dim(height)
+        return self._svg_to_texture(f"svg_div:{w}x{h}", proc.SVG_DIVIDER, w, h)
 
     # --------------------------------------------------------------- прогрев
     def materialize_step(self, max_items: int = 6) -> tuple[int, int]:

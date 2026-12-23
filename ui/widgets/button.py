@@ -1,6 +1,6 @@
-"""
-Выпуклая тактильная кнопка UIButton (ГОСТ / МВД 1986).
-"""
+"""Выпуклая тактильная кнопка UIButton с чёткой иерархией и поддержкой 10-11pt подписей."""
+
+from __future__ import annotations
 
 try:
     import arcade
@@ -18,7 +18,7 @@ from ui.widgets.palette import (
 
 
 class UIButton:
-    """Выпуклый тактильный элемент управления с фаской и мягким откликом (ГОСТ / МВД 1986)."""
+    """Выпуклая тактильная кнопка с фаской, контрастом и мягким наведением."""
 
     def __init__(
         self,
@@ -29,7 +29,7 @@ class UIButton:
         label: str,
         action_id: str,
         bg_color: tuple = PALETTE["paper_dark"],
-        hover_color: tuple = PALETTE["paper"],
+        hover_color: tuple = PALETTE["paper_soft"],
         border_color: tuple = PALETTE["folder_dark"],
         text_color: tuple = PALETTE["ink"],
         font_size: int = 13,
@@ -55,7 +55,7 @@ class UIButton:
         self.align_left = align_left
         self.bold = bool(bold)
         self.font_name = font_name
-        self.font_size = max(12, int(font_size))
+        self.font_size = max(10, int(font_size))
         self.badge = str(badge or "")
         self.full_label = str(label or "")
         self.tooltip_text = str(tooltip_text or "")
@@ -81,7 +81,7 @@ class UIButton:
             round(self.x + self.w - 10),
             ty,
             PALETTE["amber_dial"],
-            12,
+            11,
             anchor_x="right",
             anchor_y="center",
             bold=True,
@@ -92,11 +92,11 @@ class UIButton:
 
     def _compute_label_width(self) -> int:
         badge_w = (
-            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0 if self.badge else 8.0
+            measure_text_width(self.badge, FONT_MONO, 11, bold=True) + 16.0 if self.badge else 8.0
         )
         if self.align_left:
-            return max(36, int(self.w - 22 - badge_w))
-        return max(36, int(self.w - 18 - (badge_w if self.badge else 0)))
+            return max(28, int(self.w - 20 - badge_w))
+        return max(28, int(self.w - 16 - (badge_w if self.badge else 0)))
 
     @property
     def was_clipped(self) -> bool:
@@ -163,7 +163,7 @@ class UIButton:
         )
 
     def draw(self) -> None:
-        if not self.visible:
+        if not self.visible or arcade is None:
             return
         if not self.enabled:
             col, b_col, txt_col = compute_disabled_button_colors(self.bg_color)
@@ -175,18 +175,16 @@ class UIButton:
 
         bx, by, bw, bh = self.x, self.y, self.w, self.h
         if self.enabled:
-            lift = 1 if self.hovered else 0
+            lift = 0
             arcade.draw_lrbt_rectangle_filled(
-                bx + 2, bx + bw + 2, by - 2, by + bh - 2, (*PALETTE["shadow"], 125)
+                bx + 1, bx + bw + 1, by - 2, by + bh - 2, (*PALETTE["shadow"], 105)
             )
             draw_y = by + lift
-            hi = _clamp_rgb(col[0] + 34, col[1] + 30, col[2] + 24)
-            lo = _clamp_rgb(col[0] - 36, col[1] - 34, col[2] - 28)
+            hi = _clamp_rgb(col[0] + 24, col[1] + 22, col[2] + 18)
+            lo = _clamp_rgb(col[0] - 28, col[1] - 26, col[2] - 20)
             arcade.draw_lrbt_rectangle_filled(bx, bx + bw, draw_y, draw_y + bh, col)
-            arcade.draw_line(bx + 1, draw_y + bh - 1, bx + bw - 1, draw_y + bh - 1, (*hi, 220), 2)
-            arcade.draw_line(bx + 1, draw_y + 1, bx + 1, draw_y + bh - 1, (*hi, 200), 2)
-            arcade.draw_line(bx + 1, draw_y + 1, bx + bw - 1, draw_y + 1, (*lo, 235), 2)
-            arcade.draw_line(bx + bw - 1, draw_y + 1, bx + bw - 1, draw_y + bh - 1, (*lo, 220), 2)
+            arcade.draw_line(bx + 1, draw_y + bh - 1, bx + bw - 1, draw_y + bh - 1, (*hi, 190), 1)
+            arcade.draw_line(bx + 1, draw_y + 1, bx + bw - 1, draw_y + 1, (*lo, 200), 1)
             arcade.draw_lrbt_rectangle_outline(bx, bx + bw, draw_y, draw_y + bh, b_col, 1)
             self.text_obj.y = round(draw_y + bh / 2)
             self.badge_obj.y = round(draw_y + bh / 2)

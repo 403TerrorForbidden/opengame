@@ -1,18 +1,12 @@
 # -*- coding: utf-8 -*-
 """Экран загрузки «Заря-12» (v4): прогрев ассетов, текстов и звука до старта.
 
-Пока игрок смотрит на экран загрузки, параллельно с чтением PNG-ассетов
-делается прендер первых текстов тяжёлых экранов (интро, дежурный стол,
-Совет) через warm_texts(), а затем пошагово прогреваются все звуки
-(warm_all) и инициализируется аудио-драйвер (prime_audio_driver). В
-результате конструкторы IntroCutsceneView и DutyView, которые в холодном
-прогоне стоят ~600 мс каждый, находят готовые шрифтовые объекты и текстуры
-в кэшах CrispText, а первый звук в заставке не заикается.
-
 Контракт: LoadingView(loader, on_done, screen_size=..., audio=None).
 Ошибки колбэка on_done НЕ проглатываются: они печатаются в консоль
 (полный traceback) и показываются прямо на экране загрузки.
 """
+
+from __future__ import annotations
 
 import gc
 import traceback
@@ -22,8 +16,8 @@ import arcade
 from core.logging_config import get_logger
 from ui.crisp_text import CrispText, warm_texts
 from ui.widgets.palette import (
-    FONT_BOOK,
     FONT_BODY,
+    FONT_BOOK,
     FONT_HEADER,
     FONT_MONO,
     FONT_POSTER,
@@ -34,29 +28,24 @@ logger = get_logger(__name__)
 
 
 def _build_warm_specs() -> list[dict]:
-    """Спеки первых CrispText-рендеров тяжёлых экранов.
-
-    Точный строгий матч сигнатуры (text/px/color/width/multiline/align) даёт
-    попадание в _TEXTURE_CACHE; даже неточный матч всё равно греет
-    _FONT_OBJ_CACHE и конвейер рендера — основную часть стоимости.
-    """
+    """Спеки первых CrispText-рендеров тяжёлых экранов под новый UI."""
     return [
-        # --- интро (ui/views/intro_view.py): статичные тексты + размеры слайдов ---
+        # --- интро (ui/views/intro_view.py) ---
         {
-            "text": "Кликните мышью или нажмите ПРОБЕЛ для следующего кадра...",
+            "text": "Клик или ПРОБЕЛ — следующий кадр",
             "font_size": 12,
             "font_name": FONT_MONO,
             "color": PALETTE["paper_dark"],
         },
         {
-            "text": "Пропустить >>",
+            "text": "Пропустить",
             "font_size": 12,
             "font_name": FONT_HEADER,
             "color": PALETTE["paper"],
         },
         {
             "text": "ЗАРЯ-12",
-            "font_size": 19,
+            "font_size": 18,
             "font_name": FONT_HEADER,
             "color": PALETTE["amber_dial"],
             "bold": True,
@@ -71,9 +60,9 @@ def _build_warm_specs() -> list[dict]:
             "multiline": True,
             "align": "center",
         },
-        # --- дежурный стол (ui/hud/duty_hud.py) ---
+        # --- дежурный стол и папка (ui/hud/duty_hud.py) ---
         {
-            "text": "ОКОШКО ДЕЖУРНОЙ ЧАСТИ",
+            "text": "Окошко дежурной части",
             "font_size": 13,
             "font_name": FONT_HEADER,
             "color": PALETTE["red_dim"],
@@ -81,28 +70,46 @@ def _build_warm_specs() -> list[dict]:
             "width": 342,
         },
         {
-            "text": "ЗАЯВЛЕНИЕ ДЕЖУРНОМУ",
+            "text": "Заявление дежурному",
             "font_size": 12,
             "font_name": FONT_HEADER,
             "color": PALETTE["red_dim"],
             "bold": True,
         },
         {
-            "text": "Стол [S]",
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["ink"],
-        },
-        {
-            "text": "Конец смены >>",
+            "text": "Завершить смену",
             "font_size": 12,
             "font_name": FONT_HEADER,
             "color": PALETTE["paper"],
         },
         {
-            "text": "ВЫСТРЕЛ",
-            "font_size": 14,
+            "text": "Огонь",
+            "font_size": 13,
             "font_name": FONT_POSTER,
+            "color": PALETTE["paper"],
+        },
+        {
+            "text": "К столу",
+            "font_size": 12,
+            "font_name": FONT_HEADER,
+            "color": PALETTE["paper"],
+        },
+        {
+            "text": "К окошку",
+            "font_size": 12,
+            "font_name": FONT_HEADER,
+            "color": PALETTE["paper"],
+        },
+        {
+            "text": "Телефон дежурного",
+            "font_size": 12,
+            "font_name": FONT_HEADER,
+            "color": PALETTE["paper"],
+        },
+        {
+            "text": "Журнал дела",
+            "font_size": 12,
+            "font_name": FONT_HEADER,
             "color": PALETTE["paper"],
         },
         {
@@ -127,16 +134,7 @@ def _build_warm_specs() -> list[dict]:
             "bold": True,
             "width": 410,
         },
-        {
-            "text": (
-                "Перейти к оперстолу [S] / окошку [W]. "
-                "Быстро: [N] Журнал, [M] Карта, [T] Телефон."
-            ),
-            "font_size": 12,
-            "font_name": FONT_HEADER,
-            "color": PALETTE["ink"],
-        },
-        # --- Совет (ui/views/court_view.py): шапка ---
+        # --- Совет (ui/views/court_view.py) ---
         {
             "text": "СОВЕТ // ЗАРЯ-12",
             "font_size": 14,
@@ -145,6 +143,7 @@ def _build_warm_specs() -> list[dict]:
             "bold": True,
         },
     ]
+
 
 class LoadingView(arcade.View):
     """Экран загрузки: держит окно живым, пока ассеты, тексты и звук греются."""
@@ -237,11 +236,11 @@ class LoadingView(arcade.View):
             anchor_y="top",
             align="center",
             multiline=True,
-            width=self.w - 160,
+            width=max(240, self.w - 160),
             font_name=FONT_MONO,
         )
         self.footer = CrispText(
-            "РОВД // ЗАРЯ-12 · 1986",
+            "РОВД · ЗАРЯ-12 · 1986",
             cx,
             40,
             PALETTE["ink_soft"],
@@ -268,12 +267,7 @@ class LoadingView(arcade.View):
             pass
 
     def _preload_court_portraits(self) -> None:
-        """Прогрев портретов Совета в фоне (до первого построения CourtView).
-
-        preload_court_textures() раньше нигде не вызывался, и каждый портрет
-        обрабатывался (PIL: crop/flip/brightness) синхронно при первой сборке
-        утреннего Совета. Здесь он ставится в фоновый пул лоадера заранее.
-        """
+        """Прогрев портретов Совета в фоне (до первого построения CourtView)."""
         from data.config_loader import get_court_layout
 
         layout = get_court_layout()
@@ -287,7 +281,6 @@ class LoadingView(arcade.View):
             logger.info("Прогрев портретов Совета поставлен в фон: %d", count)
 
     def _progress(self) -> tuple[int, int]:
-        """(готово, всего) прямо по _futures — без завязки на форму ответов."""
         try:
             futures = getattr(self.loader, "_futures", None)
             if not futures:
@@ -301,7 +294,6 @@ class LoadingView(arcade.View):
             return 0, 0
 
     def _materialize_step(self) -> None:
-        """Пошагово декодирует готовые PNG-байты в текстуры (CPU), чтобы не блокировать кадр."""
         try:
             self._mat_done, self._mat_total = self.loader.materialize_step(6)
         except Exception as exc:
@@ -309,7 +301,6 @@ class LoadingView(arcade.View):
             self._mat_done, self._mat_total = 1, 1
 
     def _gpu_step(self) -> None:
-        """Пошагово заливает готовые текстуры в GPU-атлас, убирая фризы первого показа."""
         try:
             self._gpu_done, self._gpu_total = self.loader.gpu_warm_step(8)
         except Exception as exc:
@@ -317,7 +308,6 @@ class LoadingView(arcade.View):
             self._gpu_done, self._gpu_total = 1, 1
 
     def _warm_step(self) -> None:
-        """Допечатывает по _warm_per_frame текстов за кадр, пока идёт загрузка."""
         while self._warm_idx < len(self._warm_specs) and self._warm_per_frame > 0:
             spec = self._warm_specs[self._warm_idx]
             try:
@@ -329,13 +319,6 @@ class LoadingView(arcade.View):
             self._warm_per_frame -= 1
 
     def _audio_step(self) -> None:
-        """Синтез/декод всех звуков — в фоновый пул лоадера (вне кадра).
-
-        Раньше warm_all() вызывался синхронно на главном потоке по 2 звука за кадр:
-        генерация numpy-синтеза (12-16 с @ 22050 Гц) + запись WAV + декод pyglet
-        давали подфризы кадров экрана загрузки. Теперь пул делает это сам, а здесь
-        только честный прогресс и прайм драйвера, когда всё уже в кэше.
-        """
         if self.audio is None:
             self._audio_primed = True
             return
@@ -343,10 +326,6 @@ class LoadingView(arcade.View):
             if name in self._audio_submitted:
                 continue
             self._audio_submitted.add(name)
-            # ЕДИНАЯ система прогрева: coordinator принимает ТОЛЬКО позиционные
-            # аргументы (контракт пула). Передача only=kwargs ломала прогрев всех
-            # 16 звуков (submit() got an unexpected keyword argument 'only') и
-            # звук синтезировался на главном потоке при первом play_* = фриз.
             warm = getattr(self.loader, "warm", None)
             try:
                 if warm is not None:
@@ -368,28 +347,28 @@ class LoadingView(arcade.View):
             self._audio_primed = True
 
     def _combined_fraction(self) -> tuple[float, str]:
-        """Общая готовность: байты + декод + GPU + тексты + звук (один честный процент)."""
         done, total = self._progress()
-        if total <= 0:
-            assets_frac = 1.0
-        else:
-            assets_frac = done / total
+        assets_frac = 1.0 if total <= 0 else done / total
         mat_frac = 1.0 if self._mat_total <= 0 else self._mat_done / self._mat_total
         gpu_frac = 1.0 if self._gpu_total <= 0 else self._gpu_done / self._gpu_total
         text_total = len(self._warm_specs)
         text_frac = (self._warm_idx / text_total) if text_total else 1.0
-        audio_total = self._audio_total + 1  # +1 за prime драйвера
-        audio_frac = ((self._audio_done + (1 if self._audio_primed else 0)) / audio_total) if audio_total else 1.0
+        audio_total = self._audio_total + 1
+        audio_frac = (
+            ((self._audio_done + (1 if self._audio_primed else 0)) / audio_total)
+            if audio_total
+            else 1.0
+        )
         frac = (assets_frac + mat_frac + gpu_frac + text_frac + audio_frac) / 5.0
-        status = f"картотеки: {done}/{total}"
+        status = f"картотеки: {done} из {total}"
         if mat_frac < 1.0:
-            status = f"подготовка текстур: {self._mat_done}/{self._mat_total}"
+            status = f"подготовка текстур: {self._mat_done} из {self._mat_total}"
         if gpu_frac < 1.0:
-            status = f"загрузка в видеопамять: {self._gpu_done}/{self._gpu_total}"
+            status = f"загрузка в видеопамять: {self._gpu_done} из {self._gpu_total}"
         if self._warm_idx < text_total:
-            status = f"тексты отпечатаны: {self._warmed_count}/{text_total}"
+            status = f"тексты отпечатаны: {self._warmed_count} из {text_total}"
         if self._audio_done < self._audio_total:
-            status = f"звук: {self._audio_done}/{self._audio_total}"
+            status = f"звук: {self._audio_done} из {self._audio_total}"
         elif self._audio_total and not self._audio_primed:
             status = "настройка звука..."
         elif self._audio_primed and self._warm_idx >= text_total:
@@ -417,9 +396,7 @@ class LoadingView(arcade.View):
             self.error_text.text = self._fatal_detail
 
     def on_update(self, delta_time: float) -> None:
-        if self._fatal:
-            return
-        if self._finished:
+        if self._fatal or self._finished:
             return
         self._t_show += delta_time
 
@@ -465,19 +442,20 @@ class LoadingView(arcade.View):
         )
         arcade.draw_lrbt_rectangle_filled(m, self.w - m, m, self.h - m, PALETTE["paper"])
         arcade.draw_lrbt_rectangle_outline(
-            m + 12, self.w - m - 12, m + 12, self.h - m - 12, PALETTE["ink_soft"], 1
+            m + 14, self.w - m - 14, m + 14, self.h - m - 14, PALETTE["paper_rule"], 1
         )
 
-        bar_w = self.w - 2 * (m + 80)
-        bar_h = 18
+        bar_w = max(200, self.w - 2 * (m + 96))
+        bar_h = 16
         bar_x = (self.w - bar_w) // 2
         bar_y = self.h // 2 - 78
+        arcade.draw_lrbt_rectangle_filled(bar_x, bar_x + bar_w, bar_y, bar_y + bar_h, PALETTE["paper_aged"])
         arcade.draw_lrbt_rectangle_outline(
-            bar_x, bar_x + bar_w, bar_y, bar_y + bar_h, PALETTE["ink_soft"], 1
+            bar_x, bar_x + bar_w, bar_y, bar_y + bar_h, PALETTE["folder_dark"], 1
         )
         frac, _status = self._combined_fraction()
         frac = min(1.0, max(0.0, frac))
-        fill_w = int(bar_w * frac)
+        fill_w = int((bar_w - 4) * frac)
         if fill_w > 0:
             arcade.draw_lrbt_rectangle_filled(
                 bar_x + 2, bar_x + 2 + fill_w, bar_y + 2, bar_y + bar_h - 2, PALETTE["red_dim"]

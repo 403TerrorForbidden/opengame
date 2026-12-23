@@ -1,6 +1,6 @@
-"""
-Машинописная строка действия TypewriterActionItem: строка-кнопка на листе папки.
-"""
+"""Интерактивная строка-запись в стиле Papers, Please: разлинованная строка или карточка."""
+
+from __future__ import annotations
 
 try:
     import arcade
@@ -8,11 +8,15 @@ except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
 from ui.crisp_text import CrispText, measure_text_width
-from ui.widgets.palette import FONT_MONO, PALETTE
+from ui.widgets.palette import FONT_BOOK, FONT_MONO, PALETTE
 
 
 class TypewriterActionItem:
-    """Машинописная строка действия на листе папки: без коробки-кнопки, с подчёркиванием или штампом опасности."""
+    """Строка действия на бумаге.
+
+    В режиме ``flat_row=True`` рисуется как чистая разлинованная строка без
+    четырёхсторонней рамки (подходит для списков в папке, талоне и блокноте).
+    """
 
     def __init__(
         self,
@@ -24,7 +28,7 @@ class TypewriterActionItem:
         action_id: str,
         danger: bool = False,
         font_size: int = 12,
-        font_name: tuple = FONT_MONO,
+        font_name: tuple = FONT_BOOK,
         align: str = "left",
         bold: bool = False,
         enabled: bool = True,
@@ -32,6 +36,8 @@ class TypewriterActionItem:
         selected: bool = False,
         text_color: tuple | None = None,
         tooltip_text: str = "",
+        flat_row: bool = False,
+        badge_color: tuple | None = None,
     ):
         self.x = round(x)
         self.y = round(y)
@@ -47,13 +53,15 @@ class TypewriterActionItem:
         self.align = align
         self.bold = bool(bold or self.danger)
         self.font_name = font_name
-        self.font_size = max(12, int(font_size))
+        self.font_size = max(10, int(font_size))
         self.full_label = str(label or "")
         self.tooltip_text = str(tooltip_text or "")
+        self.flat_row = bool(flat_row)
         self.base_color = text_color or (PALETTE["stamp_red"] if self.danger else PALETTE["ink"])
-        self.disabled_color = (146, 132, 106)
+        self.disabled_color = PALETTE["ink_muted"]
+        self._badge_color = badge_color
 
-        pad_x = 12 if self.danger else 14
+        pad_x = 12
         if align == "center":
             tx = round(self.x + self.w / 2)
             ax = "center"
@@ -79,8 +87,8 @@ class TypewriterActionItem:
             self.badge,
             round(self.x + self.w - 10),
             ty,
-            PALETTE["stamp_red"],
-            12,
+            self._badge_color or (PALETTE["stamp_red"] if self.danger else PALETTE["ink_soft"]),
+            10,
             anchor_x="right",
             anchor_y="center",
             bold=True,
@@ -89,14 +97,13 @@ class TypewriterActionItem:
         self.lbl = self.text_obj
         self.badge_lbl = self.badge_obj
 
-    def _compute_label_width(self, pad_x: int | None = None) -> int:
-        px = (12 if self.danger else 14) if pad_x is None else pad_x
+    def _compute_label_width(self, pad_x: int = 12) -> int:
         badge_w = (
-            measure_text_width(self.badge, FONT_MONO, 12, bold=True) + 18.0 if self.badge else 8.0
+            measure_text_width(self.badge, FONT_MONO, 10, bold=True) + 18.0 if self.badge else 8.0
         )
         if self.align == "center":
-            return max(40, int(self.w - 2 * px - (badge_w if self.badge else 0)))
-        return max(40, int(self.w - px - 10 - badge_w))
+            return max(28, int(self.w - 2 * pad_x - (badge_w if self.badge else 0)))
+        return max(28, int(self.w - pad_x - 8 - badge_w))
 
     @property
     def was_clipped(self) -> bool:
@@ -128,6 +135,7 @@ class TypewriterActionItem:
         self.badge = new_badge
         self.badge_obj.text = self.badge
         if color is not None:
+            self._badge_color = color
             self.badge_obj.color = color
         self.text_obj.width = self._compute_label_width()
         self.text_obj.text = self.full_label
@@ -144,7 +152,7 @@ class TypewriterActionItem:
         self.x = round(x)
         self.y = round(y)
         ty = round(self.y + self.h / 2)
-        pad_x = 12 if self.danger else 14
+        pad_x = 12
         self.text_obj.x = (
             round(self.x + self.w / 2) if self.align == "center" else round(self.x + pad_x)
         )
@@ -166,64 +174,64 @@ class TypewriterActionItem:
         )
 
     def draw(self) -> None:
-        if not self.visible:
+        if not self.visible or arcade is None:
             return
         bx, by, bw, bh = self.x, self.y, self.w, self.h
 
-        if not self.enabled:
-            self.text_obj.color = (164, 118, 108) if self.danger else self.disabled_color
-            if self.danger:
-                arcade.draw_lrbt_rectangle_outline(
-                    bx, bx + bw, by + 1, by + bh - 1, (164, 118, 108, 150), 1
-                )
-            self.text_obj.draw()
-            if self.badge:
-                self.badge_obj.draw()
-            return
-
-        if self.selected:
-            arcade.draw_lrbt_rectangle_filled(
-                bx, bx + bw, by + 1, by + bh - 1, (*PALETTE["paper_dark"], 180)
-            )
-            arcade.draw_line(bx + 2, by + 3, bx + 2, by + bh - 3, PALETTE["stamp_red"], 3)
-
-        if self.danger:
-            if self.hovered:
+        if self.flat_row:
+            if self.selected:
                 arcade.draw_lrbt_rectangle_filled(
-                    bx, bx + bw, by + 1, by + bh - 1, (158, 34, 28, 32)
+                    bx, bx + bw, by + 1, by + bh - 1, (*PALETTE["paper_dark"], 185)
                 )
-            stamp_col = PALETTE["stamp_red"]
-            arcade.draw_lrbt_rectangle_outline(bx, bx + bw, by + 1, by + bh - 1, stamp_col, 2)
-            arcade.draw_lrbt_rectangle_outline(
-                bx + 2, bx + bw - 2, by + 3, by + bh - 3, (*stamp_col, 155), 1
+                arcade.draw_line(bx + 2, by + 4, bx + 2, by + bh - 4, PALETTE["stamp_red"], 3)
+            elif self.hovered and self.enabled:
+                arcade.draw_lrbt_rectangle_filled(
+                    bx, bx + bw, by + 1, by + bh - 1, (*PALETTE["paper_dark"], 115)
+                )
+            elif self.danger and self.enabled:
+                arcade.draw_lrbt_rectangle_filled(
+                    bx, bx + bw, by + 1, by + bh - 1, (238, 222, 206, 95)
+                )
+            arcade.draw_line(bx + 4, by, bx + bw - 4, by, (*PALETTE["paper_rule"], 165), 1)
+        elif not self.enabled:
+            arcade.draw_lrbt_rectangle_filled(
+                bx, bx + bw, by + 1, by + bh - 1, (*PALETTE["paper_aged"], 145)
             )
-            self.text_obj.color = stamp_col
-        elif self.hovered:
-            arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, (176, 152, 108, 72))
-            self.text_obj.color = PALETTE["red_dim"]
-            tw = min(float(bw - 18), max(40.0, self.text_obj.measure_pixel_width()))
-            if self.align == "center":
-                ux0 = round(bx + bw / 2 - tw / 2)
-                ux1 = round(bx + bw / 2 + tw / 2)
-            else:
-                ux0 = bx + 14
-                ux1 = round(ux0 + tw)
-            arcade.draw_line(ux0, by + 3, ux1, by + 3, PALETTE["stamp_red"], 2)
+            arcade.draw_lrbt_rectangle_outline(
+                bx, bx + bw, by + 1, by + bh - 1, (*PALETTE["paper_rule"], 150), 1
+            )
         else:
-            self.text_obj.color = self.base_color
+            if self.selected:
+                fill = (*PALETTE["paper_dark"], 235)
+                brd = PALETTE["stamp_red"] if self.danger else PALETTE["folder_dark"]
+            elif self.danger:
+                fill = (242, 224, 214, 235) if self.hovered else (238, 226, 206, 195)
+                brd = PALETTE["stamp_red"]
+            elif self.hovered:
+                fill = (*PALETTE["paper_dark"], 205)
+                brd = PALETTE["folder_dark"]
+            else:
+                fill = (*PALETTE["paper_soft"], 220)
+                brd = (*PALETTE["paper_rule"], 205)
+            arcade.draw_lrbt_rectangle_filled(bx, bx + bw, by + 1, by + bh - 1, fill)
+            arcade.draw_lrbt_rectangle_outline(bx, bx + bw, by + 1, by + bh - 1, brd, 1)
+            if self.selected:
+                arcade.draw_line(bx + 2, by + 3, bx + 2, by + bh - 3, PALETTE["stamp_red"], 3)
 
-        if self.hovered and not self.danger and self.align == "left":
-            arcade.draw_triangle_filled(
-                bx + 4,
-                by + bh // 2 + 4,
-                bx + 4,
-                by + bh // 2 - 4,
-                bx + 10,
-                by + bh // 2,
-                PALETTE["stamp_red"],
+        if not self.enabled:
+            self.text_obj.color = (156, 118, 108) if self.danger else self.disabled_color
+            self.badge_obj.color = self.disabled_color
+        else:
+            if self.danger:
+                self.text_obj.color = PALETTE["stamp_red"]
+            elif self.hovered:
+                self.text_obj.color = PALETTE["red_dim"]
+            else:
+                self.text_obj.color = self.base_color
+            self.badge_obj.color = self._badge_color or (
+                PALETTE["stamp_red"] if self.danger else PALETTE["ink_soft"]
             )
 
         self.text_obj.draw()
         if self.badge:
-            self.badge_obj.color = PALETTE["stamp_red"] if self.hovered else PALETTE["red_dim"]
             self.badge_obj.draw()

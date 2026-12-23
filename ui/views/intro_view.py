@@ -1,9 +1,13 @@
+"""Сюжетная заставка: 4 слайда с плавным появлением и спокойной типографикой."""
+
+from __future__ import annotations
+
 import arcade
 
 from core.audio_manager import AudioManager
+from data.config_loader import get_game_config, get_ui_layout_section
 from ui.crisp_text import warm_objects
 from ui.texture_loader import TextureLoader
-from data.config_loader import get_game_config, get_ui_layout_section
 from ui.widgets import FONT_BODY, FONT_HEADER, FONT_MONO, PALETTE, CrispText, UIButton
 
 SCREEN_WIDTH = 1280
@@ -13,32 +17,32 @@ INTRO_SLIDES = [
     {
         "file": "desk_ready/intro_1.png",
         "fallback": "raw_props/intro_1.jpg",
-        "title": "ОКТЯБРЬ 1986 ГОДА. СОВХОЗ «ЗАРЯ-12»",
+        "title": "Октябрь 1986 года · Совхоз «Заря-12»",
         "text": "Затяжные дожди размыли единственную гать до райцентра.\nОтдалённый таёжный посёлок оказался отрезан от большой земли.",
     },
     {
         "file": "desk_ready/intro_2.png",
         "fallback": "raw_props/intro_2.jpg",
-        "title": "ПРОПАВШИЙ УЧАСТКОВЫЙ",
+        "title": "Пропавший участковый",
         "text": "Три дня назад лейтенант Пётр Громов ушёл в ночной обход и не вернулся.\nМестные прячут глаза, но вполголоса твердят о зловещей старой мельнице.",
     },
     {
         "file": "desk_ready/intro_3.png",
         "fallback": "raw_props/intro_3.jpg",
-        "title": "ПЕПЕЛ ПЕРВОГО ХЛЕБА",
+        "title": "Пепел Первого Хлеба",
         "text": "Каждую ночь над тайгой поднимается горький сладковатый дым.\nТрое сектантов готовят древний обряд — пока их печь не разгорелась в полную силу.",
     },
     {
         "file": "desk_ready/intro_4.png",
         "fallback": "raw_props/intro_4.jpg",
-        "title": "ДЕЛО № 14/86 ПРИНЯТО К ПРОИЗВОДСТВУ",
+        "title": "Дело № 14/86 принято к производству",
         "text": "На столе лежит табельный наган, потёртый журнал и обрывок рапорта Громова.\nРаспознайте трёх сектантов и завоюйте доверие села, пока обряд не достиг 100%.",
     },
 ]
 
 
 class IntroCutsceneView(arcade.View):
-    """Сюжетная заставка: 4 слайда без устаревшего упоминания о 5 сутках."""
+    """Вступительная сцена: свободный кадр, чистая карточка текста и точки прогресса."""
 
     def __init__(self, loader: TextureLoader, audio: AudioManager, on_finish):
         super().__init__()
@@ -54,13 +58,19 @@ class IntroCutsceneView(arcade.View):
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
         self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
         lay = get_ui_layout_section("intro")
-        tp = lay.get("text_panel_rect", [140, 68, self.screen_w - 280, 150])
-        self.text_panel_rect = (int(tp[0]), int(tp[1]), int(tp[2]), int(tp[3]))
-        t_pos = lay.get("title_pos", [self.screen_w // 2, 192])
-        b_pos = lay.get("text_pos", [self.screen_w // 2, 162])
-        h_pos = lay.get("hint_pos", [self.screen_w // 2, 32])
-        sb = lay.get("skip_btn", [self.screen_w - 195, self.screen_h - 56, 170, 36])
 
+        tp_cfg = lay.get("text_panel_rect")
+        if isinstance(tp_cfg, (list, tuple)) and len(tp_cfg) == 4 and self.screen_w == 1280:
+            pw = min(1000, max(560, int(tp_cfg[2])))
+            ph = max(148, int(tp_cfg[3]))
+            px = (self.screen_w - pw) // 2
+            self.text_panel_rect = (px, 68, pw, ph)
+        else:
+            pw = min(1000, max(560, self.screen_w - 240))
+            px = (self.screen_w - pw) // 2
+            self.text_panel_rect = (px, 68, pw, 152)
+
+        px, py, pw, ph = self.text_panel_rect
         self.audio.play_once("intro_sad", volume=0.55)
 
         self.bg_list = arcade.SpriteList()
@@ -68,22 +78,23 @@ class IntroCutsceneView(arcade.View):
 
         self.title_txt = CrispText(
             "",
-            int(t_pos[0]),
-            int(t_pos[1]),
+            px + pw // 2,
+            py + ph - 32,
             PALETTE["amber_dial"],
-            19,
-            width=max(400, self.text_panel_rect[2] - 40),
+            18,
+            width=max(400, pw - 56),
             anchor_x="center",
+            anchor_y="center",
             bold=True,
             font_name=FONT_HEADER,
         )
         self.body_txt = CrispText(
             "",
-            int(b_pos[0]),
-            int(b_pos[1]),
+            px + pw // 2,
+            py + ph - 60,
             PALETTE["paper"],
             15,
-            width=max(400, self.text_panel_rect[2] - 60),
+            width=max(400, pw - 72),
             multiline=True,
             max_lines=3,
             anchor_x="center",
@@ -92,23 +103,25 @@ class IntroCutsceneView(arcade.View):
             font_name=FONT_BODY,
         )
         self.hint_txt = CrispText(
-            "Кликните мышью или нажмите ПРОБЕЛ для следующего кадра...",
-            int(h_pos[0]),
-            int(h_pos[1]),
+            "Клик или ПРОБЕЛ — следующий кадр",
+            self.screen_w // 2,
+            32,
             PALETTE["paper_dark"],
             12,
             anchor_x="center",
+            anchor_y="center",
             font_name=FONT_MONO,
         )
         self.skip_btn = UIButton(
-            int(sb[0]),
-            int(sb[1]),
-            int(sb[2]),
-            int(sb[3]),
-            "Пропустить >>",
+            self.screen_w - 188,
+            self.screen_h - 56,
+            160,
+            36,
+            "Пропустить",
             "skip",
             bg_color=PALETTE["bakelite"],
-            hover_color=PALETTE["panel_dark"],
+            hover_color=PALETTE["bakelite_hi"],
+            border_color=PALETTE["slate_border"],
             text_color=PALETTE["paper"],
             font_size=12,
             font_name=FONT_HEADER,
@@ -138,7 +151,7 @@ class IntroCutsceneView(arcade.View):
         self.bg_list.clear()
         self.bg_sprite = None
         slide = INTRO_SLIDES[idx]
-        self.title_txt.text = f"[{idx + 1}/{len(INTRO_SLIDES)}]  {slide['title']}"
+        self.title_txt.text = slide["title"]
         self.body_txt.text = slide["text"]
         self._try_bind_slide_texture()
 
@@ -175,6 +188,17 @@ class IntroCutsceneView(arcade.View):
         elif key in (arcade.key.SPACE, arcade.key.ENTER, arcade.key.RIGHT):
             self.on_mouse_press(0, 0, arcade.MOUSE_BUTTON_LEFT, 0)
 
+    def _draw_slide_dots(self, cx: float, y: float, alpha: int) -> None:
+        n = len(INTRO_SLIDES)
+        spacing = 18
+        start_x = cx - spacing * (n - 1) * 0.5
+        for i in range(n):
+            dx = start_x + i * spacing
+            if i == self.slide_idx:
+                arcade.draw_circle_filled(dx, y, 4.5, (*PALETTE["amber_dial"], alpha))
+            else:
+                arcade.draw_circle_outline(dx, y, 3.5, (*PALETTE["paper_dark"], min(170, alpha)), 1)
+
     def on_draw(self) -> None:
         self.clear()
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (14, 11, 9))
@@ -184,13 +208,14 @@ class IntroCutsceneView(arcade.View):
 
         a = int(self.alpha)
         px, py, pw, ph = self.text_panel_rect
-        arcade.draw_lrbt_rectangle_filled(px, px + pw, py, py + ph, (14, 11, 9, min(232, a)))
-        arcade.draw_lrbt_rectangle_outline(px, px + pw, py, py + ph, (165, 130, 80, a), 2)
+        arcade.draw_lrbt_rectangle_filled(px, px + pw, py, py + ph, (14, 11, 9, min(228, a)))
+        arcade.draw_lrbt_rectangle_outline(px, px + pw, py, py + ph, (*PALETTE["gold"], min(195, a)), 1)
 
         self.title_txt.color = (*PALETTE["amber_dial"], a)
         self.body_txt.color = (*PALETTE["paper"], a)
         self.title_txt.draw()
         self.body_txt.draw()
+        self._draw_slide_dots(px + pw // 2, py + 18, a)
 
         self.hint_txt.draw()
         self.skip_btn.draw()

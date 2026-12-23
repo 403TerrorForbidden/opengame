@@ -19,7 +19,7 @@ from data.case_instruction import (
 )
 from ui.crisp_text import estimate_line_step, wrap_text_by_pixel_width
 from ui.kit import ModalFrame
-from ui.layout import Rect
+from ui.layout import Rect, split_h
 from ui.widgets import (
     FONT_MONO,
     PALETTE,
@@ -73,21 +73,23 @@ class CaseInstructionOverlay:
             font_name=FONT_MONO,
         )
         nav_y = content.y + 12
+        nav_rect = Rect(content.x + 18, nav_y, max(320, content.w - 36), 32)
+        prev_r, next_r, page_r = split_h(nav_rect, [130, 130, -1], gap=24)
         self.prev_btn = UIButton(
-            content.x + 18,
-            nav_y,
-            130,
-            32,
+            prev_r.x,
+            prev_r.y,
+            prev_r.w,
+            prev_r.h,
             "Назад",
             "instruction_prev",
             font_size=12,
             font_name=FONT_MONO,
         )
         self.next_btn = UIButton(
-            content.x + 158,
-            nav_y,
-            130,
-            32,
+            next_r.x,
+            next_r.y,
+            next_r.w,
+            next_r.h,
             "Далее",
             "instruction_next",
             font_size=12,
@@ -95,13 +97,14 @@ class CaseInstructionOverlay:
         )
         self.page_lbl = CrispText(
             "",
-            content.x + 340,
+            page_r.cx,
             nav_y + 16,
             PALETTE["ink_soft"],
             12,
-            width=220,
+            width=max(80, int(page_r.w)),
             anchor_x="center",
             anchor_y="center",
+            align="center",
             font_name=FONT_MONO,
         )
         self.stamp_tex = self._load_stamp()
@@ -170,6 +173,7 @@ class CaseInstructionOverlay:
                 chunks = paginate_text(
                     paragraph.text,
                     max_lines_per_page=max_lines,
+                    preserve_sentences=False,
                     wrap_fn=lambda block: wrap_text_by_pixel_width(
                         block,
                         max_width=self._text_rect.w,

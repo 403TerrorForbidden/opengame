@@ -256,7 +256,7 @@ class StartMenuView(arcade.View):
 
         for line in self.grif_lines:
             line.draw()
-        arcade.draw_line(m + 34, h - m - 200, m + 216, h - m - 200, PALETTE["paper_rule"], 1)
+        arcade.draw_line(m + 34, h - m - 236, m + 216, h - m - 236, PALETTE["paper_rule"], 1)
 
         self.title.draw()
         self.title_line.draw()
@@ -279,7 +279,7 @@ class StartMenuView(arcade.View):
             self.stamp_date.draw()
 
         self.epigraph.draw()
-        arcade.draw_line(140, 114, w - 140, 114, PALETTE["paper_rule"], 1)
+        arcade.draw_line(140, 120, w - 140, 120, PALETTE["paper_rule"], 1)
         self.footer.draw()
         self.info_text.draw()
 

@@ -60,6 +60,35 @@ def test_pixel_wrap_splits_overlong_words_without_losing_text():
     assert all(measure_text_width(line, font_size=14) <= 42 for line in lines)
 
 
+def test_pixel_wrap_rebalances_single_word_orphan():
+    text = "Первая завершённая фраза. Вторая завершённая фраза. Третья завершённая фраза."
+
+    lines = wrap_text_by_pixel_width(text, max_width=664, font_size=14)
+
+    assert len(lines) == 2
+    assert len(lines[-1].split()) >= 2
+    assert " ".join(lines) == text
+
+
+def test_filled_pagination_avoids_nearly_empty_pages():
+    text = (
+        "Это довольно длинная фраза, которая должна переноситься по нормальной ширине "
+        "диалогового окна, а не обрезаться на полуслове и не оставлять одно слово на отдельной "
+        "строке. Ещё одна фраза для проверки."
+    )
+
+    pages = paginate_text(
+        text,
+        max_lines_per_page=3,
+        preserve_sentences=False,
+        wrap_fn=lambda block: wrap_text_by_pixel_width(block, max_width=260, font_size=14),
+    )
+
+    assert len(pages) == 3
+    assert all(2 <= len(page.splitlines()) <= 3 for page in pages)
+    assert " ".join(" ".join(pages).split()) == " ".join(text.split())
+
+
 def test_gender_form_uses_character_gender():
     male = _character("male", "Мужчина", "M")
     female = _character("female", "Женщина", "F")

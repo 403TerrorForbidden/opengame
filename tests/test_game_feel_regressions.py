@@ -110,6 +110,43 @@ def test_report_update_reveals_each_character():
         assert revealed == [1, 2]
 
 
+def test_start_menu_text_blocks_have_readable_gaps():
+    with _headless_ui():
+        from ui.views.start_menu_view import StartMenuView
+
+        view = StartMenuView(None, None, None)
+
+        def vertical_bounds(text):
+            width = text.measure_rendered_width_exact()
+            height = text.measure_rendered_height_exact()
+            _left, bottom = text._anchor_left_bottom(width, height)
+            return bottom, bottom + height
+
+        banner_title = vertical_bounds(view.banner_title)
+        banner_sub = vertical_bounds(view.banner_sub)
+        assert banner_sub[1] <= banner_title[0] - 4
+
+        title = vertical_bounds(view.title)
+        title_line = vertical_bounds(view.title_line)
+        assert title_line[1] <= title[0] - 8
+
+        grif = [vertical_bounds(line) for line in view.grif_lines]
+        for upper, lower in zip(grif, grif[1:]):
+            assert lower[1] <= upper[0] - 4
+
+
+def test_report_sections_use_their_own_text_width():
+    with _headless_ui():
+        from core.entities import GameState
+        from ui.views.morning_report_view import MorningReportView
+
+        audio = SimpleNamespace(play_music=lambda *_args, **_kwargs: None)
+        view = MorningReportView(GameState(), audio, lambda: None, None)
+
+        assert view.findings_txt.width == view.findings_box[2] - 48
+        assert view.note_txt.width == view.note_box[2] - 48
+
+
 def test_revolver_has_subtle_idle_tremor():
     with _headless_ui():
         from ui.effects import FirstPersonRevolverEffect
@@ -177,3 +214,79 @@ def test_hayloft_bed_moan_types_moves_and_draws():
 
         view.on_draw()
         assert drawn == ["moan"]
+
+
+def test_revolver_slot_hides_sprite_and_restores_on_put_away():
+    with _headless_ui():
+        from ui.duty_desk_scene import DutyDeskScene, _REVOLVER_SLOT_OUTLINE_COLOR
+
+        class Loader:
+            def __init__(self):
+                self.colors = []
+
+            def request_contour_highlight_texture(self, _tex, _key, color, width):
+                self.colors.append(color)
+                return True
+
+            def get_cached_contour(self, _key, color, width):
+                return object()
+
+        scene = DutyDeskScene.__new__(DutyDeskScene)
+        gun = SimpleNamespace(
+            visible=True,
+            texture=object(),
+            center_x=100.0,
+            center_y=200.0,
+            scale_x=1.0,
+            scale_y=1.0,
+            angle=0.0,
+        )
+        outline = SimpleNamespace(
+            visible=False,
+            texture=None,
+            center_x=0.0,
+            center_y=0.0,
+            scale_x=1.0,
+            scale_y=1.0,
+            angle=0.0,
+        )
+        scene._revolver_sprites = [gun]
+        scene._revolver_slot_outlines = [outline]
+        scene._revolver_drawn = False
+        scene.loader = Loader()
+        scene.hovered_prop = "gun"
+        scene.hovered_sprite = gun
+
+        scene.set_revolver_drawn(True)
+
+        assert gun.visible is False
+        assert outline.visible is True
+        assert scene.loader.colors == [_REVOLVER_SLOT_OUTLINE_COLOR]
+        assert scene.hovered_prop is None
+
+        scene.set_revolver_drawn(False)
+
+        assert gun.visible is True
+        assert outline.visible is False
+
+
+def test_put_away_revolver_clears_hand_message():
+    with _headless_ui():
+        from ui.views.duty_view import DutyView
+
+        events = []
+        view = DutyView.__new__(DutyView)
+        view.hud = SimpleNamespace(
+            shoot_btn=SimpleNamespace(visible=True),
+            clear_toast=lambda: events.append("clear"),
+            set_hovered_desk_label=lambda text: events.append(text),
+            show_toast=lambda text: events.append(text),
+        )
+        view.scene = SimpleNamespace(set_revolver_drawn=lambda drawn: events.append(drawn))
+        view.audio = SimpleNamespace(play_sfx=lambda *_args, **_kwargs: None)
+        view._set_camera_to_desk = lambda value: events.append(value)
+
+        view._on_toggle_revolver(SimpleNamespace(payload={"drawn": False}))
+
+        assert events == [False, "clear", ""]
+        assert view.hud.shoot_btn.visible is False

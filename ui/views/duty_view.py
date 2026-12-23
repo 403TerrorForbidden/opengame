@@ -371,7 +371,6 @@ class DutyView(arcade.View):
         if self.drawer.is_open:
             self.drawer.rebuild_clues()
             self.state.unseen_clues_count = 0
-            self.drawer.tab_btn.set_badge("")
         self.audio.play_sfx("drawer", volume=0.5)
 
     def _set_camera_to_desk(self, to_desk: bool) -> None:

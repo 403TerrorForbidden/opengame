@@ -133,18 +133,6 @@ def _build_warm_specs() -> list[dict]:
                 "font_name": FONT_HEADER,
                 "color": PALETTE["paper"],
             },
-            {
-                "text": "Улики [E]",
-                "font_size": 12,
-                "font_name": FONT_HEADER,
-                "color": PALETTE["amber_dial"],
-            },
-            {
-                "text": "Закрыть [E]",
-                "font_size": 12,
-                "font_name": FONT_HEADER,
-                "color": PALETTE["amber_dial"],
-            },
         ]
     )
     return specs

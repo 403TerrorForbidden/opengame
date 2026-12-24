@@ -1806,8 +1806,9 @@ class OverhaulGameTests(unittest.TestCase):
                 stub.load_texture = lambda *_a, **_kw: _DummyTex()
                 stub.key = types.SimpleNamespace(
                     ESCAPE=1, SPACE=2, ENTER=3, RIGHT=4, UP=5, DOWN=6,
-                    W=7, S=8, KEY_1=9, KEY_2=10, KEY_3=11, N=12, M=13, T=14,
+                    W=7, S=8, KEY_1=9, KEY_2=10, KEY_3=11, N=12, M=13, T=14, Z=15,
                 )
+                stub.MOUSE_BUTTON_RIGHT = 4
                 for fn_name in (
                     "draw_lrbt_rectangle_filled", "draw_lrbt_rectangle_outline",
                     "draw_line", "draw_circle_filled", "draw_circle_outline",
@@ -1832,7 +1833,12 @@ class OverhaulGameTests(unittest.TestCase):
                 if mod_name.startswith("ui."):
                     sys.modules.pop(mod_name, None)
 
-            from ui.overlays import DayPhoneOverlay, NotebookOverlay, RadioSwitchboardOverlay
+            from ui.overlays import (
+                DayPhoneOverlay,
+                MapOverlay,
+                NotebookOverlay,
+                RadioSwitchboardOverlay,
+            )
             from ui.views.court_view import CourtView
             from ui.views.duty_view import DutyView
             from ui.views.evening_view import EveningView
@@ -1914,17 +1920,26 @@ class OverhaulGameTests(unittest.TestCase):
             self.assertTrue(ev._confirm_raid)
             self.assertIn("Рискованный выезд", ev.status_text.text)
 
-            # DutyView hotkeys N/M/T and window_knock
+            # DutyView hotkeys N/M/Z/T and right-click revolver
             dv = DutyView(self.bus, self.state, self.repo, _Loader(), audio, self.flow, self.inter, self.desk)
             dv.on_show_view()
             self.inter.call_resident_to_window(cult_leader.char_id)
             self.assertIn("window_knock", sfx_played)
-            dv.on_key_press(sys.modules["arcade"].key.N, 0)
+            dv.on_key_press(sys.modules["arcade"].key.Z, 0)
             self.assertIsInstance(dv.active_overlay, NotebookOverlay)
-            dv.on_key_press(sys.modules["arcade"].key.ESCAPE, 0)
+            dv.on_key_press(sys.modules["arcade"].key.Z, 0)
+            self.assertIsNone(dv.active_overlay)
             dv.on_key_press(sys.modules["arcade"].key.M, 0)
-            self.assertIsNotNone(dv.active_overlay)
-            dv.on_key_press(sys.modules["arcade"].key.ESCAPE, 0)
+            self.assertIsInstance(dv.active_overlay, MapOverlay)
+            self.state.revolver_drawn = False
+            dv.on_mouse_press(0, 0, sys.modules["arcade"].MOUSE_BUTTON_RIGHT, 0)
+            self.assertFalse(self.state.revolver_drawn)
+            dv.on_key_press(sys.modules["arcade"].key.M, 0)
+            self.assertIsNone(dv.active_overlay)
+            dv.on_mouse_press(0, 0, sys.modules["arcade"].MOUSE_BUTTON_RIGHT, 0)
+            self.assertTrue(self.state.revolver_drawn)
+            dv.on_mouse_press(0, 0, sys.modules["arcade"].MOUSE_BUTTON_RIGHT, 0)
+            self.assertFalse(self.state.revolver_drawn)
             dv.on_key_press(sys.modules["arcade"].key.T, 0)
             self.assertIsInstance(dv.active_overlay, DayPhoneOverlay)
             dv.on_hide_view()

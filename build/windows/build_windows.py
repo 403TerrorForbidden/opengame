@@ -104,7 +104,7 @@ def main() -> int:
         shutil.rmtree("dist")
 
     cmd = [sys.executable, "-m", "nuitka", *build_args(onefile=ns.onefile, console=ns.console)]
-    print(">", " ".join(cmd))
+    print("Starting Nuitka build")
     result = subprocess.run(cmd)
     if result.returncode != 0:
         return result.returncode

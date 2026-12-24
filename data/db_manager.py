@@ -1,5 +1,8 @@
 import json
+import os
 import sqlite3
+import tempfile
+from contextlib import closing
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -8,15 +11,47 @@ from core.entities import (
     AnonymousNote,
     Character,
     Clue,
+    DetectiveAgent,
     DialogueChoice,
     DialogueTurn,
-    DetectiveAgent,
     GameState,
     Lead,
     Sighting,
     StatementFact,
     WindowIncident,
 )
+
+
+def migrate_legacy_database(source_path: Path, destination_path: Path) -> bool:
+    """Copy a prior install's SQLite database into the per-user data directory."""
+    source = Path(source_path)
+    destination = Path(destination_path)
+    if destination.exists() or not source.is_file():
+        return False
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        prefix=f".{destination.name}.",
+        suffix=".tmp",
+        dir=destination.parent,
+        delete=False,
+    ) as temp_file:
+        temp_path = Path(temp_file.name)
+
+    try:
+        with (
+            closing(sqlite3.connect(str(source))) as source_conn,
+            closing(sqlite3.connect(str(temp_path))) as destination_conn,
+        ):
+            source_conn.backup(destination_conn)
+        if destination.exists():
+            temp_path.unlink(missing_ok=True)
+            return False
+        os.replace(temp_path, destination)
+    except Exception:
+        temp_path.unlink(missing_ok=True)
+        raise
+    return True
 
 
 class DatabaseManager:

@@ -1,10 +1,12 @@
-name: Build Detective Game (Nuitka Standalone)
+name: Build Detective Game (Nuitka + Inno Setup)
 
 on:
-  workflow_dispatch: # Запуск вручную кнопкой во вкладке Actions
+  workflow_dispatch:
   push:
+    branches:
+      - "copilot/nuitka-windows-installer"
     tags:
-      - "v*"         # Автосборка и публикация релиза при теге (например, v0.1.0)
+      - "v*"
 
 permissions:
   contents: write
@@ -39,49 +41,34 @@ jobs:
           pip install -r requirements.txt
           pip install nuitka ordered-set
 
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
       - name: Compile standalone folder with Nuitka
         run: |
-          python -m nuitka `
-            --standalone `
-            --windows-console-mode=disable `
-            --assume-yes-for-downloads `
-            --lto=no `
-            --include-data-dir=assets=assets `
-            --include-package=arcade `
-            --include-package=pyglet `
-            --include-package-data=arcade `
-            --include-package-data=pyglet `
-            --include-package=resvg_py `
-            --noinclude-data-files=assets/clean_photo/* `
-            --noinclude-data-files=assets/raw_photo/* `
-            --noinclude-data-files=assets/raw_props/* `
-            --noinclude-data-files=assets/back/* `
-            --nofollow-import-to=dev_tools `
-            --nofollow-import-to=tests `
-            --nofollow-import-to=numpy.tests `
-            --nofollow-import-to=numpy.testing `
-            --nofollow-import-to=numpy.f2py `
-            --nofollow-import-to=numpy.distutils `
-            --output-dir=dist `
-            --output-filename=DetectiveGame.exe `
-            main.py
+          python build/windows/build_windows.py --clean
 
       - name: Rename dist folder for clean archive
-        run: Rename-Item -Path "dist\main.dist" -NewName "DetectiveGame"
+        run: Rename-Item -Path "dist\DetectiveGame.dist" -NewName "DetectiveGame"
 
-      - name: Upload standalone folder to Artifacts
+      - name: Build setup.exe installer
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+            /DSourceDir="$PWD\dist\DetectiveGame" `
+            /DOutputDir="$PWD\dist" `
+            /DAppVersion="1.0.4" `
+            build\windows\installer.iss
+
+      - name: Upload setup.exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: DetectiveGame-Windows-Standalone
-          path: dist/DetectiveGame/
+          name: DetectiveGame-Windows-Setup
+          path: dist/setup.exe
+          if-no-files-found: error
           compression-level: 6
-
-      - name: Pack zip for GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: Compress-Archive -Path "dist\DetectiveGame" -DestinationPath "dist\DetectiveGame-Windows.zip" -Force
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/DetectiveGame-Windows.zip
+          files: dist/setup.exe

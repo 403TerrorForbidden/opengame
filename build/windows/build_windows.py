@@ -43,7 +43,7 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
     args = [
         "--assume-yes-for-downloads",
         "--lto=no",  # LTO сильно удлиняет сборку без заметного выигрыша
-        f"--output-dir=dist",
+        "--output-dir=dist",
         f"--output-filename={EXE_NAME}.exe",
         # Данные игры
         "--include-data-dir=assets=assets",
@@ -68,8 +68,8 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
         # Метаданные продукта
         "--company-name=Zarya-12",
         f"--product-name={EXE_NAME}",
-        "--file-version=1.0.0.0",
-        "--product-version=1.0.0.0",
+        "--file-version=1.0.4.0",
+        "--product-version=1.0.4.0",
         "--file-description=Свидетели Колобка — Совхоз «Заря-12» (1986)",
     ]
     for pattern in ASSET_EXCLUDES:

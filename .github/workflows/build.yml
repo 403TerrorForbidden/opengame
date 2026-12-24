@@ -49,7 +49,7 @@ jobs:
           python build/windows/build_windows.py --clean
 
       - name: Rename dist folder for clean archive
-        run: Rename-Item -Path "dist\DetectiveGame.dist" -NewName "DetectiveGame"
+        run: Rename-Item -Path "dist\main.dist" -NewName "DetectiveGame"
 
       - name: Build setup.exe installer
         run: |

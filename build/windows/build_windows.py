@@ -12,7 +12,8 @@
   игра падает на поиске встроенных ресурсов);
 - метаданные продукта и (опционально) иконка, если build/windows/icon.ico есть.
 
-Готовый результат: dist/DetectiveGame/ (запуск DetectiveGame.exe).
+Nuitka outputs dist/main.dist/; the CI/local installer packaging step renames it
+to dist/DetectiveGame/ (launch DetectiveGame.exe).
 """
 
 from __future__ import annotations
@@ -109,9 +110,9 @@ def main() -> int:
     if result.returncode != 0:
         return result.returncode
 
-    dist_name = f"{EXE_NAME}.dist" if not ns.onefile else f"{EXE_NAME}.exe"
+    dist_name = "main.dist" if not ns.onefile else f"{EXE_NAME}.exe"
     dist_path = REPO_ROOT / "dist" / dist_name
-    print(f"\nГотово: {dist_path}")
+    print(f"\nBuild completed: {dist_path}")
     return 0
 
 

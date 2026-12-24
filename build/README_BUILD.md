@@ -13,7 +13,7 @@ Workflow `.github/workflows/build.yml`:
 ```powershell
 pip install -r requirements.txt nuitka ordered-set
 build\windows\build_windows.bat
-Rename-Item -Path "dist\DetectiveGame.dist" -NewName "DetectiveGame"
+Rename-Item -Path "dist\main.dist" -NewName "DetectiveGame"
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
   /DSourceDir="$PWD\dist\DetectiveGame" `
   /DOutputDir="$PWD\dist" `

@@ -383,6 +383,45 @@ class DutyView(arcade.View):
             self.state.unseen_clues_count = 0
         self.audio.play_sfx("drawer", volume=0.5)
 
+    def _toggle_overlay(self, overlay: str) -> None:
+        if self.active_overlay is self._overlay_cache.get(overlay):
+            self.active_overlay = None
+            self.hud.tooltip.clear()
+            return
+        if self.hud.clue_picker_open:
+            self.hud.clue_picker_open = False
+        self.desk_ctrl.on_desk_prop_clicked(overlay)
+
+    def _handle_overlay_hotkey(self, key: int) -> bool:
+        key_map = getattr(arcade.key, "M", None)
+        key_notebook = getattr(arcade.key, "Z", None)
+        if key_map is not None and key == key_map:
+            self._toggle_overlay("map")
+            return True
+        if key_notebook is not None and key == key_notebook:
+            self._toggle_overlay("notebook")
+            return True
+        return False
+
+    def _handle_revolver_mouse_press(self, button: int) -> bool:
+        right_button = getattr(arcade, "MOUSE_BUTTON_RIGHT", None)
+        if right_button is None or button != right_button:
+            return False
+        if not self.active_overlay and not self.hud.clue_picker_open:
+            self.desk_ctrl.on_desk_prop_clicked("revolver")
+        return True
+
+    def _handle_legacy_overlay_hotkey(self, key: int) -> None:
+        key_notebook = getattr(arcade.key, "N", None)
+        key_phone = getattr(arcade.key, "T", None)
+        key_drawer = getattr(arcade.key, "E", None)
+        if key_notebook is not None and key == key_notebook:
+            self.desk_ctrl.on_desk_prop_clicked("notebook")
+        elif key_phone is not None and key == key_phone:
+            self.desk_ctrl.on_desk_prop_clicked("phone")
+        elif key_drawer is not None and key == key_drawer:
+            self._toggle_drawer()
+
     def _set_camera_to_desk(self, to_desk: bool) -> None:
         self.looking_at_desk = to_desk
         self.target_cam_y = self.scene.desk_offset_y if to_desk else 0.0
@@ -506,7 +545,7 @@ class DutyView(arcade.View):
         self.hud.on_mouse_motion(x, y, self.looking_at_desk)
 
     def on_mouse_press(self, x: float, y: float, button: int, modifiers: int) -> None:
-        if not self._built:
+        if not self._built or self._handle_revolver_mouse_press(button):
             return
         if self.active_overlay:
             self._handle_overlay_press(x, y, button)
@@ -746,6 +785,8 @@ class DutyView(arcade.View):
                 self.hud.clue_picker_open = False
             elif self.drawer.is_open and not self.looking_at_desk:
                 self.drawer.toggle()
+        elif self._handle_overlay_hotkey(key):
+            return
         elif key == arcade.key.KEY_1 and not self.looking_at_desk and not self.active_overlay:
             self.hud.set_active_tab("ask")
         elif key == arcade.key.KEY_2 and not self.looking_at_desk and not self.active_overlay:
@@ -763,18 +804,7 @@ class DutyView(arcade.View):
         elif key in (arcade.key.UP, arcade.key.W) and not self.active_overlay:
             self._set_camera_to_desk(False)
         elif not self.active_overlay and not self.hud.clue_picker_open:
-            k_n = getattr(arcade.key, "N", None)
-            k_m = getattr(arcade.key, "M", None)
-            k_t = getattr(arcade.key, "T", None)
-            k_e = getattr(arcade.key, "E", None)
-            if k_n is not None and key == k_n:
-                self.desk_ctrl.on_desk_prop_clicked("notebook")
-            elif k_m is not None and key == k_m:
-                self.desk_ctrl.on_desk_prop_clicked("map")
-            elif k_t is not None and key == k_t:
-                self.desk_ctrl.on_desk_prop_clicked("phone")
-            elif k_e is not None and key == k_e:
-                self._toggle_drawer()
+            self._handle_legacy_overlay_hotkey(key)
 
     def on_draw(self) -> None:
         if not self._built:

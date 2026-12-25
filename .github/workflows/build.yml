@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "copilot/nuitka-windows-installer"
+      - "copilot/first-bread-installer-branding"
     tags:
       - "v*"
 
@@ -56,7 +57,7 @@ jobs:
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
             /DSourceDir="$PWD\dist\DetectiveGame" `
             /DOutputDir="$PWD\dist" `
-            /DAppVersion="1.0.4" `
+            /DAppVersion="1.0.5" `
             build\windows\installer.iss
 
       - name: Upload setup.exe artifact

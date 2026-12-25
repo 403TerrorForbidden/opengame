@@ -11,13 +11,13 @@ from core.audio_manager import AudioManager
 from core.entities import GameState
 from core.event_bus import EventBus
 from core.logging_config import get_logger
+from core.user_paths import get_user_data_dir
 from data.asset_loader import AsyncAssetLoader
 from data.config_loader import get_game_config
-from data.db_manager import DatabaseManager
+from data.db_manager import DatabaseManager, migrate_legacy_database
 from data.repositories import SceneRepository
 from ui.audio_backend import use_arcade_audio
 from ui.texture_loader import TextureLoader
-from ui.warm import WarmCoordinator
 from ui.views.court_view import CourtView
 from ui.views.duty_view import DutyView
 from ui.views.evening_view import EveningView
@@ -25,6 +25,7 @@ from ui.views.intro_view import IntroCutsceneView
 from ui.views.loading_view import LoadingView
 from ui.views.menu_and_ending_view import EndingView, StartMenuView
 from ui.views.morning_report_view import MorningReportView
+from ui.warm import WarmCoordinator
 from ui.widgets import register_soviet_fonts
 
 _SCREEN_CFG = get_game_config().get("screen", {})
@@ -56,7 +57,10 @@ class DetectiveGameWindow(arcade.Window):
         self.repo = SceneRepository(self.root_dir)
         register_soviet_fonts(self.repo.get_font_dir())
 
-        self.db = DatabaseManager(self.root_dir / "data" / "game.db")
+        user_data_dir = get_user_data_dir()
+        database_path = user_data_dir / "game.db"
+        migrate_legacy_database(self.root_dir / "data" / "game.db", database_path)
+        self.db = DatabaseManager(database_path)
         self.asset_source = AsyncAssetLoader(self.repo.asset_dir)
         self.loader = TextureLoader(self.asset_source)
         # ЕДИНАЯ СИСТЕМА ПРОГРЕВА: один владелец всех прогревочных задач.

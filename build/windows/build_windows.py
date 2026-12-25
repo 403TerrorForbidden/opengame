@@ -12,7 +12,8 @@
   игра падает на поиске встроенных ресурсов);
 - метаданные продукта и (опционально) иконка, если build/windows/icon.ico есть.
 
-Готовый результат: dist/DetectiveGame/ (запуск DetectiveGame.exe).
+Nuitka outputs dist/main.dist/; the CI/local installer packaging step renames it
+to dist/DetectiveGame/ (launch DetectiveGame.exe).
 """
 
 from __future__ import annotations
@@ -43,7 +44,7 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
     args = [
         "--assume-yes-for-downloads",
         "--lto=no",  # LTO сильно удлиняет сборку без заметного выигрыша
-        f"--output-dir=dist",
+        "--output-dir=dist",
         f"--output-filename={EXE_NAME}.exe",
         # Данные игры
         "--include-data-dir=assets=assets",
@@ -68,8 +69,8 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
         # Метаданные продукта
         "--company-name=Zarya-12",
         f"--product-name={EXE_NAME}",
-        "--file-version=1.0.0.0",
-        "--product-version=1.0.0.0",
+        "--file-version=1.0.4.0",
+        "--product-version=1.0.4.0",
         "--file-description=Свидетели Колобка — Совхоз «Заря-12» (1986)",
     ]
     for pattern in ASSET_EXCLUDES:
@@ -104,14 +105,14 @@ def main() -> int:
         shutil.rmtree("dist")
 
     cmd = [sys.executable, "-m", "nuitka", *build_args(onefile=ns.onefile, console=ns.console)]
-    print(">", " ".join(cmd))
+    print("Starting Nuitka build")
     result = subprocess.run(cmd)
     if result.returncode != 0:
         return result.returncode
 
-    dist_name = f"{EXE_NAME}.dist" if not ns.onefile else f"{EXE_NAME}.exe"
+    dist_name = "main.dist" if not ns.onefile else f"{EXE_NAME}.exe"
     dist_path = REPO_ROOT / "dist" / dist_name
-    print(f"\nГотово: {dist_path}")
+    print(f"\nBuild completed: {dist_path}")
     return 0
 
 

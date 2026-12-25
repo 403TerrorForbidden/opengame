@@ -1,10 +1,17 @@
-import arcade
+"""Сцена дежурного окна и оперстола с альфа-контурной подсветкой и аккуратными ярлыками предметов."""
+
+from __future__ import annotations
+
 from collections.abc import Callable
 
-from ui.texture_loader import TextureLoader
+import arcade
+
 from core.content.config_defaults import DEFAULT_DESK_LAYOUT
 from data.config_loader import get_game_config, resolve_desk_prop_path
 from data.repositories import SceneRepository
+from ui.crisp_text import CrispText
+from ui.texture_loader import TextureLoader
+from ui.widgets.palette import FONT_BOOK, PALETTE
 
 _SCR = get_game_config().get("screen", {})
 SCREEN_WIDTH = int(_SCR.get("width", 1280))
@@ -12,10 +19,26 @@ SCREEN_HEIGHT = int(_SCR.get("height", 720))
 
 _HOVER_OUTLINE_COLOR = (232, 178, 84, 235)
 _HOVER_OUTLINE_WIDTH = 4
+_REVOLVER_SLOT_OUTLINE_COLOR = (*PALETTE["warn_amber"], 220)
+_REVOLVER_SLOT_OUTLINE_WIDTH = 3
+_GUN_PROP_NAMES = {"revolver", "gun"}
+
+_PROP_DISPLAY_NAMES = {
+    "phone": "Телефон · Вызов [T]",
+    "notebook": "Дело № 14/86 [N]",
+    "book": "Дело № 14/86 [N]",
+    "map": "Карта посёлка [M]",
+    "map_final": "Карта посёлка [M]",
+    "revolver": "Табельный наган",
+    "gun": "Табельный наган",
+    "bullets": "Патроны",
+    "ammo": "Патроны",
+    "anonymous_note": "Записка",
+}
 
 
 class DutyDeskScene:
-    """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола (с альфа-контурной подсветкой)."""
+    """Управляет спрайтами окошка, анимацией выезда жителя и предметами стола."""
 
     def __init__(
         self,
@@ -29,7 +52,6 @@ class DutyDeskScene:
         self.win_cfg = repo.get_window_layout()
         raw_desk = dict(repo.get_desk_layout() or DEFAULT_DESK_LAYOUT)
 
-        # Убираем дефолтные ключи-дубликаты (desk_bg, notebook, revolver), если в JSON заданы свои (desk, book, gun)
         aliases = {
             "desk_bg": "desk",
             "notebook": "book",
@@ -58,6 +80,9 @@ class DutyDeskScene:
         self.desk_sprites = arcade.SpriteList()
         self.interactive_props: list[tuple[str, arcade.Sprite]] = []
         self.note_sprite: arcade.Sprite | None = None
+        self._revolver_sprites: list[arcade.Sprite] = []
+        self._revolver_slot_outlines = arcade.SpriteList()
+        self._revolver_drawn = False
 
         self._bullets_count = max(0, int(initial_bullets))
         self._bullets_sprite: arcade.Sprite | None = None
@@ -83,6 +108,17 @@ class DutyDeskScene:
         self._hover_outline_list = arcade.SpriteList()
         self._hover_outline_sprite = arcade.Sprite(blank_tex)
         self._hover_outline_list.append(self._hover_outline_sprite)
+        self._hover_tag_txt = CrispText(
+            "",
+            0,
+            0,
+            PALETTE["ink"],
+            12,
+            anchor_x="center",
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_BOOK,
+        )
 
         self._ready = False
         self._warm_steps: list[Callable[[], None]] = [
@@ -162,11 +198,9 @@ class DutyDeskScene:
         desk_meta = getattr(self, "desk_cfg", {}).get("_meta", {})
         dz = desk_meta.get("drawer_handle_zone", [1150.0, 1300.0, 220.0, 440.0])
         sb = desk_meta.get("bullet_safe_bounds", [26.0, 1140.0, 72.0, 570.0])
-        # Зона ручки выдвижного ящика справа
         reserved = list(occupied) + [(float(dz[0]), float(dz[1]), float(dz[2]), float(dz[3]))]
 
         candidates: list[tuple[float, float]] = [(pref_x, pref_y)]
-        # Сетка свободных мест на поверхности стола (без перекрытия предметов и ящика)
         raw_cands = desk_meta.get("bullet_candidates")
         if isinstance(raw_cands, list) and raw_cands:
             for pair in raw_cands:
@@ -188,7 +222,6 @@ class DutyDeskScene:
             if not self._overlaps_any(cx_c, cy_c, hw, hh, reserved, margin=18.0):
                 return cx_c, cy_c
 
-        # Запасной поиск без строгого поля отступа
         for cx, cy in candidates:
             cx_c = max(min_x, min(max_x, cx))
             cy_c = max(min_y, min(max_y, cy))
@@ -228,6 +261,56 @@ class DutyDeskScene:
     def _warm_hover_outlines(self) -> None:
         for name, sp in self.interactive_props:
             self._warm_hover_outline(name, sp)
+
+    @staticmethod
+    def _is_revolver_prop(name: str) -> bool:
+        return name.lower() in _GUN_PROP_NAMES
+
+    def _sync_revolver_slot_outlines(self) -> None:
+        for sp, outline in zip(self._revolver_sprites, self._revolver_slot_outlines):
+            sp.visible = not self._revolver_drawn
+            if not self._revolver_drawn:
+                outline.visible = False
+                continue
+            if sp.texture is None:
+                outline.visible = False
+                continue
+            cache_id = f"desk:revolver_slot:{id(sp)}"
+            self.loader.request_contour_highlight_texture(
+                sp.texture,
+                cache_id,
+                color=_REVOLVER_SLOT_OUTLINE_COLOR,
+                width=_REVOLVER_SLOT_OUTLINE_WIDTH,
+            )
+            outline_tex = self.loader.get_cached_contour(
+                cache_id,
+                color=_REVOLVER_SLOT_OUTLINE_COLOR,
+                width=_REVOLVER_SLOT_OUTLINE_WIDTH,
+            )
+            if outline_tex is None:
+                outline.visible = False
+                continue
+            outline.texture = outline_tex
+            outline.center_x = sp.center_x
+            outline.center_y = sp.center_y
+            outline.scale_x = sp.scale_x
+            outline.scale_y = sp.scale_y
+            outline.angle = sp.angle
+            outline.visible = True
+
+    def set_revolver_drawn(self, drawn: bool) -> None:
+        drawn = bool(drawn)
+        if self._revolver_drawn == drawn:
+            return
+        self._revolver_drawn = drawn
+        if (
+            drawn
+            and self.hovered_prop is not None
+            and self._is_revolver_prop(self.hovered_prop)
+        ):
+            self.hovered_prop = None
+            self.hovered_sprite = None
+        self._sync_revolver_slot_outlines()
 
     def _setup_desk(self) -> None:
         def _z_key(kv):
@@ -286,6 +369,11 @@ class DutyDeskScene:
             )
             sp.scale_y = float(cfg.get("scale_y", base_scale))
             sp.angle = float(cfg.get("angle", 0.0))
+            if self._is_revolver_prop(name):
+                self._revolver_sprites.append(sp)
+                slot_outline = arcade.Sprite(sp.texture)
+                slot_outline.visible = False
+                self._revolver_slot_outlines.append(slot_outline)
             self.desk_sprites.append(sp)
             if "desk" not in key_l:
                 self.interactive_props.append((name, sp))
@@ -293,7 +381,6 @@ class DutyDeskScene:
                 hh = sp.height * 0.5
                 occupied_screen_boxes.append((sx - hw, sx + hw, sy - hh, sy + hh))
 
-        # Патроны размещаем гарантированно на свободном участке стола, не перекрывая револьвер и папки
         for name, cfg in deferred_bullets:
             rel_file = cfg.get("file", "")
             tex = self._resolve_prop_texture(
@@ -313,8 +400,9 @@ class DutyDeskScene:
             self._bullets_sprite = sp
             self.interactive_props.append((name, sp))
 
+        self._sync_revolver_slot_outlines()
+
     def sync_note_prop(self, has_note: bool) -> None:
-        """Квадратик сложенной записки на столе: появляется, только если записка пришла."""
         if not self._ready:
             return
         if has_note and self.note_sprite is None:
@@ -404,9 +492,6 @@ class DutyDeskScene:
     def update(self, dt: float) -> None:
         if not self._ready:
             return
-        # Клампим dt: после любого подлагивания (декод текстуры, GC, ОС) кадр приходит
-        # с большим dt, и без клампа exp-лерп даёт min(1.0, dt*7.5)=1.0 — персонаж
-        # мгновенно телепортируется к цели (выглядит как «спавн без выезда»).
         dt = min(dt, 1 / 30.0)
         diff = self.visitor_goal_y - self.visitor_cur_y
         if abs(diff) > 0.5:
@@ -439,6 +524,8 @@ class DutyDeskScene:
     def draw(self) -> None:
         if not self._ready:
             return
+        if self._revolver_drawn:
+            self._sync_revolver_slot_outlines()
         arcade.draw_lrbt_rectangle_filled(
             -60, SCREEN_WIDTH + 60, -1500, SCREEN_HEIGHT + 200, (24, 19, 15)
         )
@@ -447,26 +534,48 @@ class DutyDeskScene:
         self.char_sprites.draw()
         self.window_sprites.draw()
         self.desk_sprites.draw()
+        self._revolver_slot_outlines.draw()
         if self.hovered_sprite is not None and self.hovered_prop is not None:
             sp = self.hovered_sprite
-            outline_cache_id = self._outline_cache_id(self.hovered_prop, sp)
-            self.loader.request_contour_highlight_texture(
-                sp.texture,
-                outline_cache_id,
-                color=_HOVER_OUTLINE_COLOR,
-                width=_HOVER_OUTLINE_WIDTH,
+            slot_hover = self._revolver_drawn and self._is_revolver_prop(self.hovered_prop)
+            if not slot_hover:
+                outline_cache_id = self._outline_cache_id(self.hovered_prop, sp)
+                self.loader.request_contour_highlight_texture(
+                    sp.texture,
+                    outline_cache_id,
+                    color=_HOVER_OUTLINE_COLOR,
+                    width=_HOVER_OUTLINE_WIDTH,
+                )
+                outline_tex = self.loader.get_cached_contour(
+                    outline_cache_id,
+                    color=_HOVER_OUTLINE_COLOR,
+                    width=_HOVER_OUTLINE_WIDTH,
+                )
+                if outline_tex is not None:
+                    hl = self._hover_outline_sprite
+                    hl.texture = outline_tex
+                    hl.center_x = sp.center_x
+                    hl.center_y = sp.center_y
+                    hl.scale_x = sp.scale_x
+                    hl.scale_y = sp.scale_y
+                    hl.angle = sp.angle
+                    self._hover_outline_list.draw()
+
+            # Аккуратная бумажная бирка над предметом стола при наведении
+            tag = (
+                "Положить наган"
+                if slot_hover
+                else _PROP_DISPLAY_NAMES.get(self.hovered_prop.lower(), "")
             )
-            outline_tex = self.loader.get_cached_contour(
-                outline_cache_id,
-                color=_HOVER_OUTLINE_COLOR,
-                width=_HOVER_OUTLINE_WIDTH,
-            )
-            if outline_tex is not None:
-                hl = self._hover_outline_sprite
-                hl.texture = outline_tex
-                hl.center_x = sp.center_x
-                hl.center_y = sp.center_y
-                hl.scale_x = sp.scale_x
-                hl.scale_y = sp.scale_y
-                hl.angle = sp.angle
-                self._hover_outline_list.draw()
+            if tag:
+                self._hover_tag_txt.text = tag
+                tw = max(120, int(self._hover_tag_txt.measure_pixel_width()) + 24)
+                th = 24
+                tx = max(tw // 2 + 12, min(SCREEN_WIDTH - tw // 2 - 12, round(sp.center_x)))
+                ty = round(sp.top + 18)
+                arcade.draw_lrbt_rectangle_filled(
+                    tx - tw // 2, tx + tw // 2, ty - th // 2, ty + th // 2, (*PALETTE["paper_soft"], 248)
+                )
+                self._hover_tag_txt.x = tx
+                self._hover_tag_txt.y = ty
+                self._hover_tag_txt.draw()

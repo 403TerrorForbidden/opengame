@@ -46,6 +46,8 @@ class TextureLoader:
         self._gpu_done: set[str] = set()
         self._outline_futures: dict[str, Future] = {}
         self._paper_futures: dict[str, Future] = {}
+        self._asset_futures: dict[str, Future] = {}
+        self._court_futures: dict[str, Future] = {}
         self._gpu_warm_queue: deque[arcade.Texture] = deque()
         self._gpu_warm_queued: set[int] = set()
 
@@ -94,30 +96,77 @@ class TextureLoader:
     def poll_ready(self) -> tuple[int, int]:
         return self.source.poll_ready()
 
-    def warm_procedural_textures(self) -> int:
-        """Фоново прогревает тяжёлые процедурные текстуры, чтобы первый кадр не подвисал.
+    def _submit_image_warm(self, key: str, fn, args) -> bool:
+        if key in self._textures or key in self._paper_futures:
+            return False
+        self._paper_futures[key] = self.source.submit(fn, *args)
+        return True
 
-        Помимо базового набора греются ключи РОВНО тех размеров, которые
-        запрашивают вьюхи (ending/start_menu/raid/court): прогрев с другим
-        размером не попадает в кэш по ключу, и вьюха генерирует текстуру
-        заново уже в кадре (50-150 мс на каждую смену сцены).
-        """
+    def _request_procedural_getter(self, fn, args) -> bool:
+        name = getattr(fn, "__name__", "")
+        if name == "get_soviet_paper_texture":
+            width, height = self._int_dim(args[0]), self._int_dim(args[1])
+            tone = args[2] if len(args) > 2 else "paper"
+            return self._submit_image_warm(
+                f"proc_paper_v2:{width}x{height}:{tone}",
+                proc.build_soviet_paper_image,
+                (width, height, tone),
+            )
+        if name == "get_oak_desk_texture":
+            width, height = self._int_dim(args[0]), self._int_dim(args[1])
+            return self._submit_image_warm(
+                f"proc_oak:{width}x{height}", proc.build_oak_desk_image, (width, height)
+            )
+        if name == "get_baize_texture":
+            width, height = self._int_dim(args[0]), self._int_dim(args[1])
+            return self._submit_image_warm(
+                f"proc_baize:{width}x{height}", proc.build_baize_image, (width, height)
+            )
+        if name == "get_lamp_vignette_texture":
+            width, height = self._int_dim(args[0]), self._int_dim(args[1])
+            return self._submit_image_warm(
+                f"proc_lamp_v2:{width}x{height}",
+                proc.build_lamp_vignette_image,
+                (width, height),
+            )
+        if name == "get_gunsmoke_puff_texture":
+            size = self._int_dim(args[0])
+            return self._submit_image_warm(
+                f"proc_gunsmoke:{size}", proc.build_gunsmoke_puff_image, (size,)
+            )
+        svg_jobs = {
+            "get_svg_soviet_emblem": ("svg_emblem", proc.SVG_SOVIET_EMBLEM),
+            "get_svg_wax_seal": ("svg_seal", proc.SVG_WAX_SEAL),
+        }
+        if name in svg_jobs:
+            prefix, xml = svg_jobs[name]
+            size = self._int_dim(args[0])
+            return self._submit_image_warm(
+                f"{prefix}:{size}", proc.render_svg_image, (xml, size, size)
+            )
+        if name == "get_svg_divider":
+            width, height = self._int_dim(args[0]), self._int_dim(args[1])
+            return self._submit_image_warm(
+                f"svg_div:{width}:{height}",
+                proc.render_svg_image,
+                (proc.SVG_DIVIDER, width, height),
+            )
+        return False
+
+    def warm_procedural_textures(self) -> int:
+        """Фоново генерирует PIL-образы; Arcade-текстуры создаются в drain_deferred."""
         jobs = [
             (self.get_soviet_paper_texture, (920, 580, "paper")),
             (self.get_oak_desk_texture, (1280, 720)),
             (self.get_baize_texture, (1280, 240)),
             (self.get_lamp_vignette_texture, (1280, 720)),
             (self.get_gunsmoke_puff_texture, (128,)),
-            (self.get_svg_soviet_emblem, (96,)),
-            (self.get_svg_wax_seal, (132,)),
-            (self.get_svg_divider, (560, 24)),
+            (self.get_svg_soviet_emblem, (68,)),
+            (self.get_svg_wax_seal, (124,)),
+            (self.get_svg_divider, (520, 20)),
         ]
         jobs.extend(self._view_exact_warm_jobs())
-        count = 0
-        for fn, args in jobs:
-            self.source.submit(self._safe_warm, fn, args)
-            count += 1
-        return count
+        return sum(1 for fn, args in jobs if self._request_procedural_getter(fn, args))
 
     def _view_exact_warm_jobs(self) -> list[tuple]:
         """Ключи текстур с размерами, которые вьюхи реально запрашивают.
@@ -134,6 +183,7 @@ class TextureLoader:
         jobs: list[tuple] = []
         try:
             from data.config_loader import get_game_config, get_ui_layout_section
+            from ui.layout import centered_rect, split_v
 
             scr = get_game_config().get("screen", {})
             w = int(scr.get("width", 1280))
@@ -146,24 +196,36 @@ class TextureLoader:
                 jobs.append(
                     (self.get_soviet_paper_texture, (w - margin * 2, h - margin * 2, "paper"))
                 )
-            # бумага morning_report: paper_rect из layout (ширина/высота листа)
-            mr = get_ui_layout_section("morning_report").get(
-                "paper_rect", [155, 274, w - 310, 322]
-            )
-            jobs.append((self.get_soviet_paper_texture, (int(mr[2]), int(mr[3]), "paper")))
-            # бумага raid_view: paper_rect из layout, высота минус 30
-            pr = get_ui_layout_section("raid").get("paper_rect", [0, 0, 560, 380])
+            # morning_report строит лист из frame/split_v, а не напрямую из paper_rect.
+            frame = centered_rect(w, h, 960, 660, margin_x=40, margin_y=24)
+            report_r = split_v(frame, [48, -1, 96, 146, 44], gap=12)[1]
             jobs.append(
                 (
                     self.get_soviet_paper_texture,
-                    (int(pr[2]), max(200, int(pr[3]) - 30), "paper"),
+                    (max(1, round(report_r.w)), max(1, round(report_r.h)), "paper"),
                 )
             )
-            # сургуч/эмблема/разделитель в размерах ending_view (106/76/560x22);
-            # размеры start_menu (132/96/560x24) уже греются в базовом наборе.
-            jobs.append((self.get_svg_wax_seal, (106,)))
-            jobs.append((self.get_svg_soviet_emblem, (76,)))
-            jobs.append((self.get_svg_divider, (560, 22)))
+            # raid_view центрирует лист 548 px и запрашивает бумагу на 20 px ниже.
+            pr = get_ui_layout_section("raid").get("paper_rect", [0, 0, 560, 380])
+            if (
+                isinstance(pr, (list, tuple))
+                and len(pr) == 4
+                and w == 1280
+                and h == 720
+            ):
+                sheet = centered_rect(
+                    w, h, min(880, int(pr[2])), 548, margin_x=40, margin_y=76, offset_y=-6
+                )
+            else:
+                sheet = centered_rect(w, h, 880, 548, margin_x=40, margin_y=76, offset_y=-6)
+            jobs.append(
+                (
+                    self.get_soviet_paper_texture,
+                    (int(sheet.w), max(200, int(sheet.h) - 20), "paper"),
+                )
+            )
+            # Печать ending_view; размеры start_menu уже греются в базовом наборе.
+            jobs.append((self.get_svg_wax_seal, (102,)))
         except Exception as exc:
             logger.warning("view-exact warm jobs: %s", exc)
         return jobs
@@ -176,13 +238,18 @@ class TextureLoader:
             logger.warning("warm procedural '%s': %s", getattr(fn, "__name__", fn), exc)
 
     # ------------------------------------------------- процедурный СССР-антураж
+    @staticmethod
+    def _int_dim(value: int | float, minimum: int = 1) -> int:
+        return max(minimum, int(round(value)))
+
     def get_soviet_paper_texture(
         self, width: int = 920, height: int = 580, tone: str = "paper"
     ) -> arcade.Texture:
-        key = f"proc_paper_v2:{width}x{height}:{tone}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_paper_v2:{w}x{h}:{tone}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_soviet_paper_image(width, height, tone))
+        tex = self._pil_to_texture(proc.build_soviet_paper_image(w, h, tone))
         self._remember(key, tex)
         return tex
 
@@ -193,11 +260,12 @@ class TextureLoader:
         Пока бумага не готова, get_cached_soviet_paper_texture() возвращает None и вьюха
         спокойно рисует досье-панель без подложки.
         """
-        key = f"proc_paper_v2:{width}x{height}:{tone}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_paper_v2:{w}x{h}:{tone}"
         if key in self._textures or key in self._paper_futures:
             return False
         self._paper_futures[key] = self.source.submit(
-            proc.build_soviet_paper_image, width, height, tone
+            proc.build_soviet_paper_image, w, h, tone
         )
         return True
 
@@ -205,29 +273,33 @@ class TextureLoader:
         self, width: int, height: int, tone: str = "paper"
     ) -> arcade.Texture | None:
         """Возвращает только уже готовую бумагу, без генерации в кадре."""
-        return self._textures.get(f"proc_paper_v2:{width}x{height}:{tone}")
+        w, h = self._int_dim(width), self._int_dim(height)
+        return self._textures.get(f"proc_paper_v2:{w}x{h}:{tone}")
 
     def get_oak_desk_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
-        key = f"proc_oak:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_oak:{w}x{h}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_oak_desk_image(width, height))
+        tex = self._pil_to_texture(proc.build_oak_desk_image(w, h))
         self._remember(key, tex)
         return tex
 
     def get_baize_texture(self, width: int = 1280, height: int = 240) -> arcade.Texture:
-        key = f"proc_baize:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_baize:{w}x{h}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_baize_image(width, height))
+        tex = self._pil_to_texture(proc.build_baize_image(w, h))
         self._remember(key, tex)
         return tex
 
     def get_lamp_vignette_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
-        key = f"proc_lamp_v2:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_lamp_v2:{w}x{h}"
         if key in self._textures:
             return self._textures[key]
-        tex = self._pil_to_texture(proc.build_lamp_vignette_image(width, height))
+        tex = self._pil_to_texture(proc.build_lamp_vignette_image(w, h))
         self._remember(key, tex)
         return tex
 
@@ -240,11 +312,12 @@ class TextureLoader:
         и вьюха спокойно рисует кадр без затемнения по краям — вместо синхронной
         генерации 1280x720 в конструкторе (бывший фриз перехода в Совет/вечер/рейд).
         """
-        key = f"proc_lamp_v2:{width}x{height}"
+        w, h = self._int_dim(width), self._int_dim(height)
+        key = f"proc_lamp_v2:{w}x{h}"
         if key in self._textures or key in self._paper_futures:
             return False
         self._paper_futures[key] = self.source.submit(
-            proc.build_lamp_vignette_image, width, height
+            proc.build_lamp_vignette_image, w, h
         )
         return True
 
@@ -252,7 +325,8 @@ class TextureLoader:
         self, width: int, height: int
     ) -> arcade.Texture | None:
         """Возвращает только уже готовую виньетку, без генерации в кадре."""
-        return self._textures.get(f"proc_lamp_v2:{width}x{height}")
+        w, h = self._int_dim(width), self._int_dim(height)
+        return self._textures.get(f"proc_lamp_v2:{w}x{h}")
 
     # ------------------------------------------------- векторная графика
     def _svg_to_texture(
@@ -260,7 +334,7 @@ class TextureLoader:
     ) -> arcade.Texture | None:
         if key in self._textures:
             return self._textures[key]
-        img = proc.render_svg_image(svg_xml, out_w, out_h)
+        img = proc.render_svg_image(svg_xml, self._int_dim(out_w), self._int_dim(out_h))
         if img is None:
             return None
         tex = self._pil_to_texture(img)
@@ -269,39 +343,64 @@ class TextureLoader:
 
     def get_svg_soviet_emblem(self, size: int = 96) -> arcade.Texture | None:
         """Векторная гербовая эмблема дела МВД / Сельсовета 1986 года."""
-        return self._svg_to_texture(f"svg_emblem:{size}", proc.SVG_SOVIET_EMBLEM, size, size)
+        s = self._int_dim(size)
+        return self._svg_to_texture(f"svg_emblem:{s}", proc.SVG_SOVIET_EMBLEM, s, s)
 
     def get_svg_wax_seal(self, size: int = 132) -> arcade.Texture | None:
         """Круглый казённый штемпель сельсовета / РОВД с зубчатой кромкой."""
-        return self._svg_to_texture(f"svg_seal:{size}", proc.SVG_WAX_SEAL, size, size)
+        s = self._int_dim(size)
+        return self._svg_to_texture(f"svg_seal:{s}", proc.SVG_WAX_SEAL, s, s)
 
     def get_svg_divider(self, width: int = 560, height: int = 24) -> arcade.Texture | None:
         """Архивный линейный разделитель со звездой по центру."""
-        return self._svg_to_texture(f"svg_div:{width}x{height}", proc.SVG_DIVIDER, width, height)
+        w, h = self._int_dim(width), self._int_dim(height)
+        return self._svg_to_texture(f"svg_div:{w}x{h}", proc.SVG_DIVIDER, w, h)
 
     # --------------------------------------------------------------- прогрев
     def materialize_step(self, max_items: int = 6) -> tuple[int, int]:
         """Пошагово декодирует готовые байты в arcade.Texture (CPU-этап прогрева)."""
-        keys = [
+        poll = getattr(self.source, "poll_ready", None)
+        if poll is not None:
+            poll()
+        keys_fn = getattr(self.source, "asset_keys", None)
+        if keys_fn is not None:
+            asset_keys = set(keys_fn())
+        else:
+            asset_keys = set(getattr(self.source, "_futures", {}))
+        ready = self.source.items_ready() if hasattr(self.source, "items_ready") else {}
+        futures = getattr(self.source, "_futures", {})
+        missing_fn = getattr(self.source, "is_missing", None)
+
+        def resolved(key: str) -> bool:
+            return (
+                key in self._textures
+                or key in self._tex_missing
+                or (missing_fn is not None and missing_fn(key))
+            )
+
+        for key in asset_keys:
+            fut = futures.get(key)
+            if not resolved(key) and fut is not None and fut.done() and not ready.get(key):
+                self._tex_missing.add(key)
+
+        pending = [
             key
-            for key in self.source.items_ready()
-            if key not in self._textures and key not in self._tex_missing
+            for key in asset_keys
+            if not resolved(key) and ready.get(key)
         ]
-        done = len(self._textures)
-        total = done + len(keys)
-        for key in keys[:max_items]:
-            raw = self.source.raw_buffer(key)
+        for key in pending[:max_items]:
+            raw = ready.get(key)
+            if raw is None and hasattr(self.source, "raw_buffer"):
+                raw = self.source.raw_buffer(key)
             try:
                 tex = self._decode_asset_texture(raw, key)
-                # _remember сам ставит мелкие в очередь прогрева (allow_big=False):
-                # массовая заливка крупных в атлас недопустима.
                 self._remember(key, tex)
-                done += 1
             except Exception as exc:
                 logger.warning("materialize '%s': %s", key, exc)
                 self._tex_missing.add(key)
-                total -= 1
-        return done, max(total, done)
+
+        done = sum(1 for key in asset_keys if resolved(key))
+        return done, len(asset_keys)
 
     @staticmethod
     def _default_atlas():
@@ -457,7 +556,7 @@ class TextureLoader:
         flip_x: bool = False,
         brightness: float = 1.0,
     ) -> arcade.Texture | None:
-        cache_key = f"court:{char_id}:{crop_bottom:.2f}:{flip_x}:{brightness:.2f}"
+        cache_key = self._court_cache_key(char_id, crop_bottom, flip_x, brightness)
         if cache_key in self._textures:
             return self._textures[cache_key]
 
@@ -478,6 +577,22 @@ class TextureLoader:
                 return tex
         return None
 
+    @staticmethod
+    def _court_cache_key(char_id: str, crop_bottom: float, flip_x: bool, brightness: float) -> str:
+        return f"court:{char_id}:{crop_bottom:.2f}:{flip_x}:{brightness:.2f}"
+
+    def _read_court_image(
+        self, char_id: str, crop_bottom: float, flip_x: bool, brightness: float
+    ):
+        for folder in ("game_ready", "game_ready_recolored"):
+            path = self.source.resolve_path(folder) / char_id / "neutral.png"
+            if not path.exists():
+                continue
+            image = self.source.read_image(path)
+            if image is not None:
+                return proc.process_portrait_image(image, crop_bottom, flip_x, brightness)
+        return None
+
     def preload_court_textures(self, char_ids: set[str], layout: dict) -> int:
         if not layout:
             return 0
@@ -491,27 +606,51 @@ class TextureLoader:
             crop = float(cfg.get("crop_bottom", 0.0))
             flip = bool(cfg.get("flip_x", False))
             bright = float(cfg.get("brightness", 1.0))
-            self.source.submit(self._prepare_court_tex, name, crop, flip, bright)
+            cache_key = self._court_cache_key(name, crop, flip, bright)
+            if cache_key in self._textures or cache_key in self._court_futures:
+                continue
+            self._court_futures[cache_key] = self.source.submit(
+                self._read_court_image, name, crop, flip, bright
+            )
             count += 1
         return count
 
-    def _prepare_court_tex(
-        self, char_id: str, crop_bottom: float, flip_x: bool, brightness: float
-    ) -> None:
+    def _read_asset_image(self, rel_key: str):
+        get_raw = getattr(self.source, "get_raw", None)
+        if get_raw is None:
+            return None
+        raw = get_raw(rel_key)
+        if not raw:
+            return None
+        if Image is None:
+            return raw
         try:
-            tex = self.get_court_character_texture(char_id, crop_bottom, flip_x, brightness)
-            if tex is not None:
-                self.queue_gpu_warm(tex)
+            with Image.open(io.BytesIO(raw)) as image:
+                return image.convert("RGBA")
+        except Exception:
+            return None
+
+    def request_asset_warm(self, rel_key: str) -> bool:
+        is_missing = getattr(self.source, "is_missing", None)
+        if (
+            rel_key in self._textures
+            or rel_key in self._tex_missing
+            or rel_key in self._asset_futures
+            or (is_missing is not None and is_missing(rel_key))
+        ):
+            return False
+        source_future = getattr(self.source, "_futures", {}).get(rel_key)
+        if source_future is not None and not source_future.done():
+            return False
+        try:
+            self._asset_futures[rel_key] = self.source.submit(self._read_asset_image, rel_key)
+            return True
         except Exception as exc:
-            logger.warning("court tex '%s': %s", char_id, exc)
+            logger.warning("warm asset '%s': %s", rel_key, exc)
+            return False
 
     def warm_character_emotions(self, char_id: str) -> int:
-        """Ставит в фоновый пул декодирование и прогрев ВСЕХ эмоций персонажа.
-
-        Вызывается при появлении посетителя: смены эмоции в диалоге больше не
-        декодируют PNG и не заливают атлас в кадре.
-        Возвращает число поставленных в очередь файлов.
-        """
+        """Ставит фоновое декодирование всех эмоций без работы с Arcade в потоке."""
         if not char_id:
             return 0
         count = 0
@@ -522,21 +661,11 @@ class TextureLoader:
                     continue
                 for png in sorted(folder_path.glob("*.png")):
                     rel_key = png.relative_to(self.source.asset_dir).as_posix()
-                    if rel_key in self._textures or rel_key in self._tex_missing:
-                        continue
-                    self.source.submit(self._warm_asset_key, rel_key)
-                    count += 1
+                    if self.request_asset_warm(rel_key):
+                        count += 1
             except Exception as exc:
                 logger.warning("warm emotions '%s': %s", char_id, exc)
         return count
-
-    def _warm_asset_key(self, rel_key: str) -> None:
-        try:
-            tex = self.get_texture(rel_key)
-            if tex is not None:
-                self.queue_gpu_warm(tex)
-        except Exception as exc:
-            logger.warning("warm asset '%s': %s", rel_key, exc)
 
     # ------------------------------------------------- процедурные заглушки
     def make_window_fallback_texture(self, width: int = 1280, height: int = 720) -> arcade.Texture:
@@ -665,6 +794,33 @@ class TextureLoader:
         self._gpu_warm_queued.add(id(tex))
         self._gpu_warm_queue.append(tex)
 
+    def _cache_deferred_image(self, key: str, payload, *, court: bool = False) -> None:
+        if payload is None:
+            return
+        if isinstance(payload, bytes):
+            tex = self._decode_asset_texture(payload, key)
+        else:
+            downscale_key = f"game_ready/court:{key}" if court else key
+            payload = self._downscale_for_gpu(payload, downscale_key)
+            tex = self._pil_to_texture(payload)
+        if court:
+            self._textures[key] = tex
+            self.queue_gpu_warm(tex)
+        else:
+            self._remember(key, tex)
+
+    def pending_deferred(self) -> int:
+        future_count = sum(
+            len(futures)
+            for futures in (
+                self._paper_futures,
+                self._outline_futures,
+                self._asset_futures,
+                self._court_futures,
+            )
+        )
+        return future_count + len(self._gpu_warm_queue)
+
     def drain_deferred(self, max_items: int = 2) -> int:
         """
         Собирает готовые фоновые обводки и порциями заливает очередь в GPU-атлас.
@@ -672,6 +828,27 @@ class TextureLoader:
         Дешёв при пустых очередях — можно звать каждый кадр из on_update.
         """
         processed = 0
+        for key, fut in list(self._asset_futures.items()):
+            if not fut.done():
+                continue
+            del self._asset_futures[key]
+            try:
+                payload = fut.result()
+                if payload is None:
+                    self._tex_missing.add(key)
+                else:
+                    self._cache_deferred_image(key, payload)
+            except Exception as exc:
+                logger.warning("asset async '%s': %s", key, exc)
+                self._tex_missing.add(key)
+        for key, fut in list(self._court_futures.items()):
+            if not fut.done():
+                continue
+            del self._court_futures[key]
+            try:
+                self._cache_deferred_image(key, fut.result(), court=True)
+            except Exception as exc:
+                logger.warning("court async '%s': %s", key, exc)
         if self._paper_futures:
             for key, fut in list(self._paper_futures.items()):
                 if not fut.done():

@@ -166,6 +166,7 @@ class TestWorldReactivity(unittest.TestCase):
     def test_dossier_topic_offered_in_slot2(self):
         cultist = self._pick_cultist()
         self.assertIsNotNone(cultist)
+        self.state.proven_cult_ids.add(cultist.char_id)
         topics = build_contextual_topics(
             self.state,
             cultist,

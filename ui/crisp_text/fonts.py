@@ -122,4 +122,4 @@ def _load_pil_font(font_path: Path | None, px_size: int) -> Any:
 
 def _pt_to_px(font_size: int) -> int:
     """Переводит пункты в чёткие пиксели FreeType для засечковой типографики."""
-    return max(15, round(int(font_size) * 1.32))
+    return max(12, round(int(font_size) * 1.32))

@@ -2,6 +2,7 @@
 
 import random
 
+from ..gender import gender_form
 from ..models.entities import Character, Clue, GameState, StatementFact
 from ..rules import clamp, mark_faction_quarrel, shift_faction_relation
 from .world import direction_label
@@ -33,7 +34,10 @@ def run_detective_actions(
 
             if order["action"] == "tail":
                 if t_loc == "kpz":
-                    logs.append(f"{agent.name} ({half} пол.): {target.name} просидел в КПЗ.")
+                    logs.append(
+                        f"{agent.name} ({half} пол.): {target.name} "
+                        f"{gender_form(target, 'просидел', 'просидела')} в КПЗ."
+                    )
                 else:
                     fact = StatementFact(
                         fact_id=f"det_{agent.agent_id}_{target.char_id}_d{state.day}_h{half}",
@@ -43,11 +47,17 @@ def run_detective_actions(
                         half=half,
                         ray=t_ray,
                         location_type=t_loc,
-                        summary=f"[{agent.name}] Зафиксировал ({dir_str}): {target.name} — {t_label}",
+                        summary=(
+                            f"[{agent.name}] "
+                            f"{gender_form(agent, 'Зафиксировал', 'Зафиксировала')} "
+                            f"({dir_str}): {target.name} — {t_label}"
+                        ),
                     )
                     state.facts.append(fact)
                     logs.append(
-                        f"{agent.name} ({half} пол.): проследил за {target.name} ({dir_str}) — {t_label}."
+                        f"{agent.name} ({half} пол.): "
+                        f"{gender_form(agent, 'проследил', 'проследила')} за {target.name} "
+                        f"({dir_str}) — {t_label}."
                     )
 
                     if t_loc in ("shrine", "bakery", "glade"):
@@ -59,7 +69,11 @@ def run_detective_actions(
                                 target_id=target.char_id,
                                 category="explicit_cult",
                                 title=clue_title,
-                                description=f"{agent.name} зафиксировал визит на точку культа в {half}-ю пол. ночи.",
+                                description=(
+                                    f"{agent.name} "
+                                    f"{gender_form(agent, 'зафиксировал', 'зафиксировала')} "
+                                    f"визит на точку культа в {half}-ю пол. ночи."
+                                ),
                                 inspect_detail="Официальный рапорт оперативника с координатами сектора и временем.",
                                 discovered_by_player=True,
                                 day=state.day,
@@ -85,10 +99,16 @@ def run_detective_actions(
                                 logs.append(
                                     f"НАВОДКА ПО ЛУЧУ {t_ray}: нужна повторная проверка сектора для точного выхода к печи."
                                 )
-                            finding = f"{agent.name} засёк на точке культа ({target.name}): «{clue_title}»"
+                            finding = (
+                                f"{agent.name} "
+                                f"{gender_form(agent, 'засёк', 'засекла')} "
+                                f"на точке культа ({target.name}): «{clue_title}»"
+                            )
                             state.last_night_findings.append(finding)
                             logs.append(
-                                f"ЖЕЛЕЗНАЯ УЛИКА! {agent.name} задокументировал участие {target.name} в обряде!"
+                                f"ЖЕЛЕЗНАЯ УЛИКА! {agent.name} "
+                                f"{gender_form(agent, 'задокументировал', 'задокументировала')} "
+                                f"участие {target.name} в обряде!"
                             )
 
                     notice_chance = 0.22 + target.intelligence * 0.035
@@ -97,13 +117,20 @@ def run_detective_actions(
 
                     if random.random() < notice_chance:
                         target.player_relation = clamp(target.player_relation - 25)
-                        logs.append(f"{target.name} заметил слежку ({agent.name}) и озлобился!")
+                        logs.append(
+                            f"{target.name} "
+                            f"{gender_form(target, 'заметил', 'заметила')} слежку "
+                            f"({agent.name}) и "
+                            f"{gender_form(target, 'озлобился', 'озлобилась')}!"
+                        )
 
                         if target.layer2_faction == "cult" and order.get("lethal"):
                             if agent.agent_id == "veteran" and random.random() < 0.75:
                                 target.alive = False
                                 logs.append(
-                                    f"ПЕРЕСТРЕЛКА! {agent.name} застрелил {target.name} прямо на точке культа!"
+                                    f"ПЕРЕСТРЕЛКА! {agent.name} "
+                                    f"{gender_form(agent, 'застрелил', 'застрелила')} "
+                                    f"{target.name} прямо на точке культа!"
                                 )
                             else:
                                 agent.alive = False
@@ -117,14 +144,19 @@ def run_detective_actions(
 
                 if has_key:
                     logs.append(
-                        f"КЛЮЧ В ДЕЛЕ: {agent.name} бесшумно отпер(ла) замок ({target.name}) запасным ключом — без взлома и скандала."
+                        f"КЛЮЧ В ДЕЛЕ: {agent.name} бесшумно "
+                        f"{gender_form(agent, 'отпер', 'отперла')} замок "
+                        f"({target.name}) запасным ключом — без взлома и скандала."
                     )
                 else:
                     target.player_relation = clamp(target.player_relation - 30)
                     shift_faction_relation(state, target.layer1_faction, -8)
                     mark_faction_quarrel(state, target, severity=2)
                     state.village_anger = min(100, state.village_anger + 7)
-                    logs.append(f"Громкий обыск без ключа в доме ({target.name}): хозяин в ярости!")
+                    logs.append(
+                        f"Громкий обыск без ключа в доме ({target.name}): "
+                        f"{gender_form(target, 'хозяин', 'хозяйка')} в ярости!"
+                    )
 
                 found_any = False
                 for cl in target.home_clues:
@@ -132,10 +164,16 @@ def run_detective_actions(
                         cl.discovered_by_player = True
                         cl.day = state.day
                         found_any = True
-                        finding = f"{agent.name} нашёл при обыске ({target.name}): «{cl.title}»"
+                        finding = (
+                            f"{agent.name} "
+                            f"{gender_form(agent, 'нашёл', 'нашла')} "
+                            f"при обыске ({target.name}): «{cl.title}»"
+                        )
                         state.last_night_findings.append(finding)
                         logs.append(
-                            f"НАЙДЕНА УЛИКА! {agent.name} нашёл при обыске ({target.name}) улику: «{cl.title}»!"
+                            f"НАЙДЕНА УЛИКА! {agent.name} "
+                            f"{gender_form(agent, 'нашёл', 'нашла')} "
+                            f"при обыске ({target.name}) улику: «{cl.title}»!"
                         )
 
                 # Запасной ключ позволяет без спешки осмотреть запертый ящик и блокноты хозяина
@@ -178,7 +216,10 @@ def run_detective_actions(
 
                 if not found_any:
                     logs.append(
-                        f"{agent.name} обыскал дом ({target.name}), но ничего нового не нашёл."
+                        f"{agent.name} "
+                        f"{gender_form(agent, 'обыскал', 'обыскала')} дом ({target.name}), "
+                        f"но ничего нового не "
+                        f"{gender_form(agent, 'нашёл', 'нашла')}."
                     )
 
             break
@@ -216,10 +257,18 @@ def run_detective_actions(
                         half=spotted_half,
                         ray=boost_ray,
                         location_type=spotted_tuple[1],
-                        summary=f"[Ночной дозор · луч {boost_ray}] В {spotted_half}-ю пол. ночи замечен(а) {spotted.name} ({dir_str} — {spotted_tuple[2]})",
+                        summary=(
+                            f"[Ночной дозор · луч {boost_ray}] В {spotted_half}-ю пол. ночи "
+                            f"{gender_form(spotted, 'замечен', 'замечена')} {spotted.name} "
+                            f"({dir_str} — {spotted_tuple[2]})"
+                        ),
                     )
                 )
-            msg = f"ДОЗОР ПО ЖАЛОБЕ (луч {boost_ray}): в {spotted_half}-ю пол. ночи замечен(а) {spotted.name} — {spotted_tuple[2]}."
+            msg = (
+                f"ДОЗОР ПО ЖАЛОБЕ (луч {boost_ray}): в {spotted_half}-ю пол. ночи "
+                f"{gender_form(spotted, 'замечен', 'замечена')} {spotted.name} — "
+                f"{spotted_tuple[2]}."
+            )
             state.last_night_findings.append(msg)
             logs.append(msg)
         else:

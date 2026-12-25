@@ -1,21 +1,32 @@
-# Сборка игры «Свидетели Колобка — Совхоз «Заря-12» (1986)»
+# Сборка игры «Первый хлеб»
 
 ## Windows (Nuitka)
 
 ### CI (автоматически)
 
 Workflow `.github/workflows/build.yml`:
-- **вручную**: вкладка Actions → «Build Detective Game (Nuitka Standalone)» → Run workflow;
-- **релиз**: пуш тега `v*` (например `git tag v1.0.0 && git push origin v1.0.0`) → соберётся и приложится zip к GitHub Release.
+- **проверочная сборка**: push в ветку `copilot/nuitka-windows-installer` или запуск workflow вручную;
+- **релиз**: пуш тега `v*` (например `git tag v1.0.5 && git push origin v1.0.5`) → соберётся `setup.exe` и приложится к GitHub Release.
 
 ### Локально (на Windows)
 
-```bat
+```powershell
 pip install -r requirements.txt nuitka ordered-set
 build\windows\build_windows.bat
+Rename-Item -Path "dist\main.dist" -NewName "DetectiveGame"
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+  /DSourceDir="$PWD\dist\DetectiveGame" `
+  /DOutputDir="$PWD\dist" `
+  /DAppVersion="1.0.5" `
+  build\windows\installer.iss
 ```
 
-Результат: `dist\DetectiveGame\` — запуск `DetectiveGame.exe`. Опции:
+Результат: `dist\DetectiveGame\` — запуск `DetectiveGame.exe`; в CI также
+собирается `dist\setup.exe` (установка и стандартное удаление через Windows
+«Установку и удаление программ»). Пользовательские сохранения и запись голоса
+хранятся в `%APPDATA%\Zarya-12`; деинсталлятор не удаляет эти данные.
+Inno Setup добавляет деинсталлятор в список установленных приложений Windows.
+Опции Nuitka:
 - `--onefile` — один exe (проще раздавать, но старт медленнее — распаковка);
 - `--console` — оставить консоль для отладки;
 - `--clean` — пересобрать `dist/` с нуля.
@@ -26,7 +37,7 @@ build\windows\build_windows.bat
   `raw_props`, `back` — их использует только `dev_tools`, ~85 МБ экономии).
 - Включает данные движка (`--include-package-data arcade/pyglet`) — встроенные
   шрифты и шейдеры arcade, без них игра не стартует.
-- SQLite (`data/game.db`) и `saves/` создаются в папке сборки при первом запуске —
+- SQLite (`game.db`) и запись голоса создаются в пользовательской папке данных —
   бандлить их не нужно.
 
 ## Android (pyglet / python-for-android)
@@ -82,11 +93,13 @@ cd build/android && buildozer -v android debug
 
 ```
 build/
-  windows/build_windows.py     — локальная Nuitka-сборка (флаги = CI)
+  windows/build_windows.py     — локальная Nuitka-сборка (генерирует иконку из icon.svg)
+  windows/icon.svg             — звёздная печать для EXE, установщика и ярлыков
   windows/build_windows.bat    — обёртка для cmd
   android/buildozer.spec       — конфиг p4a (title, пакеты, ориентация)
   android/prepare_bundle.py    — staging рантайма в bundle/
   android/build_apk.sh         — prepare + buildozer одной командой
-.github/workflows/build.yml         — CI: Windows standalone (ручной/по тегу v*)
+  windows/installer.iss        — Inno Setup installer/uninstaller definition
+.github/workflows/build.yml         — CI: Windows installer (ручной/ветка/тег v*)
 .github/workflows/build-android.yml — CI: Android APK (ручной/по тегу v*)
 ```

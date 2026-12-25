@@ -1,6 +1,6 @@
-"""
-Ленивые вкладки журнала и совместимые прокси-свойства (вынесено из ui/notebook/overlay.py).
-"""
+"""Ленивые вкладки раскрытой папки и совместимые прокси-свойства."""
+
+from __future__ import annotations
 
 from ui.notebook.board_tab import BoardTabView
 from ui.notebook.dossier_tab import DossierTabView
@@ -10,32 +10,56 @@ from ui.notebook.leads_tab import LeadsTabView
 
 
 class NotebookTabAccess:
-    """Миксин доступа к вкладкам: свойства создают вкладки при первом обращении."""
+    """Миксин доступа к вкладкам: передаёт точные границы левой и правой страниц."""
 
     @property
     def dossier_tab(self) -> DossierTabView:
         if self._dossier_tab is None:
             self._dossier_tab = DossierTabView(
-                self.screen_w, self.screen_h, auto_contradict_rect=self._auto_rect
+                self.screen_w,
+                self.screen_h,
+                content_rect=self._content_rect,
+                left_page_rect=self._left_page_rect,
+                right_page_rect=self._right_page_rect,
+                loader=self._loader,
+                auto_contradict_rect=self._auto_rect,
             )
         return self._dossier_tab
 
     @property
     def leads_tab(self) -> LeadsTabView:
         if self._leads_tab is None:
-            self._leads_tab = LeadsTabView(self.screen_w, self.screen_h)
+            self._leads_tab = LeadsTabView(
+                self.screen_w,
+                self.screen_h,
+                content_rect=self._content_rect,
+                left_page_rect=self._left_page_rect,
+                right_page_rect=self._right_page_rect,
+            )
         return self._leads_tab
 
     @property
     def board_tab(self) -> BoardTabView:
         if self._board_tab is None:
-            self._board_tab = BoardTabView(self.screen_w, self.screen_h)
+            self._board_tab = BoardTabView(
+                self.screen_w,
+                self.screen_h,
+                content_rect=self._content_rect,
+                left_page_rect=self._left_page_rect,
+                right_page_rect=self._right_page_rect,
+            )
         return self._board_tab
 
     @property
     def gromov_tab(self) -> GromovTabView:
         if self._gromov_tab is None:
-            self._gromov_tab = GromovTabView(self.screen_w, self.screen_h)
+            self._gromov_tab = GromovTabView(
+                self.screen_w,
+                self.screen_h,
+                content_rect=self._content_rect,
+                left_page_rect=self._left_page_rect,
+                right_page_rect=self._right_page_rect,
+            )
         return self._gromov_tab
 
     @property
@@ -44,6 +68,9 @@ class NotebookTabAccess:
             self._facts_tab = FactsTabView(
                 self.screen_w,
                 self.screen_h,
+                content_rect=self._content_rect,
+                left_page_rect=self._left_page_rect,
+                right_page_rect=self._right_page_rect,
                 compare_btn_rect=self._compare_rect,
                 tooltip_bg_rect=self._tooltip_rect,
             )

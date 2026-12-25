@@ -131,11 +131,50 @@ def wrap_text_by_pixel_width(
         return [""]
     if not max_width or max_width <= 0:
         return text.split("\n")
+    if "\n" in text:
+        lines: list[str] = []
+        for paragraph in text.split("\n"):
+            lines.extend(
+                wrap_text_by_pixel_width(
+                    paragraph,
+                    max_width=max_width,
+                    font_name=font_name,
+                    font_size=font_size,
+                    bold=bold,
+                    italic=italic,
+                )
+            )
+        return lines
 
     def _measure(sample: str) -> float:
         return measure_text_width(
             sample, font_name=font_name, font_size=font_size, bold=bold, italic=italic
         )
+
+    def _split_word(word: str) -> list[str]:
+        parts: list[str] = []
+        part = ""
+        for ch in word:
+            if part and _measure(part + ch) > max_width:
+                parts.append(part)
+                part = ch
+            else:
+                part += ch
+        if part:
+            parts.append(part)
+        return parts or [""]
+
+    def _rebalance_orphan(lines: list[str]) -> list[str]:
+        if len(lines) < 2 or len(lines[-1].split()) != 1:
+            return lines
+        previous = lines[-2].split()
+        if len(previous) < 3:
+            return lines
+        left = " ".join(previous[:-1])
+        right = f"{previous[-1]} {lines[-1]}"
+        if _measure(left) > max_width or _measure(right) > max_width:
+            return lines
+        return [*lines[:-2], left, right]
 
     out_lines: list[str] = []
     for raw_para in text.split("\n"):
@@ -145,34 +184,22 @@ def wrap_text_by_pixel_width(
         words = raw_para.split(" ")
         cur = ""
         for word in words:
-            if not cur:
-                if _measure(word) <= max_width:
-                    cur = word
-                else:
-                    part = ""
-                    for ch in word:
-                        if part and _measure(part + ch) > max_width:
-                            out_lines.append(part)
-                            part = ch
-                        else:
-                            part += ch
-                    cur = part
-            else:
-                cand = f"{cur} {word}"
-                if _measure(cand) <= max_width:
-                    cur = cand
-                else:
+            if _measure(word) > max_width:
+                if cur:
                     out_lines.append(cur)
-                    if _measure(word) <= max_width:
-                        cur = word
-                    else:
-                        part = ""
-                        for ch in word:
-                            if part and _measure(part + ch) > max_width:
-                                out_lines.append(part)
-                                part = ch
-                            else:
-                                part += ch
-                        cur = part
+                    cur = ""
+                parts = _split_word(word)
+                out_lines.extend(parts[:-1])
+                cur = parts[-1]
+                continue
+            if not cur:
+                cur = word
+                continue
+            cand = f"{cur} {word}"
+            if _measure(cand) <= max_width:
+                cur = cand
+            else:
+                out_lines.append(cur)
+                cur = word
         out_lines.append(cur)
-    return out_lines or [""]
+    return _rebalance_orphan(out_lines) or [""]

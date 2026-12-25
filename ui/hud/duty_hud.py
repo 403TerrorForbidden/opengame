@@ -1,7 +1,11 @@
-"""
-Интерфейс дежурной части: координатор левого протокола, правой папки, заявления и модальных окон."""
+"""Интерфейс дежурной части в духе Papers, Please: чистое окошко, бумага и папка дела."""
 
-import arcade
+from __future__ import annotations
+
+try:
+    import arcade
+except ImportError:  # pragma: no cover
+    arcade = None  # type: ignore
 
 from core.entities import Character, DialogueChoice, DialogueTopic, GameState, WindowIncident
 from core.rules import (
@@ -11,6 +15,7 @@ from core.rules import (
 )
 from data.config_loader import get_game_config
 from ui.hud.duty_hud_build import build_duty_hud_widgets
+from ui.presenters.investigation_vm import build_empty_window_vm
 from ui.widgets import (
     PALETTE,
     HoverTooltip,
@@ -18,42 +23,52 @@ from ui.widgets import (
     UIButton,
     draw_composure_bar,
     draw_dossier_panel,
+    draw_ledger_panel,
     draw_paper_slip,
+    draw_token_dots,
     draw_trust_bar,
 )
 
-SCREEN_WIDTH = 1280
-SCREEN_HEIGHT = 720
+
+def _exact_height(txt) -> int:
+    fn = getattr(txt, "measure_rendered_height_exact", None)
+    if fn is not None:
+        try:
+            return int(fn())
+        except Exception:
+            pass
+    return int(txt.measure_rendered_height())
 
 
 class DutyHUD:
-    """Интерфейс дежурной части: бумажный протокол слева, картонная папка с ярлычками справа, 100% обзор лица."""
+    """Спокойный HUD дежурной части без перегруза, наложений и дублирующего дока."""
 
     dialogue_rect = (24, 5, 704, 174)
     folder_rect = (746, 5, 510, 174)
 
     def __init__(self, state: GameState, layout: dict | None = None):
         self.state = state
+        scr = get_game_config().get("screen", {})
+        self.screen_w = int(scr.get("width", 1280))
+        self.screen_h = int(scr.get("height", 720))
         self.current_visitor: Character | None = None
         self.current_mood: str = "neutral"
-        self.tooltip = HoverTooltip(SCREEN_WIDTH, SCREEN_HEIGHT)
-        # Кэшируем лимит звонков один раз, чтобы не читать конфиг каждый кадр
+        self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
         self._daily_call_limit = int(
             get_game_config().get("balance", {}).get("daily_call_limit", 6)
         )
-        # Троттлинг пер-кадровых обновлений
         self._visitor_sig: tuple[int | None, str] = (None, "")
         self._labels_acc = 999.0
         self._folder_sync_acc = 0.0
         self._last_folder_visitor: Character | None = None
         self._hud_top_str = ""
         self._last_calls_lbl = ""
-        self._last_alert_hint = ""
         self._last_bullets_lbl = ""
+        self._hovered_desk_label = ""
 
         build_duty_hud_widgets(self, layout)
 
-    # --- Совместимые свойства-прокси к подкомпонентам ----------------------
+    # --- Совместимые свойства-прокси ---------------------------------------
 
     @property
     def active_tab(self) -> str:
@@ -121,6 +136,10 @@ class DutyHUD:
 
     # --- Публичный API ----------------------------------------------------
 
+    def set_hovered_desk_label(self, text: str) -> None:
+        self._hovered_desk_label = str(text or "")
+        self.desk_prop_lbl.text = self._hovered_desk_label
+
     def set_active_tab(self, tab: str) -> None:
         self.folder.set_active_tab(tab)
 
@@ -137,13 +156,14 @@ class DutyHUD:
             slip_y = self._incident_box[1]
             slip_w = self._incident_box[2]
             self.incident_title.text = self.active_incident.title
-            body_h = self.incident_title.measure_rendered_height()
-            slip_h = max(124, 78 + body_h)
+            body_h = _exact_height(self.incident_title)
+            slip_h = max(134, 92 + body_h)
             self._incident_box = (slip_x, slip_y, slip_w, slip_h)
             self.incident_hdr.y = slip_y + slip_h - 18
-            self.incident_title.y = slip_y + slip_h - 36
-            self.inc_accept_btn.set_position(slip_x + 12, slip_y + 12)
-            self.inc_reject_btn.set_position(slip_x + 164, slip_y + 12)
+            self.incident_title.y = slip_y + slip_h - 40
+            btn_w = (slip_w - 32) // 2
+            self.inc_accept_btn.set_position(slip_x + 12, slip_y + 14)
+            self.inc_reject_btn.set_position(slip_x + 20 + btn_w, slip_y + 14)
             self.inc_accept_btn.set_label(self.active_incident.accept_label)
             self.inc_reject_btn.set_label(self.active_incident.reject_label)
             self.inc_accept_btn.visible = True
@@ -153,7 +173,7 @@ class DutyHUD:
             self.inc_accept_btn.visible = False
             self.inc_reject_btn.visible = False
 
-    def open_clue_picker(self, mode: str = "inspect", page: int = 0) -> bool:
+    def open_clue_picker(self, mode: str = "show", page: int = 0) -> bool:
         return self.picker.open_clue_picker(mode, page, self.show_toast)
 
     def open_lead_picker(self, page: int = 0) -> bool:
@@ -166,6 +186,10 @@ class DutyHUD:
         self.sys_toast.text = text
         self.toast_timer = 4.2
 
+    def clear_toast(self) -> None:
+        self.toast_timer = 0.0
+        self.sys_toast.text = ""
+
     def set_visitor(self, visitor: Character | None, mood: str = "neutral") -> None:
         self.current_visitor = visitor
         self.current_mood = mood
@@ -175,15 +199,13 @@ class DutyHUD:
             nerve_lbl = get_nerve_tier_label(visitor.nerve_state)
             self.visitor_name_lbl.text = f"{visitor.name} · {visitor.profession}"
             self.trust_lbl.text = f"Доверие: {tier}"
-            self.nerve_lbl.text = f"Нервы: {nerve_lbl}"
+            self.nerve_lbl.text = f"Выдержка: {nerve_lbl}"
         else:
             self.visitor_name_lbl.text = ""
             self.trust_lbl.text = ""
             self.nerve_lbl.text = ""
 
     def update(self, dt: float, visitor: Character | None, mood: str = "neutral") -> None:
-        # Лейблы посетителя (включая update_nerve_state) — при смене посетителя
-        # или раз в 0.5 с, а не на каждом кадре.
         sig = (id(visitor), mood)
         if sig != self._visitor_sig:
             self._visitor_sig = sig
@@ -198,50 +220,42 @@ class DutyHUD:
             self.toast_timer = max(0.0, self.toast_timer - dt)
             if self.toast_timer == 0:
                 self.sys_toast.text = ""
-        act_num = int(getattr(self.state, "act", 1))
+
         call_limit = self._daily_call_limit
         calls_rem = max(0, call_limit - int(getattr(self.state, "calls_used_today", 0)))
-        top_str = (
-            f"АКТ {act_num}/3 · СМЕНА {self.state.day}  |  "
-            f"Вызовы: {calls_rem}/{call_limit}  |  Ходы: {self.state.visitor_actions_left}/3  |  "
-            f"Водка: {self.state.vodka}"
-        )
+        top_str = f"Смена {self.state.day}  ·  Звонки: {calls_rem} из {call_limit}  ·  Водка: {self.state.vodka}"
         if top_str != self._hud_top_str:
             self._hud_top_str = top_str
             self.hud_top.text = top_str
-        calls_str = f"Вызовов осталось: {calls_rem}/{call_limit}"
+
+        calls_str = f"Звонков осталось: {calls_rem} из {call_limit}"
         if calls_str != self._last_calls_lbl:
             self._last_calls_lbl = calls_str
             self.empty_calls_lbl.text = calls_str
-        unseen_gromov = bool(getattr(self.state, "unseen_gromov", False))
-        unseen_clues = int(getattr(self.state, "unseen_clues_count", 0))
-        alerts: list[str] = []
-        if unseen_gromov:
-            alerts.append("новая запись Громова в Журнале [N]")
-        if unseen_clues > 0:
-            alerts.append(f"новых улик в ящике: {unseen_clues}")
-        alert_hint = ("  |  Новое: " + "; ".join(alerts)) if alerts else ""
-        if alert_hint != self._last_alert_hint:
-            self._last_alert_hint = alert_hint
-            self.hud_top.tooltip_text = (
-                f"Акт {act_num}/3, смена {self.state.day}. Вызовов: {calls_rem}/{call_limit}, ходов: {self.state.visitor_actions_left}/3."
-                f"{alert_hint}  Клавиши: [N] Журнал, [M] Карта, [T] Телефон."
-            )
-            self.toggle_cam_btn.tooltip_text = (
-                "Перейти к оперстолу [S] / окошку [W]. Быстро: [N] Журнал, [M] Карта, [T] Телефон."
-                + (f" ({'; '.join(alerts)})" if alerts else "")
-            )
+
+        if visitor is None:
+            vm = build_empty_window_vm(self.state, daily_call_limit=call_limit)
+            self.empty_card_title.text = vm.title
+            self.empty_card_body.text = vm.body
+            self.empty_cta_btn.set_label(vm.cta_label)
+            self.empty_cta_action = vm.cta_action
+
         if self.shoot_btn.visible:
-            b_str = f"ВЫСТРЕЛ ({self.state.bullets})"
+            b_str = f"Выстрел ({self.state.bullets})"
             if b_str != self._last_bullets_lbl:
                 self._last_bullets_lbl = b_str
                 self.shoot_btn.set_label(b_str)
-        # Состояния кнопок папки — при смене посетителя или раз в 0.15 с
+
         self._folder_sync_acc += dt
         if visitor is not self._last_folder_visitor or self._folder_sync_acc >= 0.15:
             self._folder_sync_acc = 0.0
             self._last_folder_visitor = visitor
             self.folder.sync_button_states(self.state, visitor)
+
+    def sync_dock_camera(self, looking_at_desk: bool) -> None:
+        self.toggle_cam_btn.set_label("К окошку" if looking_at_desk else "К столу")
+        if not looking_at_desk:
+            self.set_hovered_desk_label("")
 
     def handle_mouse_press(self, x: float, y: float, looking_at_desk: bool) -> bool:
         if looking_at_desk or self.picker.open:
@@ -258,13 +272,12 @@ class DutyHUD:
         self.end_day_btn.on_mouse_motion(x, y)
         self.shoot_btn.on_mouse_motion(x, y)
         hover_items: list = [self.toggle_cam_btn, self.end_day_btn, self.shoot_btn]
-        extras = [
-            (self.hud_top, (16, SCREEN_HEIGHT - 48, 450, SCREEN_HEIGHT - 12)),
-            (self.sys_toast, (462, SCREEN_HEIGHT - 48, 924, SCREEN_HEIGHT - 12)),
-        ]
+        extras = []
+
         if not looking_at_desk:
-            dx, dy, _, dh = self.dialogue_rect
-            d_top = dy + dh
+            if self.current_visitor is None and not self.active_incident:
+                self.empty_cta_btn.on_mouse_motion(x, y)
+                hover_items.append(self.empty_cta_btn)
             for b in self.folder.tactic_buttons:
                 b.on_mouse_motion(x, y)
                 hover_items.append(b)
@@ -279,59 +292,76 @@ class DutyHUD:
                 self.inc_reject_btn.on_mouse_motion(x, y)
                 hover_items.extend([self.inc_accept_btn, self.inc_reject_btn])
                 ix, iy, iw, ih = self._incident_box
-                extras.append((self.incident_title, (ix, iy + 40, ix + iw, iy + ih - 24)))
+                extras.append((self.incident_title, (ix, iy + 44, ix + iw, iy + ih - 24)))
             if self.current_visitor:
-                extras.append((self.visitor_name_lbl, (dx + 12, d_top - 25, dx + 366, d_top + 7)))
-                extras.append((self.trust_lbl, (dx + 368, d_top - 19, dx + 530, d_top + 7)))
-                extras.append((self.nerve_lbl, (dx + 534, d_top - 19, dx + 696, d_top + 7)))
+                nr = self._hdr_name_r
+                extras.append((self.visitor_name_lbl, (nr.x, nr.y, nr.right, nr.top)))
         self.tooltip.update_from_items(hover_items, x, y, extra_texts=extras)
 
     def draw_visitor_header_strip(self) -> None:
-        dx, dy, _, dh = self.dialogue_rect
-        d_top = dy + dh
+        if arcade is None:
+            return
         if self.current_visitor:
             self.visitor_name_lbl.draw()
             self.trust_lbl.draw()
-            draw_trust_bar(dx + 368, d_top - 26, 146, 8, self.current_visitor.player_relation)
+            tb = self._trust_bar_rect
+            draw_trust_bar(tb.x, tb.y, tb.w, tb.h, self.current_visitor.player_relation)
             self.nerve_lbl.draw()
+            nb = self._nerve_bar_rect
             draw_composure_bar(
-                dx + 534,
-                d_top - 26,
-                150,
-                8,
+                nb.x,
+                nb.y,
+                nb.w,
+                nb.h,
                 getattr(self.current_visitor, "composure", 100),
                 getattr(self.current_visitor, "nerve_state", "calm"),
+            )
+            tr = self._hdr_tokens_r
+            draw_token_dots(
+                tr.x + 12,
+                tr.cy,
+                int(getattr(self.state, "visitor_actions_left", 0)),
+                3,
+                radius=5.0,
+                gap=18.0,
             )
         else:
             self.empty_window_lbl.draw()
             self.empty_calls_lbl.draw()
 
     def draw_modals(self) -> None:
+        if arcade is None:
+            return
         if self.picker.open:
             self.picker.draw(arcade)
         if self.sys_toast.text:
-            draw_dossier_panel(462, SCREEN_HEIGHT - 48, 462, 36, title_bar=False)
-            self.sys_toast.x = 693
-            self.sys_toast.y = SCREEN_HEIGHT - 30
+            tr = self._toast_rect
+            draw_dossier_panel(tr.x, tr.y, tr.w, tr.h, title_bar=False)
             self.sys_toast.draw()
         self.tooltip.draw()
 
     def draw(self, looking_at_desk: bool, draw_modals: bool = True) -> None:
-        draw_dossier_panel(16, SCREEN_HEIGHT - 48, 434, 36, title_bar=False)
+        if arcade is None:
+            return
+        tb = self._top_badge_rect
+        draw_ledger_panel(tb.x, tb.y, tb.w, tb.h, title_bar=False)
         self.hud_top.draw()
-
         self.toggle_cam_btn.draw()
-        if (
-            getattr(self.state, "unseen_gromov", False)
-            or int(getattr(self.state, "unseen_clues_count", 0)) > 0
-        ):
-            dot_x = self.toggle_cam_btn.x + self.toggle_cam_btn.w - 8
-            dot_y = self.toggle_cam_btn.y + self.toggle_cam_btn.h - 8
-            arcade.draw_circle_filled(dot_x, dot_y, 5, PALETTE["stamp_red"])
-            arcade.draw_circle_outline(dot_x, dot_y, 5, PALETTE["paper"], 1)
         self.end_day_btn.draw()
 
-        if not looking_at_desk:
+        if looking_at_desk:
+            if self._hovered_desk_label:
+                dr = self._desk_prop_rect
+                draw_ledger_panel(dr.x, dr.y, dr.w, dr.h, title_bar=False)
+                self.desk_prop_lbl.draw()
+        else:
+            if self.current_visitor is None and not self.active_incident:
+                ex, ey, ew, eh = self._empty_card_rect
+                draw_dossier_panel(ex, ey, ew, eh, title_bar=False, ruled=False)
+                self.empty_card_title.draw()
+                self.empty_card_body.draw()
+                self.empty_cta_btn.draw()
+
             self.folder.draw(arcade)
             self.shoot_btn.draw()
 

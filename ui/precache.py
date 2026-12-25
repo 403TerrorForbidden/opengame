@@ -26,7 +26,7 @@ _MARKER_NAME = ".precache.json"
 _PRECACHE_STAGES = ("bytecode", "imports", "fonts", "text_engine", "database")
 
 # Модульная карта прогрева импортов: тяжёлые библиотеки + все пакеты игры
-# (включая легаси-фасады core.* — диалоги и правила доступны по двойным путям).
+# (включая легаси-фасады core.* и новые ui.theme / ui.presenters / ui.kit).
 _WARM_MODULES: tuple[str, ...] = (
     "arcade",
     "arcade.sound",
@@ -78,7 +78,6 @@ _WARM_MODULES: tuple[str, ...] = (
     "data.config_loader",
     "data.db_manager",
     "core.content.dialogues",
-    "core.content.dialogues",
     "core.content.dialogues.arcs",
     "core.content.dialogues.reactions",
     "core.content.dialogues.stories",
@@ -98,13 +97,28 @@ _WARM_MODULES: tuple[str, ...] = (
     "controllers.visitor_queue_service",
     "ui",
     "ui.crisp_text",
+    "ui.theme",
+    "ui.theme.tokens",
+    "ui.layout",
+    "ui.presenters",
+    "ui.presenters.dossier_vm",
+    "ui.presenters.investigation_vm",
+    "ui.presenters.planning_vm",
+    "ui.kit",
+    "ui.kit.dock",
+    "ui.kit.modal_frame",
+    "ui.kit.photo_card",
+    "ui.kit.scroll_strip",
+    "ui.kit.segmented",
     "ui.duty_desk_scene",
     "ui.effects",
     "ui.evidence_drawer",
-    "ui.layout",
     "ui.widgets",
     "ui.hud.duty_hud",
+    "ui.duty_hud",
     "ui.notebook.overlay",
+    "ui.notebook_overlay",
+    "ui.overlays",
     "ui.map_overlay",
     "ui.phone_overlay",
     "ui.radio_overlay",
@@ -166,12 +180,7 @@ def warm_fonts(root: Path) -> int:
 
 
 def warm_text_engine(root: Path) -> int:
-    """Прогревает текстовый движок: FreeType-объекты шрифтов, измерения и рендер-конвейер.
-
-    Рендерит эталонные строки по всем семействам/размерам в кэш текстур CrispText.
-    arcade.Texture собирается из PIL-образа без обращения к GPU, поэтому прогрев
-    безопасен до создания окна и переносится в игру без перерендера.
-    """
+    """Прогревает текстовый движок: FreeType-объекты шрифтов, измерения и рендер-конвейер."""
     warmed = 0
     try:
         import ui.crisp_text as ct

@@ -16,6 +16,8 @@ class Clue:
     inspect_detail: str = ""
     examined: bool = False
     day: int = 0  # день, когда улика найдена игроком (0 — старый сейв/не отмечена)
+    verified_by_name: str = ""
+    verified_by_domain: str = ""
 
 
 @dataclass
@@ -365,4 +367,7 @@ class GameState:
     psycho_blackmail_stage: int = 0
     unseen_gromov: bool = False
     unseen_clues_count: int = 0
+    current_visitor_id: str = ""
+    current_dialogue: DialogueTurn | None = None
+    dialogue_engine_state: dict = field(default_factory=dict)
     save_version: int = 3

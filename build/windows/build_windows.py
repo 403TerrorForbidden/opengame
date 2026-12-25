@@ -12,7 +12,8 @@
   игра падает на поиске встроенных ресурсов);
 - метаданные продукта и (опционально) иконка, если build/windows/icon.ico есть.
 
-Готовый результат: dist/DetectiveGame/ (запуск DetectiveGame.exe).
+Nuitka outputs dist/main.dist/; the CI/local installer packaging step renames it
+to dist/DetectiveGame/ (launch DetectiveGame.exe).
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXE_NAME = "DetectiveGame"
-ICON_PATH = Path(__file__).resolve().parent / "icon.ico"
+ICON_SVG_PATH = Path(__file__).resolve().parent / "icon.svg"
+ICON_PATH = REPO_ROOT / "dist" / "icon.ico"
 
 # Dev-ассеты: исходники фото/пропсов для dev_tools, игрой не используются.
 # (assets/back — фотки участников, решение пользователя: в репо оставить,
@@ -43,7 +45,7 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
     args = [
         "--assume-yes-for-downloads",
         "--lto=no",  # LTO сильно удлиняет сборку без заметного выигрыша
-        f"--output-dir=dist",
+        "--output-dir=dist",
         f"--output-filename={EXE_NAME}.exe",
         # Данные игры
         "--include-data-dir=assets=assets",
@@ -67,10 +69,10 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
         "--nofollow-import-to=mediapipe",
         # Метаданные продукта
         "--company-name=Zarya-12",
-        f"--product-name={EXE_NAME}",
-        "--file-version=1.0.0.0",
-        "--product-version=1.0.0.0",
-        "--file-description=Свидетели Колобка — Совхоз «Заря-12» (1986)",
+        "--product-name=Первый хлеб",
+        "--file-version=1.0.5.0",
+        "--product-version=1.0.5.0",
+        "--file-description=Первый хлеб",
     ]
     for pattern in ASSET_EXCLUDES:
         args.append(f"--noinclude-data-files={pattern}")
@@ -84,6 +86,26 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
         args.append(f"--windows-icon-from-ico={ICON_PATH}")
     args.append("main.py")
     return args
+
+
+def create_app_icon() -> None:
+    from io import BytesIO
+
+    import resvg_py
+    from PIL import Image
+
+    png_data = resvg_py.svg_to_bytes(
+        svg_string=ICON_SVG_PATH.read_text(encoding="utf-8"),
+        width=256,
+        height=256,
+    )
+    ICON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with Image.open(BytesIO(png_data)) as image:
+        image.convert("RGBA").save(
+            ICON_PATH,
+            format="ICO",
+            sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+        )
 
 
 def main() -> int:
@@ -102,16 +124,18 @@ def main() -> int:
 
     if ns.clean and Path("dist").exists():
         shutil.rmtree("dist")
+    Path("dist").mkdir(parents=True, exist_ok=True)
+    create_app_icon()
 
     cmd = [sys.executable, "-m", "nuitka", *build_args(onefile=ns.onefile, console=ns.console)]
-    print(">", " ".join(cmd))
+    print("Starting Nuitka build")
     result = subprocess.run(cmd)
     if result.returncode != 0:
         return result.returncode
 
-    dist_name = f"{EXE_NAME}.dist" if not ns.onefile else f"{EXE_NAME}.exe"
+    dist_name = "main.dist" if not ns.onefile else f"{EXE_NAME}.exe"
     dist_path = REPO_ROOT / "dist" / dist_name
-    print(f"\nГотово: {dist_path}")
+    print(f"\nBuild completed: {dist_path}")
     return 0
 
 

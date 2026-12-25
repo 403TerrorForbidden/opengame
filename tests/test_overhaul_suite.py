@@ -148,7 +148,7 @@ class OverhaulGameTests(unittest.TestCase):
         )
         self.state.clues["planted_test"] = planted
 
-        self.inter.show_or_give_clue("planted_test", transfer=False)
+        self.inter.verify_clue("planted_test")
         # экспертиза по доменам: генетик (nature) не берёт телесную улику (explicit_cult → body),
         # отказ происходит ДО списания действия
         self.assertIsNone(planted.verified_by_archivist)
@@ -423,16 +423,16 @@ class OverhaulGameTests(unittest.TestCase):
         import re
 
         ui_dir = ROOT_DIR / "ui"
-        widgets_src = (ui_dir / "widgets" / "palette.py").read_text(encoding="utf-8")
+        tokens_src = (ui_dir / "theme" / "tokens.py").read_text(encoding="utf-8")
         # FONT_HEADER больше не использует узкий PT Sans Narrow
-        m = re.search(r"FONT_HEADER\s*=\s*\(([^)]+)\)", widgets_src)
+        m = re.search(r"FONT_HEADER\s*=\s*\(([^)]+)\)", tokens_src)
         self.assertIsNotNone(m)
         self.assertNotIn("Narrow", m.group(1))
 
         # Ни в одном файле UI не используется FONT_CONDENSED и нет кегля <= 11pt
         for py_file in sorted(ui_dir.rglob("*.py")):
             src = py_file.read_text(encoding="utf-8")
-            if py_file.parent.name != "widgets":
+            if py_file.parent.name != "widgets" and "theme" not in py_file.relative_to(ui_dir).parts:
                 self.assertNotIn("FONT_CONDENSED", src, f"Узкий FONT_CONDENSED найден в {py_file}")
             tiny = re.findall(r"font_size\s*=\s*(\d+)", src)
             for val in tiny:
@@ -694,7 +694,7 @@ class OverhaulGameTests(unittest.TestCase):
             # Радиостанция «Лён-В» оформлена как аппаратный приёмопередатчик
             radio_src = (ui_dir / "radio_overlay.py").read_text(encoding="utf-8")
             self.assertIn("draw_bakelite_casing", radio_src)
-            self.assertIn("_RadioToggleSwitch", radio_src)
+            self.assertIn("_TwoWayToggleSwitch", radio_src)
             self.assertIn("vfd_bg", radio_src)
 
             # Патроны на столе не пересекаются с занятыми прямоугольниками и ручкой ящика
@@ -1212,21 +1212,38 @@ class OverhaulGameTests(unittest.TestCase):
 
             # 5) Рация: тумблеры ниже VFD, _orders_box строго выше _status_box внутри VFD
             radio = RadioSwitchboardOverlay(self.state, self.desk, 1280, 720)
-            vx0, vy0, vx1, vy1 = radio._vfd_rect
-            ox0, oy0, ox1, oy1 = radio._orders_box
-            sx0, sy0, sx1, sy1 = radio._status_box
+            vx0, vy0, vx1, _vy1 = (
+                radio._vfd_rect.left,
+                radio._vfd_rect.bottom,
+                radio._vfd_rect.right,
+                radio._vfd_rect.top,
+            )
+            ox0, oy0, ox1, _oy1 = (
+                radio._orders_rect.left,
+                radio._orders_rect.bottom,
+                radio._orders_rect.right,
+                radio._orders_rect.top,
+            )
+            _sx0, sy0, _sx1, sy1 = (
+                radio._status_rect.left,
+                radio._status_rect.bottom,
+                radio._status_rect.right,
+                radio._status_rect.top,
+            )
             self.assertGreaterEqual(ox0, vx0)
             self.assertLessEqual(ox1, vx1)
             self.assertGreater(oy0, sy1)
             self.assertGreaterEqual(sy0, vy0)
-            self.assertLess(max(sw.y + sw.h for sw in radio.switches), vy0)
+            self.assertLess(max(sw.rect.y + sw.rect.h for sw in radio.switches), vy0)
             for sw in radio.switches:
-                self.assertGreaterEqual(abs(sw.cap_txt.y - sw.val_txt.y), 20)
+                self.assertGreaterEqual(abs(sw.cap_txt.y - sw.right_txt.y), 20)
 
             # 6) Блокнот: 5 вкладок без наложения + отдельная вкладка «Записки Громова» с полным чтением глав
             self.state.gromov_chapter = 3
             nb = NotebookOverlay(self.state, self.desk, 1280, 720)
-            tab_bounds = [(tx, tx + tw) for _aid, tx, tw, _lbl in nb._tab_specs]
+            tab_bounds = [
+                (tx, tx + tw) for _key, tx, _ty, tw, _th, _lbl in nb.tab_strip._items
+            ]
             self.assertEqual(len(tab_bounds), 5)
             for i in range(len(tab_bounds) - 1):
                 self.assertLess(tab_bounds[i][1], tab_bounds[i + 1][0])
@@ -1234,18 +1251,27 @@ class OverhaulGameTests(unittest.TestCase):
 
             nb.active_tab = "gromov"
             nb.rebuild_items()
-            self.assertEqual(len(nb.gromov_ch_btns), 8)
-            self.assertIn("ЗАПИСЬ", nb.gromov_ch_title.text)
-            self.assertGreater(len(nb.gromov_ch_body.text), 40)
+            self.assertEqual(len(nb.gromov_tab.ch_btns), 8)
+            self.assertIn("запись", nb.gromov_tab.ch_title.text.lower())
+            self.assertGreater(len(nb.gromov_tab.ch_body.text), 40)
             # Неоткрытые главы (>3) помечены закрытыми, открытые (<=3) читаются полностью
             nb.selected_gromov_chapter = 2
             nb.rebuild_items()
-            self.assertIn(GROMOV_CHAPTERS[2]["note"][:30], nb.gromov_ch_body.text)
+            self.assertIn(GROMOV_CHAPTERS[2]["note"][:30], nb.gromov_tab.ch_body.text)
 
             # 7) Вечерний кабинет: однострочный заголовок досье + раздельные рамки
             ev = EveningView(self.state, _Loader(), types.SimpleNamespace(play_music=lambda *a, **k: None), self.flow, self.desk)
             self.assertNotIn("\n", ev.target_title.text)
-            self.assertLess(ev.target_title.x + measure_text_width(ev.target_title.text, ev.target_title.font_name, ev.target_title.font_size, bold=True), 908)
+            self.assertLessEqual(
+                ev.target_title.x
+                + measure_text_width(
+                    ev.target_title.text,
+                    ev.target_title.font_name,
+                    ev.target_title.font_size,
+                    bold=True,
+                ),
+                ev._target_card_rect.right,
+            )
         finally:
             if added_stubs:
                 for mod_name in added_stubs:
@@ -1684,7 +1710,8 @@ class OverhaulGameTests(unittest.TestCase):
         g_topic = next(t for t in topics if t.topic_id.startswith("gromov_"))
         comp_before = cult_leader.composure
         self.inter.start_topic(g_topic.topic_id)
-        self.assertLess(cult_leader.composure, comp_before)
+        self.assertEqual(cult_leader.composure, comp_before)
+        self.assertTrue(any("заквас" in note.lower() for note in self.state.gromov_notes))
 
         innocent_t = next(c for c in self.state.characters.values() if c.char_id != cult_leader.char_id)
         planted = Clue(
@@ -1701,10 +1728,10 @@ class OverhaulGameTests(unittest.TestCase):
         para.can_verify_clues = True
         para.verify_domain = "body"  # телесная улика (explicit_cult) — domain фельдшера
         c_svc = ClueInterrogationService(self.bus, self.state)
-        c_svc.show_or_give_clue(para, "planted_forgery_test", transfer=False)
+        c_svc.verify_clue(para, "planted_forgery_test")
         self.assertTrue(any("[Экспертиза подброса]" in n for n in self.state.gromov_notes))
         comp_before_f = cult_leader.composure
-        c_svc.show_or_give_clue(cult_leader, "planted_forgery_test", transfer=False)
+        c_svc.show_clue(cult_leader, "planted_forgery_test")
         self.assertLess(cult_leader.composure, comp_before_f)
 
         # 5) Новые процедурные звуки синтезатора
@@ -1779,8 +1806,9 @@ class OverhaulGameTests(unittest.TestCase):
                 stub.load_texture = lambda *_a, **_kw: _DummyTex()
                 stub.key = types.SimpleNamespace(
                     ESCAPE=1, SPACE=2, ENTER=3, RIGHT=4, UP=5, DOWN=6,
-                    W=7, S=8, KEY_1=9, KEY_2=10, KEY_3=11, N=12, M=13, T=14,
+                    W=7, S=8, KEY_1=9, KEY_2=10, KEY_3=11, N=12, M=13, T=14, Z=15,
                 )
+                stub.MOUSE_BUTTON_RIGHT = 4
                 for fn_name in (
                     "draw_lrbt_rectangle_filled", "draw_lrbt_rectangle_outline",
                     "draw_line", "draw_circle_filled", "draw_circle_outline",
@@ -1805,7 +1833,12 @@ class OverhaulGameTests(unittest.TestCase):
                 if mod_name.startswith("ui."):
                     sys.modules.pop(mod_name, None)
 
-            from ui.overlays import DayPhoneOverlay, NotebookOverlay, RadioSwitchboardOverlay
+            from ui.overlays import (
+                DayPhoneOverlay,
+                MapOverlay,
+                NotebookOverlay,
+                RadioSwitchboardOverlay,
+            )
             from ui.views.court_view import CourtView
             from ui.views.duty_view import DutyView
             from ui.views.evening_view import EveningView
@@ -1860,43 +1893,53 @@ class OverhaulGameTests(unittest.TestCase):
             # Phone ОПР. badge
             cult_leader.last_quip_day = self.state.day
             ph = DayPhoneOverlay(self.state, self.inter, 1280, 720)
-            self.assertTrue(any("ОПР." in b.badge_lbl.text for b in ph.char_btns))
+            self.assertTrue(any("Опрошен" in b.badge_lbl.text for b in ph.char_btns))
 
             # Radio intel readout
             from core.entities import StatementFact
-            self.state.facts.append(
+            self.state.facts = [
                 StatementFact("radio_t_1", "patrol", cultist.char_id, max(0, self.state.day - 1), 1, 1, "shrine", "Тест луч 1")
-            )
+            ]
             rd = RadioSwitchboardOverlay(self.state, self.desk, 1280, 720)
-            self.assertIn("луч 1", rd.status_lbl.text.lower())
+            self.assertIn("запад: 1", rd.status_lbl.text.lower())
 
             # Court breakdown
             cv = CourtView(self.state, self.repo, _Loader(), self.flow, self.bus, audio)
             cv.on_draw()
-            self.assertIn("За:", cv.standing_text.text)
-            self.assertIn("Против:", cv.standing_text.text)
+            self.assertIn("Поддерживают вас:", cv.standing_text.text)
+            self.assertIn("Интеллигенция:", cv.standing_text.text)
 
             # EveningView dynamic ammo price + 2-click raid confirmation
             ev = EveningView(self.state, _Loader(), audio, self.flow, self.desk)
-            self.assertIn("3 водки", ev.shop_items[2].lbl.text)
+            self.assertIn("Патрон 7.62", ev.shop_items[2].lbl.text)
+            self.assertIn("3 бутылки водки", ev.shop_items[2].lbl.text)
             self.state.act = 3
             self.state.known_cult_site_ray = 2
             self.state.bullets = 0
             ev._handle_action("start_raid")
             self.assertTrue(ev._confirm_raid)
-            self.assertIn("ОПАСНО", ev.status_text.text)
+            self.assertIn("Рискованный выезд", ev.status_text.text)
 
-            # DutyView hotkeys N/M/T and window_knock
+            # DutyView hotkeys N/M/Z/T and right-click revolver
             dv = DutyView(self.bus, self.state, self.repo, _Loader(), audio, self.flow, self.inter, self.desk)
             dv.on_show_view()
             self.inter.call_resident_to_window(cult_leader.char_id)
             self.assertIn("window_knock", sfx_played)
-            dv.on_key_press(sys.modules["arcade"].key.N, 0)
+            dv.on_key_press(sys.modules["arcade"].key.Z, 0)
             self.assertIsInstance(dv.active_overlay, NotebookOverlay)
-            dv.on_key_press(sys.modules["arcade"].key.ESCAPE, 0)
+            dv.on_key_press(sys.modules["arcade"].key.Z, 0)
+            self.assertIsNone(dv.active_overlay)
             dv.on_key_press(sys.modules["arcade"].key.M, 0)
-            self.assertIsNotNone(dv.active_overlay)
-            dv.on_key_press(sys.modules["arcade"].key.ESCAPE, 0)
+            self.assertIsInstance(dv.active_overlay, MapOverlay)
+            self.state.revolver_drawn = False
+            dv.on_mouse_press(0, 0, sys.modules["arcade"].MOUSE_BUTTON_RIGHT, 0)
+            self.assertFalse(self.state.revolver_drawn)
+            dv.on_key_press(sys.modules["arcade"].key.M, 0)
+            self.assertIsNone(dv.active_overlay)
+            dv.on_mouse_press(0, 0, sys.modules["arcade"].MOUSE_BUTTON_RIGHT, 0)
+            self.assertTrue(self.state.revolver_drawn)
+            dv.on_mouse_press(0, 0, sys.modules["arcade"].MOUSE_BUTTON_RIGHT, 0)
+            self.assertFalse(self.state.revolver_drawn)
             dv.on_key_press(sys.modules["arcade"].key.T, 0)
             self.assertIsInstance(dv.active_overlay, DayPhoneOverlay)
             dv.on_hide_view()

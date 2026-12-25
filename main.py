@@ -31,7 +31,7 @@ from ui.widgets import register_soviet_fonts
 _SCREEN_CFG = get_game_config().get("screen", {})
 SCREEN_WIDTH = int(_SCREEN_CFG.get("width", 1280))
 SCREEN_HEIGHT = int(_SCREEN_CFG.get("height", 720))
-SCREEN_TITLE = str(_SCREEN_CFG.get("title", "Свидетели Колобка — Совхоз «Заря-12» (1986)"))
+SCREEN_TITLE = str(_SCREEN_CFG.get("title", "Первый хлеб"))
 
 logger = get_logger(__name__)
 

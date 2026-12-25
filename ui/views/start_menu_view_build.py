@@ -83,7 +83,7 @@ def build_start_menu_widgets(view) -> None:
     ]
 
     view.title = CrispText(
-        "СВИДЕТЕЛИ КОЛОБКА",
+        "ПЕРВЫЙ ХЛЕБ",
         cx,
         h - 168,
         PALETTE["ink"],

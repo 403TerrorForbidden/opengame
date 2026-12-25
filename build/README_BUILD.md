@@ -1,4 +1,4 @@
-# Сборка игры «Свидетели Колобка — Совхоз «Заря-12» (1986)»
+# Сборка игры «Первый хлеб»
 
 ## Windows (Nuitka)
 
@@ -6,7 +6,7 @@
 
 Workflow `.github/workflows/build.yml`:
 - **проверочная сборка**: push в ветку `copilot/nuitka-windows-installer` или запуск workflow вручную;
-- **релиз**: пуш тега `v*` (например `git tag v1.0.4 && git push origin v1.0.4`) → соберётся `setup.exe` и приложится к GitHub Release.
+- **релиз**: пуш тега `v*` (например `git tag v1.0.5 && git push origin v1.0.5`) → соберётся `setup.exe` и приложится к GitHub Release.
 
 ### Локально (на Windows)
 
@@ -17,7 +17,7 @@ Rename-Item -Path "dist\main.dist" -NewName "DetectiveGame"
 & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
   /DSourceDir="$PWD\dist\DetectiveGame" `
   /DOutputDir="$PWD\dist" `
-  /DAppVersion="1.0.4" `
+  /DAppVersion="1.0.5" `
   build\windows\installer.iss
 ```
 
@@ -93,7 +93,8 @@ cd build/android && buildozer -v android debug
 
 ```
 build/
-  windows/build_windows.py     — локальная Nuitka-сборка (флаги = CI)
+  windows/build_windows.py     — локальная Nuitka-сборка (генерирует иконку из icon.svg)
+  windows/icon.svg             — звёздная печать для EXE, установщика и ярлыков
   windows/build_windows.bat    — обёртка для cmd
   android/buildozer.spec       — конфиг p4a (title, пакеты, ориентация)
   android/prepare_bundle.py    — staging рантайма в bundle/

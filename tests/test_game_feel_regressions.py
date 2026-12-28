@@ -128,6 +128,7 @@ def test_start_menu_text_blocks_have_readable_gaps():
 
         title = vertical_bounds(view.title)
         title_line = vertical_bounds(view.title_line)
+        assert view.title.text == "ПЕРВЫЙ ХЛЕБ"
         assert title_line[1] <= title[0] - 8
 
         grif = [vertical_bounds(line) for line in view.grif_lines]

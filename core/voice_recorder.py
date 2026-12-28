@@ -54,10 +54,10 @@ def mic_error() -> str | None:
 
 
 def voice_file_path() -> Path:
-    """Путь к записи игрока: <проект>/saves/voice_next.wav."""
-    from core.config_access import get_project_root
+    """Путь к записи игрока в пользовательских данных."""
+    from core.user_paths import get_user_data_dir
 
-    saves_dir = get_project_root() / "saves"
+    saves_dir = get_user_data_dir() / "saves"
     saves_dir.mkdir(parents=True, exist_ok=True)
     return saves_dir / "voice_next.wav"
 

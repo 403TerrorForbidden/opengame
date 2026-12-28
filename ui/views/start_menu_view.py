@@ -305,3 +305,6 @@ class StartMenuView(arcade.View):
                 self.voice_status.draw()
             self.voice_rec_btn.draw()
             self.voice_del_btn.draw()
+    def on_mouse_scroll(self, x: float, y: float, scroll_x: float, scroll_y: float) -> None:
+        if self.show_brief and self.case_instruction is not None:
+            self.case_instruction.on_mouse_scroll(x, y, scroll_x, scroll_y)

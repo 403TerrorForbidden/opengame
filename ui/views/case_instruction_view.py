@@ -1,36 +1,27 @@
 from __future__ import annotations
 
-import io
-from dataclasses import replace
+import sys
 from pathlib import Path
-from xml.etree import ElementTree as ET
-from zipfile import BadZipFile
 
 try:
     import arcade
 except ImportError:  # pragma: no cover
     arcade = None  # type: ignore
 
-from core.text_utils import paginate_text
-from data.case_instruction import (
-    CaseInstruction,
-    InstructionParagraph,
-    load_case_instruction,
-)
-from ui.crisp_text import estimate_line_step, wrap_text_by_pixel_width
-from ui.kit import ModalFrame
-from ui.layout import Rect, split_h
-from ui.widgets import (
-    FONT_MONO,
-    PALETTE,
-    CrispText,
-    UIButton,
-    draw_hairline,
-)
+from ui.widgets import FONT_MONO, PALETTE, CrispText, UIButton
+
+
+def _resolve_asset(rel_path: str) -> Path:
+    """Находит файл как при запуске из исходников, так и внутри сборки Nuitka."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+    candidate = base / rel_path
+    if candidate.exists():
+        return candidate
+    return Path(sys.argv[0]).resolve().parent / rel_path
 
 
 class CaseInstructionOverlay:
-    """Paper-like, paginated view of the styled DOCX case instruction."""
+    """Крупный просмотрщик страниц инструктажа с вертикальной прокруткой."""
 
     def __init__(
         self,
@@ -40,193 +31,91 @@ class CaseInstructionOverlay:
     ):
         self.screen_w = int(screen_w)
         self.screen_h = int(screen_h)
-        self.document = self._read_document(document_path)
-        self.modal = ModalFrame(
-            self.screen_w,
-            self.screen_h,
-            1080,
-            650,
-            "СЛУЖЕБНЫЙ ИНСТРУКТАЖ",
-            theme="paper",
-            subtitle="Дело № 14/1986 · совхоз «Заря-12»",
-        )
         self.open = False
         self.page = 0
-        content = self.modal.content_rect
-        self._text_rect = Rect(
-            content.x + 18,
-            content.y + 54,
-            max(320, content.w - 220),
-            max(160, content.h - 92),
-        )
-        self._stamp_center = (content.right - 94, content.top - 94)
-        self._stamp_caption = CrispText(
-            "ДЕЛО № 14/1986",
-            content.right - 94,
-            content.top - 184,
-            PALETTE["red_dim"],
-            11,
-            width=164,
-            anchor_x="center",
-            anchor_y="center",
-            bold=True,
-            font_name=FONT_MONO,
-        )
-        nav_y = content.y + 12
-        nav_rect = Rect(content.x + 18, nav_y, max(320, content.w - 36), 32)
-        prev_r, next_r, page_r = split_h(nav_rect, [130, 130, -1], gap=24)
+        self.scroll_y = 0.0
+
+        self.pages = self._load_pages()
+
+        # Широкий лист (84% ширины экрана) для комфортного чтения текста
+        self.view_w = min(1080, int(self.screen_w * 0.84))
+        self.view_h = self.screen_h - 84
+        self.view_x = (self.screen_w - self.view_w) // 2
+        self.view_y = 58  # оставляем место снизу под панель управления
+
+        # Масштабируем высоту листа А4 пропорционально широкой области просмотра
+        self.doc_w = self.view_w
+        self.doc_h = int(self.doc_w * 1.414)
+        self.max_scroll = max(0.0, float(self.doc_h - self.view_h))
+
+        nav_y = 14
+        btn_w = 135
+        cx = self.screen_w // 2
         self.prev_btn = UIButton(
-            prev_r.x,
-            prev_r.y,
-            prev_r.w,
-            prev_r.h,
-            "Назад",
+            cx - btn_w - 80,
+            nav_y,
+            btn_w,
+            32,
+            "← Лист 1",
             "instruction_prev",
             font_size=12,
             font_name=FONT_MONO,
         )
         self.next_btn = UIButton(
-            next_r.x,
-            next_r.y,
-            next_r.w,
-            next_r.h,
-            "Далее",
+            cx + 80,
+            nav_y,
+            btn_w,
+            32,
+            "Лист 2 →",
             "instruction_next",
             font_size=12,
             font_name=FONT_MONO,
         )
+        self.close_btn = UIButton(
+            self.view_x + self.view_w + 14,
+            self.view_y + self.view_h - 36,
+            36,
+            36,
+            "✕",
+            "instruction_close",
+            font_size=15,
+            font_name=FONT_MONO,
+        )
         self.page_lbl = CrispText(
             "",
-            page_r.cx,
+            cx,
             nav_y + 16,
-            PALETTE["ink_soft"],
+            PALETTE["paper"],
             12,
-            width=max(80, int(page_r.w)),
+            width=150,
             anchor_x="center",
             anchor_y="center",
             align="center",
             font_name=FONT_MONO,
         )
-        self.stamp_tex = self._load_stamp()
-        self.pages = self._paginate()
-        self._text_items: list[tuple[CrispText, InstructionParagraph, int, int]] = []
-        self._show_page()
+        self._update_controls()
 
-    def _read_document(self, path: str | Path | None) -> CaseInstruction:
-        try:
-            return load_case_instruction(path)
-        except (OSError, KeyError, ET.ParseError, BadZipFile):
-            return CaseInstruction(
-                paragraphs=(
-                    InstructionParagraph("Не удалось прочитать инструктаж.", bold=True),
-                    InstructionParagraph(
-                        "Проверьте, что файл «Инструкция.docx» находится рядом с main.py."
-                    ),
-                )
-            )
+    def _load_pages(self) -> list:
+        if arcade is None:
+            return []
+        textures = []
+        for idx in (1, 2):
+            p = _resolve_asset(f"assets/instruction_page_{idx}.jpg")
+            if p.exists():
+                textures.append(arcade.load_texture(str(p)))
+        return textures
 
-    def _load_stamp(self):
-        if arcade is None or not self.document.image_bytes:
-            return None
-        try:
-            return arcade.load_texture(io.BytesIO(self.document.image_bytes))
-        except Exception:
-            return None
-
-    def _lines(self, paragraph: InstructionParagraph) -> list[str]:
-        if not paragraph.text:
-            return [""]
-        return wrap_text_by_pixel_width(
-            paragraph.text,
-            max_width=self._text_rect.w,
-            font_name=FONT_MONO,
-            font_size=paragraph.font_size,
-            bold=paragraph.bold,
-            italic=paragraph.italic,
-        )
-
-    def _height(self, paragraph: InstructionParagraph) -> int:
-        if not paragraph.text:
-            return 8
-        return len(self._lines(paragraph)) * estimate_line_step(paragraph.font_size) + 8
-
-    def _paginate(self) -> list[tuple[InstructionParagraph, ...]]:
-        pages: list[tuple[InstructionParagraph, ...]] = []
-        current: list[InstructionParagraph] = []
-        used = 0
-        available = max(1, int(self._text_rect.h))
-
-        def flush() -> None:
-            nonlocal current, used
-            if current:
-                pages.append(tuple(current))
-            current = []
-            used = 0
-
-        for paragraph in self.document.paragraphs:
-            height = self._height(paragraph)
-            if current and used + height > available:
-                flush()
-            if height > available and paragraph.text:
-                step = estimate_line_step(paragraph.font_size)
-                max_lines = max(1, (available - 8) // step)
-                chunks = paginate_text(
-                    paragraph.text,
-                    max_lines_per_page=max_lines,
-                    wrap_fn=lambda block: wrap_text_by_pixel_width(
-                        block,
-                        max_width=self._text_rect.w,
-                        font_name=FONT_MONO,
-                        font_size=paragraph.font_size,
-                        bold=paragraph.bold,
-                        italic=paragraph.italic,
-                    ),
-                )
-                for chunk in chunks:
-                    part = replace(paragraph, text=chunk)
-                    part_height = self._height(part)
-                    if current and used + part_height > available:
-                        flush()
-                    current.append(part)
-                    used += part_height
-                continue
-            current.append(paragraph)
-            used += height
-        flush()
-        return pages or [(InstructionParagraph("Инструктаж пуст.", bold=True),)]
-
-    def _show_page(self) -> None:
-        self._text_items.clear()
-        y = int(self._text_rect.top)
-        for paragraph in self.pages[self.page]:
-            if not paragraph.text:
-                y -= 8
-                continue
-            lines = self._lines(paragraph)
-            height = len(lines) * estimate_line_step(paragraph.font_size)
-            text = CrispText(
-                paragraph.text,
-                self._text_rect.x,
-                y,
-                PALETTE["ink"],
-                paragraph.font_size,
-                width=max(120, int(self._text_rect.w)),
-                multiline=True,
-                anchor_y="top",
-                font_name=FONT_MONO,
-                bold=paragraph.bold,
-                italic=paragraph.italic,
-            )
-            self._text_items.append((text, paragraph, height, y))
-            y -= height + 8
-        self.page_lbl.text = f"Лист {self.page + 1} из {len(self.pages)}"
+    def _update_controls(self) -> None:
+        total = max(1, len(self.pages))
+        self.page_lbl.text = f"Лист {self.page + 1} / {total}"
         self.prev_btn.set_enabled(self.page > 0)
         self.next_btn.set_enabled(self.page + 1 < len(self.pages))
 
     def open_view(self) -> None:
         self.page = 0
+        self.scroll_y = 0.0
         self.open = True
-        self._show_page()
+        self._update_controls()
 
     def close(self) -> None:
         self.open = False
@@ -234,27 +123,47 @@ class CaseInstructionOverlay:
     def next_page(self) -> None:
         if self.page + 1 < len(self.pages):
             self.page += 1
-            self._show_page()
+            self.scroll_y = 0.0
+            self._update_controls()
 
     def prev_page(self) -> None:
         if self.page > 0:
             self.page -= 1
-            self._show_page()
+            self.scroll_y = 0.0
+            self._update_controls()
+
+    def _scroll(self, delta: float) -> None:
+        self.scroll_y = max(0.0, min(self.max_scroll, self.scroll_y + delta))
+
+    def on_mouse_scroll(self, x: float, y: float, scroll_x: float, scroll_y: float) -> bool:
+        if not self.open:
+            return False
+        self._scroll(-scroll_y * 65.0)
+        return True
 
     def on_mouse_motion(self, x: float, y: float) -> None:
-        self.modal.on_mouse_motion(x, y)
+        if not self.open:
+            return
         self.prev_btn.on_mouse_motion(x, y)
         self.next_btn.on_mouse_motion(x, y)
+        self.close_btn.on_mouse_motion(x, y)
 
     def on_mouse_press(self, x: float, y: float) -> bool:
         if not self.open:
             return False
-        if self.modal.close_btn.contains(x, y) or self.modal.is_outside(x, y):
+        if self.close_btn.contains(x, y):
             self.close()
         elif self.prev_btn.contains(x, y):
             self.prev_page()
         elif self.next_btn.contains(x, y):
             self.next_page()
+        else:
+            in_view = (
+                self.view_x <= x <= self.view_x + self.view_w
+                and self.view_y <= y <= self.view_y + self.view_h
+            )
+            if not in_view:
+                self.close()
         return True
 
     def on_key_press(self, key: int) -> bool:
@@ -263,10 +172,16 @@ class CaseInstructionOverlay:
         if key == arcade.key.ESCAPE:
             self.close()
             return True
-        if key in (arcade.key.SPACE, arcade.key.ENTER, getattr(arcade.key, "RIGHT", -1)):
+        if key == arcade.key.DOWN:
+            self._scroll(80.0)
+            return True
+        if key == arcade.key.UP:
+            self._scroll(-80.0)
+            return True
+        if key in (arcade.key.SPACE, arcade.key.ENTER, arcade.key.RIGHT):
             self.next_page()
             return True
-        if key == getattr(arcade.key, "LEFT", -2):
+        if key == arcade.key.LEFT:
             self.prev_page()
             return True
         return False
@@ -274,32 +189,64 @@ class CaseInstructionOverlay:
     def draw(self) -> None:
         if arcade is None or not self.open:
             return
-        self.modal.draw_backdrop_and_frame()
-        for text, paragraph, height, y in self._text_items:
-            text.draw()
-            if paragraph.underline:
-                arcade.draw_line(
-                    self._text_rect.x,
-                    y - height + 2,
-                    self._text_rect.right,
-                    y - height + 2,
-                    PALETTE["folder_dark"],
-                    1,
-                )
-        if self.stamp_tex is not None:
-            arcade.draw_texture_rect(
-                self.stamp_tex,
-                arcade.XYWH(*self._stamp_center, 132, 132),
-            )
-        self._stamp_caption.draw()
-        draw_hairline(
-            self.modal.content_rect.x + 18,
-            self.modal.content_rect.y + 50,
-            self.modal.content_rect.right - 18,
-            self.modal.content_rect.y + 50,
-            PALETTE["paper_rule"],
-            1,
+        # Затемнение фона меню
+        arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, (0, 0, 0, 220))
+
+        # Тень и подложка окна просмотра
+        arcade.draw_lrbt_rectangle_filled(
+            self.view_x + 6,
+            self.view_x + self.view_w + 6,
+            self.view_y - 6,
+            self.view_y + self.view_h - 6,
+            (0, 0, 0, 190),
         )
+        arcade.draw_lrbt_rectangle_filled(
+            self.view_x,
+            self.view_x + self.view_w,
+            self.view_y,
+            self.view_y + self.view_h,
+            PALETTE["paper"],
+        )
+
+        # Обрезаем отрисовку строго рамками окна просмотра (scissor)
+        ctx = arcade.get_window().ctx
+        prev_scissor = ctx.scissor
+        ctx.scissor = (self.view_x, self.view_y, self.view_w, self.view_h)
+        try:
+            if self.pages:
+                doc_cx = self.view_x + self.doc_w // 2
+                # При scroll_y=0 верх документа совпадает с верхом окна просмотра
+                doc_top = self.view_y + self.view_h + self.scroll_y
+                doc_cy = doc_top - self.doc_h // 2
+                arcade.draw_texture_rect(
+                    self.pages[self.page],
+                    arcade.XYWH(doc_cx, doc_cy, self.doc_w, self.doc_h),
+                )
+        finally:
+            ctx.scissor = prev_scissor
+
+        # Тонкая рамка вокруг документа и полоса прокрутки справа
+        arcade.draw_lrbt_rectangle_outline(
+            self.view_x,
+            self.view_x + self.view_w,
+            self.view_y,
+            self.view_y + self.view_h,
+            PALETTE["paper_rule"],
+            2,
+        )
+        if self.max_scroll > 0:
+            bar_h = max(36, int(self.view_h * (self.view_h / self.doc_h)))
+            ratio = self.scroll_y / self.max_scroll
+            bar_y = (self.view_y + self.view_h - bar_h) - ratio * (self.view_h - bar_h)
+            arcade.draw_lrbt_rectangle_filled(
+                self.view_x + self.view_w - 8,
+                self.view_x + self.view_w - 2,
+                bar_y,
+                bar_y + bar_h,
+                PALETTE["folder_dark"],
+            )
+
         self.prev_btn.draw()
         self.next_btn.draw()
+        self.close_btn.draw()
         self.page_lbl.draw()

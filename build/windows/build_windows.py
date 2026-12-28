@@ -73,6 +73,12 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
         "--file-version=1.0.5.0",
         "--product-version=1.0.5.0",
         "--file-description=Первый хлеб",
+        # Запись голоса с микрофона (sounddevice + нативная DLL PortAudio)
+        "--include-package=sounddevice",
+        "--include-package=_sounddevice_data",
+        "--include-package-data=_sounddevice_data",
+        "--include-package=cffi",
+
     ]
     for pattern in ASSET_EXCLUDES:
         args.append(f"--noinclude-data-files={pattern}")

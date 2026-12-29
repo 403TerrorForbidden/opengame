@@ -1,6 +1,10 @@
 import gc
 import os
 from pathlib import Path
+import sys
+import urllib.request
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 import arcade
 
@@ -34,6 +38,76 @@ SCREEN_HEIGHT = int(_SCREEN_CFG.get("height", 720))
 SCREEN_TITLE = str(_SCREEN_CFG.get("title", "Первый хлеб"))
 
 logger = get_logger(__name__)
+
+PLAYTEST_DEADLINE = datetime(2027, 1, 15, 0, 0, tzinfo=timezone.utc)
+
+
+def check_playtest_status() -> str:
+    """Возвращает 'ok', 'expired' или 'offline'."""
+    for url in ("https://ya.ru", "https://vk.com", "https://mail.ru"):
+        try:
+            req = urllib.request.Request(url, method="HEAD")
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                server_date = parsedate_to_datetime(resp.headers["Date"])
+                return "ok" if server_date < PLAYTEST_DEADLINE else "expired"
+        except Exception:
+            continue
+    return "offline"
+
+
+class PlaytestLockView(arcade.View):
+    """Экран-заглушка при отсутствии сети или окончании срока плейтеста."""
+
+    def __init__(self, status: str, retry_cb):
+        super().__init__()
+        self.status = status
+        self.retry_cb = retry_cb
+        if status == "expired":
+            title = "ДЕЛО № 14/86 ЗАКРЫТО И СДАНО В АРХИВ"
+            body = (
+                "Срок действия ознакомительной версии истёк.\n"
+                "Благодарим за участие в оперативной проверке совхоза «Заря-12».\n\n"
+                "Нажмите ESC или закройте окно, чтобы покинуть кабинет."
+            )
+        else:
+            title = "НЕТ СВЯЗИ С РАЙОННЫМ ОТДЕЛОМ"
+            body = (
+                "Для запуска тестовой сборки требуется подключение к сети Интернет.\n"
+                "Проверьте соединение и нажмите ENTER для повторной проверки.\n\n"
+                "Нажмите ESC, чтобы выйти."
+            )
+        self.title_txt = arcade.Text(
+            title,
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT // 2 + 60,
+            (220, 75, 65),
+            20,
+            anchor_x="center",
+            bold=True,
+        )
+        self.body_txt = arcade.Text(
+            body,
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT // 2 - 20,
+            (235, 225, 200),
+            14,
+            width=820,
+            multiline=True,
+            align="center",
+            anchor_x="center",
+            anchor_y="center",
+        )
+
+    def on_draw(self) -> None:
+        self.clear((24, 22, 20))
+        self.title_txt.draw()
+        self.body_txt.draw()
+
+    def on_key_press(self, symbol: int, modifiers: int) -> None:
+        if symbol == arcade.key.ESCAPE:
+            arcade.exit()
+        elif symbol in (arcade.key.ENTER, arcade.key.SPACE) and self.status == "offline":
+            self.retry_cb()
 
 
 class DetectiveGameWindow(arcade.Window):
@@ -131,9 +205,14 @@ class DetectiveGameWindow(arcade.Window):
     def open_main_menu(self) -> None:
         gc.collect()
         self.audio.stop_current()
+        status = check_playtest_status()
+        if status != "ok":
+            self.show_view(PlaytestLockView(status, self.open_main_menu))
+            return
         self.show_view(
             StartMenuView(self.flow_ctrl, self.db, self._on_session_ready, loader=self.loader)
         )
+
 
     def _on_session_ready(self, state: GameState) -> None:
         # Новая сессия — задачи предсборки старого CourtView больше не актуальны.

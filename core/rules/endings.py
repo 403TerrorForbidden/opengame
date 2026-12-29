@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from core.content.config_defaults import DEFAULT_ENDINGS_CONFIG
+from core.gender import gender_form
 from core.config_access import get_endings_config
 
 from ..models.entities import GameState
@@ -180,26 +181,42 @@ def compute_character_epilogues(state: GameState) -> list[str]:
     lines: list[str] = []
     for cid, ch in state.characters.items():
         if not ch.alive:
-            lines.append(f"• {ch.name}: погиб(ла) в ходе октябрьских событий 1986 года.")
+            lines.append(
+                f"• {ch.name}: "
+                f"{gender_form(ch, 'погиб', 'погибла')} в ходе октябрьских событий 1986 года."
+            )
             continue
         if ch.exiled:
-            lines.append(f"• {ch.name}: выдворен(а) из «Зари-12» по постановлению Совета.")
+            lines.append(
+                f"• {ch.name}: "
+                f"{gender_form(ch, 'выдворен', 'выдворена')} из «Зари-12» "
+                "по постановлению Совета."
+            )
             continue
         if ch.in_kpz:
             lines.append(
-                f"• {ch.name}: до финала отсидел(а) в КПЗ по вашему постановлению — и вышел(а) молча, глядя в стол."
+                f"• {ch.name}: до финала "
+                f"{gender_form(ch, 'отсидел', 'отсидела')} в КПЗ по вашему постановлению — "
+                f"и {gender_form(ch, 'вышел', 'вышла')} молча, глядя в стол."
             )
             continue
         if ch.layer2_faction == "cult":
             proven = ch.char_id in getattr(state, "proven_cult_ids", ())
             if proven:
                 lines.append(
-                    f"• {ch.name} ({ch.layer2_role}): арестован(а) и этапирован(а) в областной следственный изолятор. "
-                    "На допросах молчал(а) — и напевал(а) что-то без слов."
+                    f"• {ch.name} ({ch.layer2_role}): "
+                    f"{gender_form(ch, 'арестован', 'арестована')} и "
+                    f"{gender_form(ch, 'этапирован', 'этапирована')} "
+                    "в областной следственный изолятор. "
+                    f"На допросах "
+                    f"{gender_form(ch, 'молчал', 'молчала')} — и "
+                    f"{gender_form(ch, 'напевал', 'напевала')} что-то без слов."
                 )
             else:
                 lines.append(
-                    f"• {ch.name}: улик не хватило. Он(а) до сих пор живёт среди людей, печёт хлеб и здоровается за руку. "
+                    f"• {ch.name}: улик не хватило. "
+                    f"{gender_form(ch, 'Он', 'Она')} до сих пор живёт среди людей, "
+                    "печёт хлеб и здоровается за руку. "
                     "Печь остыла — но, говорят, где-то в другом посёлке снова пахнет горелым сахаром."
                 )
             continue
@@ -208,7 +225,9 @@ def compute_character_epilogues(state: GameState) -> list[str]:
         eps = arc.get("epilogues", {})
         outcome = getattr(ch, "arc_outcome", "") or "default"
         text = (
-            eps.get(outcome) or eps.get("default") or f"{ch.name}: остался(ась) зимовать в посёлке."
+            eps.get(outcome)
+            or eps.get("default")
+            or f"{ch.name}: {gender_form(ch, 'остался', 'осталась')} зимовать в посёлке."
         )
         lines.append(f"• {text}")
     return lines

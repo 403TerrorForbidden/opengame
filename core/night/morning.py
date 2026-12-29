@@ -2,6 +2,7 @@
 
 import random
 
+from ..gender import gender_form
 from ..models.entities import AnonymousNote, Character, GameState
 from .gromov_story import advance_gromov_story
 from .incidents import generate_daily_incidents
@@ -85,7 +86,10 @@ def _generate_faction_note(state: GameState, living: list[Character]) -> None:
     action_hint = (
         "посади в КПЗ до конца сегодняшней смены"
         if act_type == "arrest_kpz"
-        else "обыщи его(её) избу сегодня ночью (засчитывай улики, найденные после этой записки)"
+        else (
+            f"обыщи {gender_form(t_char, 'его', 'её')} избу сегодня ночью "
+            "(засчитывай улики, найденные после этой записки)"
+        )
     )
     state.last_note_key = f"{sender}:{t_char.char_id}"
     state.active_note = AnonymousNote(
@@ -184,7 +188,9 @@ def apply_morning_transition(state: GameState, living: list[Character]) -> list[
     for c in state.characters.values():
         if c.in_kpz:
             c.in_kpz = False
-            logs.append(f"{c.name} выпущен(а) из КПЗ наутро.")
+            logs.append(
+                f"{c.name} {gender_form(c, 'выпущен', 'выпущена')} из КПЗ наутро."
+            )
 
     # День инкрементируем до генерации записки: записка и ответ на прошлую
     # должны быть датированы новым утром, а не вчерашним днём.

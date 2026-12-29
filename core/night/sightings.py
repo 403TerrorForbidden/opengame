@@ -8,6 +8,7 @@
 import math
 import random
 
+from ..gender import gender_form
 from ..models.entities import Character, GameState, Sighting
 from .world import direction_label
 
@@ -66,26 +67,36 @@ def simulate_night_sightings(
                         and is_junior
                     ):
                         seen_place = (
-                            f"возился у старой лесной печи {dir_str}, долго не мог затушить огонёк "
-                            f"и спохватился, заметив окна ({observer.house_label})"
+                            f"{gender_form(walker, 'возился', 'возилась')} у старой лесной печи {dir_str}, "
+                            f"долго не "
+                            f"{gender_form(walker, 'мог', 'могла')} затушить огонёк "
+                            f"и "
+                            f"{gender_form(walker, 'спохватился', 'спохватилась')}, "
+                            f"заметив окна ({observer.house_label})"
                         )
                     elif w_loc_type in ("shrine", "bakery", "glade") and (
                         observer.intelligence >= 5 or random.random() < 0.65
                     ):
                         seen_place = (
-                            f"проходил(а) мимо двора ({observer.house_label}) {dir_str} "
+                            f"{gender_form(walker, 'проходил', 'проходила')} мимо двора "
+                            f"({observer.house_label}) {dir_str} "
                             f"с тяжёлым мешком — от одежды тянуло гарьёй и воском"
                         )
                     elif w_loc_type in ("barn", "cellar", "shed"):
                         seen_place = (
-                            f"нёс(несла) мимо двора ({observer.house_label}) {dir_str} "
+                            f"{gender_form(walker, 'нёс', 'несла')} мимо двора "
+                            f"({observer.house_label}) {dir_str} "
                             f"звенящие бидоны в сторону дальних сараев"
                         )
                     elif w_loc_type in ("visit", "archive"):
-                        seen_place = f"шёл(шла) налегке с фонарём мимо двора ({observer.house_label}) {dir_str}"
+                        seen_place = (
+                            f"{gender_form(walker, 'шёл', 'шла')} налегке с фонарём "
+                            f"мимо двора ({observer.house_label}) {dir_str}"
+                        )
                     else:
                         seen_place = (
-                            f"мелькнул(а) в темноте мимо двора ({observer.house_label}) {dir_str}"
+                            f"{gender_form(walker, 'мелькнул', 'мелькнула')} в темноте мимо двора "
+                            f"({observer.house_label}) {dir_str}"
                         )
                     if is_genius:
                         seen_place = f"мне показалось: {seen_place}"

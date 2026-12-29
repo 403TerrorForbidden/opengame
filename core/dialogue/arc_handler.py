@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 
+from core.gender import gender_form
 from core.models.entities import Character, DialogueChoice, DialogueTurn, GameState
 from core.night.story_director import discover_lead
 from core.rules import clamp, shift_composure
@@ -107,8 +108,10 @@ def handle_arc_topic(
             return DialogueTurn(
                 speaker_name=v.name,
                 text=(
-                    f"Мы с тобой в расчёте, товарищ уполномоченный. Всё, что я обещал(а), — "
-                    f"обещал(а) всерьёз. Больше о том разговоре при чужих — ни слова."
+                    f"Мы с тобой в расчёте, товарищ уполномоченный. Всё, что я "
+                    f"{gender_form(v, 'обещал', 'обещала')}, — "
+                    f"{gender_form(v, 'обещал', 'обещала')} всерьёз. "
+                    "Больше о том разговоре при чужих — ни слова."
                 ),
                 emotion="happy",
                 speaker_id=v.char_id,

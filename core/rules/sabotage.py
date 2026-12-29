@@ -5,6 +5,7 @@
 
 import random
 
+from core.gender import gender_form
 from core.models.entities import Character, GameState, StatementFact
 
 
@@ -46,7 +47,8 @@ def bed_partner_night_effects(state: GameState) -> list[str]:
         lines.insert(
             0,
             f"Утром ты находишь страницы блокнота обожжёнными — кто-то держал их у печи. "
-            f"{partner.name} нынче на рассвете был(а) не в духе...",
+            f"{partner.name} нынче на рассвете "
+            f"{gender_form(partner, 'был', 'была')} не в духе...",
         )
     return lines
 
@@ -104,8 +106,9 @@ def last_cultist_sabotage(state: GameState) -> list[str]:
                     ray=victim.house_ray,
                     location_type="shed",
                     summary=(
-                        f"[Чей-то шёпот у стола] {victim.name} будто видел(и) в {half}-ю пол. ночи "
-                        f"у дальнего сарая — точно не домой шёл(а)"
+                        f"[Чей-то шёпот у стола] В {half}-ю пол. ночи у дальнего сарая "
+                        f"зафиксирована подозрительная активность; дом {victim.name} "
+                        "в это время пустовал"
                     ),
                     is_lie=True,
                 )

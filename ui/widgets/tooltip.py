@@ -1,6 +1,6 @@
-"""
-Всплывающая подсказка HoverTooltip: полный текст обрезанных строк без перезамера на каждом кадре.
-"""
+"""Всплывающая подсказка HoverTooltip с точным измерением высоты текста."""
+
+from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypeAlias
 
@@ -21,7 +21,7 @@ from ui.widgets.palette import FONT_BODY, FONT_HEADER, PALETTE
 
 
 class HoverTooltip:
-    """Всплывающая архивная подсказка для полного текста обрезанных строк, кнопок и улик."""
+    """Архивная подсказка для обрезанных строк и кратких пояснений."""
 
     def __init__(self, screen_w: int = 1280, screen_h: int = 720):
         self.screen_w = int(screen_w)
@@ -29,7 +29,7 @@ class HoverTooltip:
         self.visible = False
         self.mouse_x = 0.0
         self.mouse_y = 0.0
-        self.max_w = 430
+        self.max_w = 420
         self.title_txt = CrispText(
             "",
             0,
@@ -53,11 +53,8 @@ class HoverTooltip:
             anchor_y="top",
             font_name=FONT_BODY,
         )
-        # Кэш габаритов подсказки, чтобы не перемерять текст на каждом кадре
         self._layout_sig: tuple | None = None
         self._layout_box: tuple[int, int, int, int] = (0, 0, 0, 0)
-        self._layout_title_h = 0
-        self._layout_body_h = 0
 
     def clear(self) -> None:
         self.visible = False
@@ -86,16 +83,18 @@ class HoverTooltip:
     ) -> None:
         for item in items:
             if getattr(item, "visible", True) and getattr(item, "hovered", False):
+                if not getattr(item, "was_clipped", False):
+                    continue
                 tip_body = ""
                 tip_title = ""
                 if hasattr(item, "get_tooltip"):
                     pair = item.get_tooltip()
                     if pair:
                         tip_title, tip_body = pair
+                elif getattr(item, "full_label", ""):
+                    tip_body = getattr(item, "full_label", "")
                 elif getattr(item, "tooltip_text", ""):
                     tip_body = item.tooltip_text
-                elif getattr(item, "was_clipped", False):
-                    tip_body = getattr(item, "full_label", "")
                 if tip_body or tip_title:
                     self.set_content(tip_body, x, y, title=tip_title)
                     return
@@ -109,12 +108,6 @@ class HoverTooltip:
 
     @staticmethod
     def _exact_block_size(txt: "CrispTextAny") -> tuple[float, int]:
-        """Фактические размеры отрендеренной текстуры (с запасным fallback на оценку).
-
-        Оценка measure_rendered_height() занижает высоту PIL-рендера (реальные
-        ascent/descent шрифта выше шага estimate_line_step), из-за чего текст
-        вылезал за нижнюю грань бокса подсказки.
-        """
         w_fn = getattr(txt, "measure_rendered_width_exact", None)
         h_fn = getattr(txt, "measure_rendered_height_exact", None)
         if w_fn is not None and h_fn is not None:
@@ -125,13 +118,11 @@ class HoverTooltip:
         return float(txt.measure_pixel_width()), int(txt.measure_rendered_height())
 
     def _compute_layout(self) -> None:
-        """Пересчитывает габариты подсказки только при смене содержимого (кэш)."""
         has_title = bool(self.title_txt.text)
         has_body = bool(self.body_txt.text)
         sig = (self.title_txt.text, self.body_txt.text, has_title, has_body)
         if sig == self._layout_sig:
             return
-
         w_title = self.title_txt.measure_pixel_width() if has_title else 0.0
         w_body = 0.0
         if has_body:
@@ -150,15 +141,12 @@ class HoverTooltip:
             )
         ex_w_title, ex_h_title = self._exact_block_size(self.title_txt) if has_title else (0.0, 0)
         ex_w_body, ex_h_body = self._exact_block_size(self.body_txt) if has_body else (0.0, 0)
-        box_w = max(180, min(self.max_w, round(max(w_title, w_body, ex_w_title, ex_w_body)) + 26))
+        box_w = max(160, min(self.max_w, round(max(w_title, w_body, ex_w_title, ex_w_body)) + 26))
         h_title = (int(ex_h_title) + 4) if has_title else 0
         h_body = int(ex_h_body)
         box_h = max(36, 18 + h_title + h_body)
-
         self._layout_sig = sig
         self._layout_box = (box_w, box_h, h_title, h_body)
-        self._layout_title_h = h_title
-        self._layout_body_h = h_body
 
     def draw(self) -> None:
         if not self.visible or arcade is None:
@@ -170,7 +158,6 @@ class HoverTooltip:
 
         self._compute_layout()
         box_w, box_h, h_title, _h_body = self._layout_box
-
         bx = round(self.mouse_x + 16)
         by = round(self.mouse_y - box_h - 14)
         if bx + box_w > self.screen_w - 10:
@@ -181,16 +168,12 @@ class HoverTooltip:
         by = max(10, min(self.screen_h - box_h - 10, by))
 
         arcade.draw_lrbt_rectangle_filled(
-            bx + 3, bx + box_w + 3, by - 3, by + box_h - 3, (*PALETTE["shadow"], 185)
+            bx + 3, bx + box_w + 3, by - 3, by + box_h - 3, (*PALETTE["shadow"], 175)
         )
-        arcade.draw_lrbt_rectangle_filled(bx, bx + box_w, by, by + box_h, (*PALETTE["paper"], 252))
+        arcade.draw_lrbt_rectangle_filled(bx, bx + box_w, by, by + box_h, (*PALETTE["paper"], 253))
         arcade.draw_lrbt_rectangle_outline(
-            bx, bx + box_w, by, by + box_h, PALETTE["folder_dark"], 2
+            bx, bx + box_w, by, by + box_h, PALETTE["folder_dark"], 1
         )
-        arcade.draw_lrbt_rectangle_outline(
-            bx + 3, bx + box_w - 3, by + 3, by + box_h - 3, (*PALETTE["ink_soft"], 120), 1
-        )
-
         cur_y = by + box_h - 9
         if has_title:
             self.title_txt.x = bx + 12

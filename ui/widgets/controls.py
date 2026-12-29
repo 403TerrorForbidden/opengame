@@ -1,7 +1,4 @@
-"""
-Совместимый фасад контролов; реализации разнесены в ui/widgets/tooltip.py,
-ui/widgets/action_item.py и ui/widgets/button.py.
-"""
+"""Совместимый фасад контролов."""
 
 from ui.widgets.action_item import TypewriterActionItem
 from ui.widgets.button import UIButton

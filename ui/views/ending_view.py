@@ -1,10 +1,15 @@
+"""Финальное постановление: архивный лист с фотодокументом, эпилогом, двумя листами судеб и сургучом."""
+
+from __future__ import annotations
+
 import arcade
 
 from core.entities import GameState
 from core.rules import compute_character_epilogues
 from core.rules.endings import get_ending_definition, get_ending_image_candidates
-from ui.texture_loader import TextureLoader
 from data.config_loader import get_game_config, get_ui_layout_section
+from ui.layout import Rect, split_h
+from ui.texture_loader import TextureLoader
 from ui.widgets import (
     FONT_BODY,
     FONT_BOOK,
@@ -34,34 +39,49 @@ def resolve_ending_texture(loader: TextureLoader | None, ending_code: str | None
     return None
 
 
+def _measure_h(txt: CrispText) -> float:
+    exact = getattr(txt, "measure_rendered_height_exact", None)
+    if callable(exact):
+        try:
+            return float(exact())
+        except Exception:
+            pass
+    return float(txt.measure_rendered_height())
+
+
 class EndingView(arcade.View):
-    """Финальное постановление с архивной фотографией финала, эпилогом посёлка, двумя листами судеб и сургучом."""
+    """Спокойное итоговое постановление с чёткой иерархией и аккуратной карточкой ролей/арок."""
 
     def __init__(self, state: GameState, on_return_menu, loader: TextureLoader | None = None):
         super().__init__()
         self.state = state
         self.on_return_menu = on_return_menu
-        self.loader = loader  # нужен для подхвата фоновых текстур в on_draw
+        self.loader = loader
 
         scr = get_game_config().get("screen", {})
         self.screen_w = int(scr.get("width", SCREEN_WIDTH))
         self.screen_h = int(scr.get("height", SCREEN_HEIGHT))
         lay = get_ui_layout_section("ending")
-        self.margin = int(lay.get("margin", 26))
-        h_pos = lay.get("header_pos", [self.screen_w // 2, self.screen_h - 102])
-        d_pos = lay.get("desc_pos", [482, self.screen_h - 130])
-        g_pos = lay.get("grif_pos", [48, self.screen_h - 46])
-        pf = lay.get("photo_frame", [918, 408, 306, 194])
-        se_pos = lay.get("seal_pos", [self.screen_w - 148, 96])
-        sh_btn = lay.get("sheet_btn", [72, 42, 330, 44])
-        ap_btn = lay.get("arcs_page_btn", [416, 42, 224, 44])
-        mn_btn = lay.get("menu_btn", [654, 42, 276, 44])
+        self.margin = int(lay.get("margin", 28))
 
-        self.photo_frame = (int(pf[0]), int(pf[1]), int(pf[2]), int(pf[3]))
-        self.seal_pos = (int(se_pos[0]), int(se_pos[1]))
+        m = self.margin
+        w, h = self.screen_w, self.screen_h
+        inner = Rect(m + 36, m + 74, w - (m + 36) * 2, h - m * 2 - 126)
 
-        # Бумага только из кэша; если не готова — фоновым рендером (без фриза перехода).
-        self._paper_size = (self.screen_w - self.margin * 2, self.screen_h - self.margin * 2)
+        # Фотодокумент справа, текстовая шапка слева
+        pf_w = min(320, max(240, int(inner.w * 0.28)))
+        pf_h = 200
+        pf_x = round(inner.right - pf_w)
+        pf_y = round(inner.top - pf_h - 10)
+        self.photo_frame = (pf_x, pf_y, pf_w, pf_h)
+
+        left_col_w = max(360, round(pf_x - inner.x - 32))
+        self._left_x = round(inner.x)
+        self._inner_right = round(inner.right)
+        self._inner_bottom = round(inner.y)
+        self.seal_pos = (w - m - 118, m + 72)
+
+        self._paper_size = (w - m * 2, h - m * 2)
         self.paper_tex = (
             loader.get_cached_soviet_paper_texture(*self._paper_size, tone="paper")
             if loader
@@ -69,11 +89,11 @@ class EndingView(arcade.View):
         )
         if loader and self.paper_tex is None:
             loader.request_soviet_paper_texture(*self._paper_size, tone="paper")
-        self.seal_tex = loader.get_svg_wax_seal(106) if loader else None
+        self.seal_tex = loader.get_svg_wax_seal(102) if loader else None
         self.ending_tex = resolve_ending_texture(loader, state.ending_code)
         self.sheet_mode = "roles"  # "roles" | "arcs"
         self.arcs_page = 0
-        self.tooltip = HoverTooltip(self.screen_w, self.screen_h)
+        self.tooltip = HoverTooltip(w, h)
 
         defn = get_ending_definition(state.ending_code)
         if defn is not None:
@@ -87,53 +107,91 @@ class EndingView(arcade.View):
             h_col = PALETTE["ink"]
             cap_str = "ФОТОДОКУМЕНТ К ДЕЛУ № 14/86"
 
-        pf_x, pf_y, pf_w, pf_h = self.photo_frame
-        left_col_right = max(480, pf_x - 22)
-        left_col_w = max(360, left_col_right - 72)
+        self.grif = CrispText(
+            f"ЭКЗЕМПЛЯР № 1  ·  СЕКРЕТНО  ·  ДЕЛО № 14/1986  ·  ПРОЖИТО СМЕН: {state.day}",
+            m + 22,
+            h - m - 24,
+            PALETTE["red_dim"],
+            12,
+            width=max(420, w - m * 2 - 110),
+            anchor_y="center",
+            bold=True,
+            font_name=FONT_HEADER,
+        )
 
         self.header = CrispText(
             h_str,
-            int(h_pos[0]),
-            int(h_pos[1]),
+            self._left_x,
+            round(inner.top - 12),
             h_col,
-            18,
-            width=max(500, self.screen_w - 140),
-            anchor_x="center",
+            20,
+            width=left_col_w,
+            anchor_x="left",
+            anchor_y="top",
             bold=True,
             font_name=FONT_POSTER,
         )
+        hdr_h = _measure_h(self.header)
+        desc_y = round(self.header.y - hdr_h - 10)
         self.desc = CrispText(
             state.ending_summary or d_str,
-            int(d_pos[0]),
-            int(d_pos[1]),
+            self._left_x,
+            desc_y,
             PALETTE["ink"],
             13,
-            anchor_x="center",
+            anchor_x="left",
             anchor_y="top",
-            align="center",
+            align="left",
             multiline=True,
             width=left_col_w,
             max_lines=4,
             font_name=FONT_BODY,
         )
 
-        self.grif = CrispText(
-            f"ЭКЗ. № 1 · СТРОГО СЕКРЕТНО · ДЕЛО № 14/1986 · ПРОЖИТО СМЕН: {state.day}",
-            int(g_pos[0]),
-            int(g_pos[1]),
-            PALETTE["red_dim"],
+        desc_bottom = desc_y - _measure_h(self.desc)
+        ep_raw = getattr(state, "village_epilogue", "").strip()
+        self.has_epilogue = bool(ep_raw)
+        self.epilogue_text = CrispText(
+            ep_raw,
+            self._left_x + 16,
+            round(desc_bottom - 22),
+            PALETTE["ink"],
             13,
-            width=max(500, self.screen_w - 180),
-            bold=True,
-            font_name=FONT_HEADER,
+            width=max(300, left_col_w - 32),
+            multiline=True,
+            max_lines=3,
+            anchor_y="top",
+            font_name=FONT_BOOK,
+        )
+        if self.has_epilogue:
+            ep_h = round(_measure_h(self.epilogue_text) + 22)
+            ep_top = round(desc_bottom - 12)
+            ep_bottom = ep_top - ep_h
+            self.epilogue_box = (self._left_x, ep_bottom, left_col_w, ep_h)
+            self.epilogue_text.y = ep_top - 10
+            sig_y = min(ep_bottom - 22, pf_y - 20)
+        else:
+            self.epilogue_box = (self._left_x, round(desc_bottom - 10), left_col_w, 0)
+            sig_y = min(round(desc_bottom - 26), pf_y - 20)
+
+        self._divider_y = round(sig_y - 16)
+        self.sig = CrispText(
+            "УТВЕРЖДАЮ: РАЙОННЫЙ ОТДЕЛ МИЛИЦИИ        «_____» ____________ 1986 г.",
+            self._left_x,
+            sig_y,
+            PALETTE["ink_soft"],
+            12,
+            width=max(360, round(inner.w)),
+            anchor_y="center",
+            font_name=FONT_MONO,
         )
 
         self.photo_caption = CrispText(
             cap_str,
             pf_x + pf_w // 2,
-            pf_y + 12,
+            pf_y + 13,
             PALETTE["ink_soft"],
-            10,
+            12,
             width=max(120, pf_w - 16),
             anchor_x="center",
             anchor_y="center",
@@ -141,88 +199,57 @@ class EndingView(arcade.View):
             font_name=FONT_MONO,
         )
         self.photo_placeholder = CrispText(
-            "ФОТО НЕ ПРИЛОЖЕНО\n(dev_tools/ending_image_editor.py)",
+            "ФОТО НЕ ПРИЛОЖЕНО",
             pf_x + pf_w // 2,
-            pf_y + pf_h // 2 + 8,
+            pf_y + pf_h // 2 + 10,
             PALETTE["ink_soft"],
-            11,
+            12,
             width=max(120, pf_w - 24),
             anchor_x="center",
             anchor_y="center",
             align="center",
             multiline=True,
-            max_lines=3,
+            max_lines=2,
             font_name=FONT_MONO,
         )
 
-        desc_bottom = int(d_pos[1]) - self.desc.measure_rendered_height()
-        ep_raw = getattr(state, "village_epilogue", "").strip()
-        self.has_epilogue = bool(ep_raw)
-        self.epilogue_text = CrispText(
-            ep_raw,
-            88,
-            max(396, round(desc_bottom - 18)),
-            PALETTE["ink"],
-            13,
-            width=max(320, left_col_w - 32),
-            multiline=True,
-            max_lines=3,
-            anchor_y="top",
-            font_name=FONT_BOOK,
-        )
-        if self.has_epilogue:
-            ep_h = self.epilogue_text.measure_rendered_height() + 18
-            ep_top = round(desc_bottom - 10)
-            ep_bottom = ep_top - ep_h
-            self.epilogue_box = (72, ep_bottom, left_col_w, ep_h)
-            self.epilogue_text.y = ep_top - 8
-            sig_y = min(ep_bottom - 20, pf_y - 20)
-        else:
-            self.epilogue_box = (72, 434, left_col_w, 0)
-            sig_y = min(round(desc_bottom - 24), pf_y - 20)
+        # Две колонки для ролей и личных арок
+        table_top = self._divider_y - 14
+        avail_h = max(140, table_top - (m + 82))
+        cols = split_h(Rect(self._left_x, m + 82, inner.w - 138, avail_h), [-1, -1], gap=28)
+        col0_x, col1_x = round(cols[0].x), round(cols[1].x)
+        col_w = max(240, round(cols[0].w))
 
-        self.sig = CrispText(
-            "УТВЕРЖДАЮ: РАЙОННЫЙ ОТДЕЛ МИЛИЦИИ        «_____»____________ 1986 г.",
-            self.screen_w // 2,
-            sig_y,
-            PALETTE["ink_soft"],
-            12,
-            anchor_x="center",
-            font_name=FONT_MONO,
-        )
-
-        start_row_y = min(366, sig_y - 24)
-        avail_h = max(160, start_row_y - 98)
-        row_step = max(30, min(48, avail_h // 6))
+        row_step = max(32, min(46, int(avail_h // 6)))
         self.role_lines: list[CrispText] = []
         self._role_boxes: list[tuple[CrispText, tuple[float, float, float, float]]] = []
         for idx, c in enumerate(state.characters.values()):
             col_i = 0 if idx < 6 else 1
             row_i = idx if idx < 6 else idx - 6
-            x = 72 if col_i == 0 else 652
-            y = start_row_y - row_i * row_step
+            rx = col0_x if col_i == 0 else col1_x
+            ry = table_top - row_i * row_step
             status = "Жив" if (c.alive and not c.exiled) else ("Изгнан" if c.exiled else "Погиб")
-            line = f"• {c.name}: {c.layer1_role} / {c.layer2_role} — {status}"
+            line = f"{c.name}  —  {c.layer1_role} / {c.layer2_role}  ({status})"
             col = PALETTE["red_dim"] if c.layer2_faction == "cult" else PALETTE["ink"]
             lbl = CrispText(
                 line,
-                x,
-                y,
+                rx,
+                ry,
                 col,
                 12,
-                width=556,
+                width=col_w,
                 multiline=True,
                 max_lines=2,
                 anchor_y="top",
                 font_name=FONT_BOOK,
             )
             self.role_lines.append(lbl)
-            self._role_boxes.append((lbl, (x, y - row_step, x + 556, y)))
+            self._role_boxes.append((lbl, (rx, ry - row_step, rx + col_w, ry)))
 
         arc_eps = compute_character_epilogues(state)
         self.arc_pages: list[list[CrispText]] = []
         self._arc_boxes: list[list[tuple[CrispText, tuple[float, float, float, float]]]] = []
-        arc_step = max(68, min(100, avail_h // 3))
+        arc_step = max(68, min(96, int(avail_h // 3)))
         for p_start in range(0, len(arc_eps), 6):
             chunk = arc_eps[p_start : p_start + 6]
             page_texts: list[CrispText] = []
@@ -230,22 +257,22 @@ class EndingView(arcade.View):
             for idx, line in enumerate(chunk):
                 col_i = 0 if idx < 3 else 1
                 row_i = idx if idx < 3 else idx - 3
-                x = 72 if col_i == 0 else 652
-                y = start_row_y - row_i * arc_step
+                rx = col0_x if col_i == 0 else col1_x
+                ry = table_top - row_i * arc_step
                 lbl = CrispText(
                     line,
-                    x,
-                    y,
+                    rx,
+                    ry,
                     PALETTE["ink"],
                     12,
-                    width=556,
+                    width=col_w,
                     multiline=True,
                     max_lines=3,
                     anchor_y="top",
                     font_name=FONT_BODY,
                 )
                 page_texts.append(lbl)
-                page_boxes.append((lbl, (x, y - arc_step, x + 556, y)))
+                page_boxes.append((lbl, (rx, ry - arc_step, rx + col_w, ry)))
             self.arc_pages.append(page_texts)
             self._arc_boxes.append(page_boxes)
 
@@ -256,46 +283,52 @@ class EndingView(arcade.View):
             PALETTE["red_dim"],
             12,
             anchor_x="center",
+            anchor_y="center",
             bold=True,
             font_name=FONT_HEADER,
         )
+
+        btn_y = m + 18
         self.sheet_btn = UIButton(
-            int(sh_btn[0]),
-            int(sh_btn[1]),
-            int(sh_btn[2]),
-            int(sh_btn[3]),
-            "Лист 2: Личные арки жителей >>",
+            self._left_x,
+            btn_y,
+            290,
+            40,
+            "Лист 2: Личные арки",
             "toggle_sheet",
             bg_color=PALETTE["baize"],
             hover_color=PALETTE["baize_hover"],
+            border_color=PALETTE["gold"],
             text_color=PALETTE["paper"],
             font_size=12,
             font_name=FONT_HEADER,
         )
         self.arcs_page_btn = UIButton(
-            int(ap_btn[0]),
-            int(ap_btn[1]),
-            int(ap_btn[2]),
-            int(ap_btn[3]),
-            "Арки: лист 1/2 >>",
+            self._left_x + 306,
+            btn_y,
+            196,
+            40,
+            "Арки: страница 1 из 2",
             "next_arc_page",
-            bg_color=PALETTE["paper_dark"],
+            bg_color=PALETTE["paper_soft"],
             hover_color=PALETTE["paper"],
+            border_color=PALETTE["folder_dark"],
             text_color=PALETTE["ink"],
             font_size=12,
             font_name=FONT_HEADER,
         )
         self.arcs_page_btn.visible = False
         self.menu_btn = UIButton(
-            int(mn_btn[0]),
-            int(mn_btn[1]),
-            int(mn_btn[2]),
-            int(mn_btn[3]),
-            ">>  В главное меню",
+            self._left_x + 518,
+            btn_y,
+            240,
+            40,
+            "В главное меню",
             "menu",
-            bg_color=PALETTE["paper_dark"],
-            hover_color=PALETTE["paper"],
+            bg_color=PALETTE["paper_aged"],
+            hover_color=PALETTE["paper_soft"],
             border_color=PALETTE["red_dim"],
+            text_color=PALETTE["ink"],
             font_size=13,
             font_name=FONT_HEADER,
         )
@@ -303,7 +336,7 @@ class EndingView(arcade.View):
     def _sync_arc_btn(self) -> None:
         total = max(1, len(self.arc_pages))
         self.arcs_page_btn.visible = self.sheet_mode == "arcs" and total > 1
-        self.arcs_page_btn.set_label(f"Арки: лист {self.arcs_page + 1}/{total} >>")
+        self.arcs_page_btn.set_label(f"Арки: страница {self.arcs_page + 1} из {total}")
 
     def on_mouse_motion(self, x: float, y: float, dx: float, dy: float) -> None:
         self.sheet_btn.on_mouse_motion(x, y)
@@ -313,8 +346,8 @@ class EndingView(arcade.View):
 
         pf_x, pf_y, pf_w, pf_h = self.photo_frame
         extras: list[tuple[CrispText, tuple[float, float, float, float]]] = [
-            (self.header, (60, self.screen_h - 120, self.screen_w - 60, self.screen_h - 84)),
-            (self.desc, (72, max(pf_y, self.screen_h - 210), pf_x - 16, self.screen_h - 124)),
+            (self.header, (self._left_x, self.header.y - 40, pf_x - 16, self.header.y + 4)),
+            (self.desc, (self._left_x, max(pf_y, self.desc.y - 96), pf_x - 16, self.desc.y + 4)),
             (self.photo_caption, (pf_x, pf_y, pf_x + pf_w, pf_y + pf_h)),
         ]
         if self.has_epilogue:
@@ -337,10 +370,10 @@ class EndingView(arcade.View):
             if self.sheet_mode == "roles":
                 self.sheet_mode = "arcs"
                 self.arcs_page = 0
-                self.sheet_btn.set_label("<< Лист 1: Роли и статусы")
+                self.sheet_btn.set_label("Лист 1: Роли и статусы")
             else:
                 self.sheet_mode = "roles"
-                self.sheet_btn.set_label("Лист 2: Личные арки жителей >>")
+                self.sheet_btn.set_label("Лист 2: Личные арки")
             self._sync_arc_btn()
             self.tooltip.clear()
             return
@@ -355,19 +388,19 @@ class EndingView(arcade.View):
     def _draw_photo_frame(self) -> None:
         pf_x, pf_y, pf_w, pf_h = self.photo_frame
         arcade.draw_lrbt_rectangle_filled(
-            pf_x + 4, pf_x + pf_w + 4, pf_y - 4, pf_y + pf_h - 4, (*PALETTE["shadow"], 120)
+            pf_x + 4, pf_x + pf_w + 4, pf_y - 4, pf_y + pf_h - 4, (*PALETTE["shadow"], 110)
         )
         arcade.draw_lrbt_rectangle_filled(
-            pf_x, pf_x + pf_w, pf_y, pf_y + pf_h, PALETTE["paper_dark"]
+            pf_x, pf_x + pf_w, pf_y, pf_y + pf_h, PALETTE["photo_frame"]
         )
         arcade.draw_lrbt_rectangle_outline(
-            pf_x, pf_x + pf_w, pf_y, pf_y + pf_h, PALETTE["ink_soft"], 2
+            pf_x, pf_x + pf_w, pf_y, pf_y + pf_h, PALETTE["photo_border"], 1
         )
 
         img_x = pf_x + 8
-        img_y = pf_y + 26
+        img_y = pf_y + 28
         img_w = max(40, pf_w - 16)
-        img_h = max(40, pf_h - 34)
+        img_h = max(40, pf_h - 36)
         arcade.draw_lrbt_rectangle_filled(img_x, img_x + img_w, img_y, img_y + img_h, (24, 21, 18))
         if self.ending_tex is not None:
             tw = max(1, getattr(self.ending_tex, "width", img_w))
@@ -389,53 +422,29 @@ class EndingView(arcade.View):
     def on_draw(self) -> None:
         self.clear()
         if self.paper_tex is None and self.loader is not None:
-            # Фоновый рендер бумаги мог завершиться — подхватываем без генерации в кадре.
             self.paper_tex = self.loader.get_cached_soviet_paper_texture(
                 *self._paper_size, tone="paper"
             )
         arcade.draw_lrbt_rectangle_filled(0, self.screen_w, 0, self.screen_h, PALETTE["panel_dark"])
 
-        margin = self.margin
+        m = self.margin
+        w, h = self.screen_w, self.screen_h
         if self.paper_tex:
             arcade.draw_texture_rect(
-                self.paper_tex,
-                arcade.XYWH(
-                    self.screen_w // 2,
-                    self.screen_h // 2,
-                    self.screen_w - margin * 2,
-                    self.screen_h - margin * 2,
-                ),
+                self.paper_tex, arcade.XYWH(w // 2, h // 2, w - m * 2, h - m * 2)
             )
         else:
-            arcade.draw_lrbt_rectangle_filled(
-                margin, self.screen_w - margin, margin, self.screen_h - margin, PALETTE["paper"]
-            )
+            arcade.draw_lrbt_rectangle_filled(m, w - m, m, h - m, PALETTE["paper"])
 
         arcade.draw_lrbt_rectangle_outline(
-            margin + 12,
-            self.screen_w - margin - 12,
-            margin + 12,
-            self.screen_h - margin - 12,
-            PALETTE["ink_soft"],
-            1,
+            m + 14, w - m - 14, m + 14, h - m - 14, PALETTE["paper_rule"], 1
         )
         arcade.draw_lrbt_rectangle_filled(
-            margin,
-            self.screen_w - margin,
-            self.screen_h - margin - 46,
-            self.screen_h - margin,
-            PALETTE["paper_dark"],
+            m, w - m, h - m - 48, h - m, PALETTE["paper_dark"]
         )
-        arcade.draw_line(
-            margin,
-            self.screen_h - margin - 46,
-            self.screen_w - margin,
-            self.screen_h - margin - 46,
-            PALETTE["red_dim"],
-            2,
-        )
+        arcade.draw_line(m, h - m - 48, w - m, h - m - 48, PALETTE["red_dim"], 2)
         self.grif.draw()
-        draw_star(self.screen_w - 64, self.screen_h - 49, 15, PALETTE["red_dim"])
+        draw_star(w - m - 36, h - m - 24, 13, PALETTE["red_dim"])
 
         self.header.draw()
         self.desc.draw()
@@ -443,13 +452,15 @@ class EndingView(arcade.View):
         if self.has_epilogue:
             ex, ey, ew, eh = self.epilogue_box
             arcade.draw_lrbt_rectangle_filled(
-                ex, ex + ew, ey, ey + eh, (*PALETTE["paper_dark"], 220)
+                ex, ex + ew, ey, ey + eh, (*PALETTE["paper_soft"], 235)
             )
-            arcade.draw_lrbt_rectangle_outline(ex, ex + ew, ey, ey + eh, PALETTE["gold"], 2)
+            arcade.draw_lrbt_rectangle_outline(ex, ex + ew, ey, ey + eh, PALETTE["gold"], 1)
+            arcade.draw_lrbt_rectangle_filled(ex, ex + 4, ey, ey + eh, PALETTE["gold"])
             self.epilogue_text.draw()
 
         self._draw_photo_frame()
         self.sig.draw()
+        arcade.draw_line(self._left_x, self._divider_y, self._inner_right, self._divider_y, PALETTE["paper_rule"], 1)
 
         if self.sheet_mode == "roles":
             lines = self.role_lines
@@ -460,11 +471,12 @@ class EndingView(arcade.View):
 
         if self.seal_tex:
             arcade.draw_texture_rect(
-                self.seal_tex, arcade.XYWH(self.seal_pos[0], self.seal_pos[1], 106, 106)
+                self.seal_tex, arcade.XYWH(self.seal_pos[0], self.seal_pos[1], 102, 102)
             )
         else:
             draw_stamp_oval(self.seal_pos[0] - 8, self.seal_pos[1], 92, 42, PALETTE["red_dim"])
             self.stamp_txt.draw()
+
         self.sheet_btn.draw()
         if self.arcs_page_btn.visible:
             self.arcs_page_btn.draw()

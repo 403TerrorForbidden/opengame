@@ -1,8 +1,16 @@
-import arcade
+"""Выдвижной ящик вещдоков: открытие и закрытие кликом по самому спрайту."""
+
+from __future__ import annotations
+
+try:
+    import arcade
+except ImportError:  # pragma: no cover
+    arcade = None  # type: ignore
 
 from core.entities import Clue, GameState
-from ui.texture_loader import TextureLoader
 from data.repositories import SceneRepository
+from ui.presenters.dossier_vm import format_clue_expertise, format_clue_verdict
+from ui.texture_loader import TextureLoader
 from ui.widgets import (
     FONT_BODY,
     FONT_HEADER,
@@ -12,6 +20,16 @@ from ui.widgets import (
     UIButton,
     draw_dossier_panel,
 )
+
+
+def _exact_height(txt: CrispText) -> int:
+    fn = getattr(txt, "measure_rendered_height_exact", None)
+    if fn is not None:
+        try:
+            return int(fn())
+        except Exception:
+            pass
+    return int(txt.measure_rendered_height())
 
 
 class EvidenceDrawerWidget:
@@ -66,45 +84,24 @@ class EvidenceDrawerWidget:
         )
         self._hover_outline_list.append(self._hover_outline_sprite)
 
-        tab_cfg = self.cfg.get("tab_btn", {})
         prev_cfg = self.cfg.get("prev_btn", {})
         next_cfg = self.cfg.get("next_btn", {})
-        self._tab_closed_x = int(tab_cfg.get("closed_x", 1224))
-        self._tab_open_min_x = int(tab_cfg.get("open_min_x", 820))
-        self._tab_offset_y = int(tab_cfg.get("offset_y", -32))
-        tab_w = int(tab_cfg.get("w", 44))
-        tab_h = int(tab_cfg.get("h", 64))
-        prev_ox = int(prev_cfg.get("offset_x", -110))
+        prev_ox = int(prev_cfg.get("offset_x", -114))
         prev_y = int(prev_cfg.get("y", 110))
-        prev_w = int(prev_cfg.get("w", 96))
+        prev_w = int(prev_cfg.get("w", 104))
         prev_h = int(prev_cfg.get("h", 32))
-        next_ox = int(next_cfg.get("offset_x", 14))
+        next_ox = int(next_cfg.get("offset_x", 10))
         next_y = int(next_cfg.get("y", 110))
-        next_w = int(next_cfg.get("w", 96))
+        next_w = int(next_cfg.get("w", 104))
         next_h = int(next_cfg.get("h", 32))
         page_txt_y = int(self.cfg.get("page_txt_y", 154))
 
-        # Компактная ручка ящика без текстовых подсказок
-        self.tab_btn = UIButton(
-            self._tab_closed_x,
-            round(self.y + self._tab_offset_y),
-            tab_w,
-            tab_h,
-            "«",
-            "toggle_drawer",
-            bg_color=PALETTE["bakelite"],
-            hover_color=PALETTE["slate_hover"],
-            border_color=PALETTE["slate_border"],
-            text_color=PALETTE["amber_dial"],
-            font_size=14,
-            font_name=FONT_MONO,
-        )
         self.prev_btn = UIButton(
             round(self.open_x + prev_ox),
             prev_y,
             prev_w,
             prev_h,
-            "< Назад",
+            "Назад",
             "prev_page",
             font_size=12,
             font_name=FONT_HEADER,
@@ -114,7 +111,7 @@ class EvidenceDrawerWidget:
             next_y,
             next_w,
             next_h,
-            "Далее >",
+            "Далее",
             "next_page",
             font_size=12,
             font_name=FONT_HEADER,
@@ -124,7 +121,7 @@ class EvidenceDrawerWidget:
             round(self.open_x),
             page_txt_y,
             PALETTE["paper"],
-            13,
+            12,
             anchor_x="center",
             bold=True,
             font_name=FONT_MONO,
@@ -136,7 +133,7 @@ class EvidenceDrawerWidget:
             0,
             PALETTE["red_dim"],
             14,
-            width=552,
+            width=512,
             anchor_y="center",
             bold=True,
             font_name=FONT_HEADER,
@@ -147,9 +144,9 @@ class EvidenceDrawerWidget:
             0,
             PALETTE["ink"],
             13,
-            width=552,
+            width=512,
             multiline=True,
-            max_lines=5,
+            max_lines=6,
             anchor_y="top",
             font_name=FONT_BODY,
         )
@@ -159,20 +156,27 @@ class EvidenceDrawerWidget:
             0,
             PALETTE["ink_soft"],
             12,
-            width=552,
+            width=512,
             multiline=True,
-            max_lines=4,
+            max_lines=7,
             anchor_y="top",
             font_name=FONT_BODY,
         )
-        # Кэш высот подсказки: пересчитываем переносы только при смене улики/текста
         self._tip_cache: dict[tuple, tuple[int, int, int]] = {}
-        # Подпись текущего набора спрайтов: защищает от лишних пересборок
         self._clues_sig: tuple | None = None
         self.rebuild_clues()
 
+    def _sync_controls(self) -> None:
+        self.page_txt.text = (
+            f"Страница {self.page + 1} из {self.total_pages}" if self.total_pages > 1 else ""
+        )
+        self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
+        self.next_btn.visible = (
+            self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
+        )
+        self._sync_positions()
+
     def rebuild_clues(self, force: bool = False) -> None:
-        """Пересоздаёт спрайты улик только при реальном изменении набора/страницы/состояния."""
         found = [cl for cl in self.state.clues.values() if cl.discovered_by_player]
         total_pages = max(1, (len(found) + 5) // 6)
         page = max(0, min(self.page, total_pages - 1))
@@ -190,12 +194,9 @@ class EvidenceDrawerWidget:
 
         for cl in chunk:
             rel = self.repo.get_clue_texture_rel_path(cl)
-            tex = self.loader.get_texture(rel)  # текстура кэшируется в loader
+            tex = self.loader.get_texture(rel)
             sp = arcade.Sprite()
-            if tex:
-                sp.texture = tex
-            else:
-                sp.texture = self._clue_fallback_tex
+            sp.texture = tex if tex else self._clue_fallback_tex
             sp.scale = self.clue_scale
             self.clue_sprites.append(sp)
             self.clue_map.append((cl, sp))
@@ -209,26 +210,11 @@ class EvidenceDrawerWidget:
             )
             self.loader.queue_gpu_warm(sp.texture)
 
-        self.page_txt.text = f"{self.page + 1} / {self.total_pages}" if self.total_pages > 1 else ""
-        if self.is_open:
-            self.tab_btn.set_label("»")
-        else:
-            self.tab_btn.set_label(f"« {self.found_count}" if self.found_count > 0 else "«")
-        self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
-        self.next_btn.visible = (
-            self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
-        )
-        self._sync_positions()
+        self._sync_controls()
 
     def _sync_positions(self) -> None:
         self.drawer_sp.center_x = self.cur_x
         self.drawer_sp.center_y = self.y
-        tab_x = (
-            min(self._tab_closed_x, max(self._tab_open_min_x, round(self.drawer_sp.left - 34)))
-            if self.is_open
-            else self._tab_closed_x
-        )
-        self.tab_btn.set_position(tab_x, round(self.y + self._tab_offset_y))
         for idx, (_, sp) in enumerate(self.clue_map):
             pair = self.offsets[idx] if idx < len(self.offsets) else [0.0, 0.0]
             dx, dy = (
@@ -241,16 +227,23 @@ class EvidenceDrawerWidget:
 
     def toggle(self) -> None:
         self.is_open = not self.is_open
-        # Не вызываем rebuild_clues() полностью — только синхронизируем позиции и метку
         if self.is_open:
-            self.tab_btn.set_label("»")
-        else:
-            self.tab_btn.set_label(f"« {self.found_count}" if self.found_count > 0 else "«")
-        self.prev_btn.visible = self.is_open and self.total_pages > 1 and self.page > 0
-        self.next_btn.visible = (
-            self.is_open and self.total_pages > 1 and self.page + 1 < self.total_pages
-        )
-        self._sync_positions()
+            self.rebuild_clues()
+        self._sync_controls()
+
+    def on_mouse_scroll(self, *args) -> bool:
+        if not self.is_open or self.total_pages <= 1:
+            return False
+        scroll_y = args[-1] if args else 0.0
+        if scroll_y < 0 and self.page + 1 < self.total_pages:
+            self.page += 1
+            self.rebuild_clues()
+            return True
+        if scroll_y > 0 and self.page > 0:
+            self.page -= 1
+            self.rebuild_clues()
+            return True
+        return False
 
     def update(self, dt: float) -> None:
         goal_x = self.open_x if self.is_open else self.closed_x
@@ -259,7 +252,6 @@ class EvidenceDrawerWidget:
             self._sync_positions()
 
     def on_mouse_motion(self, x: float, y: float) -> None:
-        self.tab_btn.on_mouse_motion(x, y)
         self.hovered_clue = None
         self.hovered_clue_sprite = None
         if not self.is_open:
@@ -272,10 +264,17 @@ class EvidenceDrawerWidget:
                 self.hovered_clue_sprite = sp
                 break
 
-    def on_mouse_press(self, x: float, y: float) -> bool:
-        if self.tab_btn.contains(x, y):
-            self.toggle()
+    def _hits_drawer(self, x: float, y: float) -> bool:
+        if self.drawer_sp.collides_with_point((x, y)):
             return True
+        # Невидимая зона захвата вдоль края/ручки ящика, чтобы клик всегда попадал легко
+        hx0 = min(self.drawer_sp.left, 1280 - 44) if not self.is_open else self.drawer_sp.left - 18
+        hx1 = 1280 if not self.is_open else self.drawer_sp.right
+        hy0 = self.drawer_sp.bottom - 6
+        hy1 = self.drawer_sp.top + 6
+        return (hx0 <= x <= hx1) and (hy0 <= y <= hy1)
+
+    def on_mouse_press(self, x: float, y: float) -> bool:
         if self.is_open:
             if self.prev_btn.contains(x, y):
                 self.page = max(0, self.page - 1)
@@ -285,12 +284,17 @@ class EvidenceDrawerWidget:
                 self.page += 1
                 self.rebuild_clues()
                 return True
-        if self.drawer_sp.collides_with_point((x, y)):
+            for cl, sp in reversed(self.clue_map):
+                if sp.collides_with_point((x, y)):
+                    return False
+        if self._hits_drawer(x, y):
             self.toggle()
             return True
         return False
 
     def draw(self) -> None:
+        if arcade is None:
+            return
         self.drawer_list.draw()
         self.clue_sprites.draw()
         if self.is_open and self.hovered_clue is not None and self.hovered_clue_sprite is not None:
@@ -311,7 +315,6 @@ class EvidenceDrawerWidget:
                 hl.scale_y = sp.scale_y
                 hl.angle = sp.angle
                 self._hover_outline_list.draw()
-        self.tab_btn.draw()
         if self.is_open:
             if self.page_txt.text:
                 self.page_txt.draw()
@@ -320,46 +323,39 @@ class EvidenceDrawerWidget:
 
         if self.is_open and self.hovered_clue:
             cl = self.hovered_clue
-            ver = ""
-            if cl.verified_by_archivist is True:
-                ver = "   [ПОДЛИННИК]"
-            elif cl.verified_by_archivist is False:
-                ver = "   [ФАЛЬШИВКА!]"
-
-            bw = 580
-            self.tip_title.width = bw - 28
-            self.tip_title.text = f"ВЕЩДОК: {cl.title}{ver}"
-            self.tip_desc.width = bw - 28
+            ver = format_clue_verdict(cl, include_expert=False)
+            expertise = format_clue_expertise(cl)
+            bw = 544
+            self.tip_title.width = bw - 40
+            self.tip_title.text = f"{cl.title} · {ver}"
+            self.tip_desc.width = bw - 40
             self.tip_desc.text = cl.description
+            self.tip_detail.width = bw - 40
+            detail_lines = []
+            if expertise:
+                detail_lines.append(expertise)
             if cl.inspect_detail:
-                self.tip_detail.width = bw - 28
-                self.tip_detail.text = f"ОСМОТР: {cl.inspect_detail}"
-            else:
-                self.tip_detail.text = ""
+                detail_lines.append(f"Осмотр: {cl.inspect_detail}")
+            self.tip_detail.text = "\n".join(detail_lines)
 
-            tip_key = (cl.clue_id, ver, cl.description, cl.inspect_detail or "")
+            tip_key = (cl.clue_id, ver, expertise, cl.description, cl.inspect_detail or "")
             cached = self._tip_cache.get(tip_key)
             if cached is not None:
                 desc_h, detail_h, bh = cached
             else:
-                desc_h = self.tip_desc.measure_rendered_height()
-                detail_h = (
-                    self.tip_detail.measure_rendered_height() + 12 if cl.inspect_detail else 0
-                )
-                bh = max(210, min(320, 74 + desc_h + detail_h))
+                desc_h = _exact_height(self.tip_desc)
+                detail_h = _exact_height(self.tip_detail) + 14 if self.tip_detail.text else 0
+                bh = max(176, min(370, 86 + desc_h + detail_h))
                 self._tip_cache[tip_key] = (desc_h, detail_h, bh)
 
-            bx = 240
-            by = max(260, 650 - bh)
-            draw_dossier_panel(bx, by, bw, bh, title_bar=True)
-
-            self.tip_title.x, self.tip_title.y = bx + 14, by + bh - 17
+            bx = max(24, min(int(self.open_x - bw - 36), 240))
+            by = max(224, min(646 - bh, 720 - bh - 48))
+            draw_dossier_panel(bx, by, bw, bh, title_bar=True, ruled=False)
+            self.tip_title.x, self.tip_title.y = bx + 20, by + bh - 18
             self.tip_title.draw()
-
-            desc_top = by + bh - 46
-            self.tip_desc.x, self.tip_desc.y = bx + 14, desc_top
+            desc_top = by + bh - 52
+            self.tip_desc.x, self.tip_desc.y = bx + 20, desc_top
             self.tip_desc.draw()
-
             if self.tip_detail.text:
-                self.tip_detail.x, self.tip_detail.y = bx + 14, desc_top - desc_h - 10
+                self.tip_detail.x, self.tip_detail.y = bx + 20, desc_top - desc_h - 14
                 self.tip_detail.draw()

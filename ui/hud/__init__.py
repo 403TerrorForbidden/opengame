@@ -1,4 +1,4 @@
-"""Пакет HUD дежурного: панель карточки посетителя, папка с ярлычками и модальные списки."""
+"""Пакет HUD дежурного: панель посетителя, папка с ярлычками и модальные списки."""
 
 from ui.hud.duty_hud import DutyHUD
 from ui.hud.folder_panel import DutyFolderPanel

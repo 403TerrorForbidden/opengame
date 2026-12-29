@@ -148,12 +148,11 @@ class ViewExactWarmJobsTest(unittest.TestCase):
     def test_morning_report_paper_key_warmed(self):
         """Бумага утреннего доклада (paper_rect из layout morning_report) должна греться."""
         try:
-            from data.config_loader import get_ui_layout_section
+            from ui.layout import centered_rect, split_v
 
-            mr = get_ui_layout_section("morning_report").get(
-                "paper_rect", [155, 274, 1280 - 310, 322]
-            )
-            expected = (int(mr[2]), int(mr[3]))
+            frame = centered_rect(1280, 720, 960, 660, margin_x=40, margin_y=24)
+            report_r = split_v(frame, [48, -1, 96, 146, 44], gap=12)[1]
+            expected = (max(1, round(report_r.w)), max(1, round(report_r.h)))
         except Exception:
             expected = (970, 322)
         jobs = self._loader._view_exact_warm_jobs()

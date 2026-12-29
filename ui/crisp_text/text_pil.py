@@ -66,7 +66,7 @@ class CrispTextPil:
         self.x = float(x)
         self.y = float(y)
         self.color = tuple(color)
-        self.font_size = max(12, int(font_size))
+        self.font_size = max(10, int(font_size))
         self._width = int(width) if width else 0
         self.align = align
         self.font_name = font_name

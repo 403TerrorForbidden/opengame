@@ -157,6 +157,13 @@ def _install_ui_stubs():
 
 
 class ConfigAndToolsTests(unittest.TestCase):
+    def test_game_title_uses_first_bread_in_defaults_and_assets(self):
+        self.assertEqual(DEFAULT_GAME_CONFIG["screen"]["title"], "Первый хлеб")
+        game_config = load_json_with_defaults(
+            "game_config.json", DEFAULT_GAME_CONFIG, root_dir=ROOT_DIR
+        )
+        self.assertEqual(game_config["screen"]["title"], "Первый хлеб")
+
     def test_config_loader_deep_merge_and_atomic_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg_path = Path(tmp) / "custom_ui.json"

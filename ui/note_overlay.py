@@ -1,9 +1,15 @@
+"""Анонимная записка на столе: плавное разворачивание, on_mouse_motion и явная кнопка «Закрыть»."""
+
+from __future__ import annotations
+
 import arcade
 
 from core.entities import GameState
 from ui.texture_loader import TextureLoader
+from ui.widgets.button import UIButton
+from ui.widgets.palette import FONT_HEADER, PALETTE
 
-_STAGE_TIME = 0.32
+_STAGE_TIME = 0.30
 
 
 def _panel_texture(img, box) -> arcade.Texture:
@@ -20,16 +26,7 @@ def _ease_out(p: float) -> float:
 
 
 class NoteOverlay:
-    """
-    Анонимная записка на столе: квадратик разворачивается в пожелтевший лист.
-
-    Стол затемняется (вы открыли записку). Разворачивание идёт в три шага —
-    как у бумаги, сложенной вчетверо: правая створка откидывается влево,
-    затем нижний клапан откидывается вниз; на каждом шаге — шелест бумаги.
-    Лист рендерится в фоновом потоке: пока он готовится, в центре лежит
-    сложенный квадратик. Подсказок нет: повторный клик по раскрытой записке
-    закрывает её.
-    """
+    """Анонимная записка: разворачивается вчетверо, закрывается кликом или кнопкой."""
 
     def __init__(
         self,
@@ -52,6 +49,21 @@ class NoteOverlay:
         self._anim_t = 0.0
         self._open = False
         self._stages_played = 0
+
+        self.close_btn = UIButton(
+            screen_w - 156,
+            screen_h - 54,
+            126,
+            34,
+            "Закрыть",
+            "close",
+            bg_color=PALETTE["paper_dark"],
+            hover_color=PALETTE["paper_soft"],
+            border_color=PALETTE["folder_dark"],
+            text_color=PALETTE["ink"],
+            font_size=12,
+            font_name=FONT_HEADER,
+        )
 
     def reset_animation(self) -> None:
         self._anim_t = 0.0
@@ -98,11 +110,10 @@ class NoteOverlay:
         if not self._panel_texs:
             return
         if not self._open:
-            prev_t = self._anim_t
             self._anim_t += dt
             total = _STAGE_TIME * 2
-            stage = lambda t: min(2, int(t / _STAGE_TIME)) if t < total else 2
-            while self._stages_played <= stage(self._anim_t) and self._stages_played < 3:
+            stage = min(2, int(self._anim_t / _STAGE_TIME)) if self._anim_t < total else 2
+            while self._stages_played <= stage and self._stages_played < 3:
                 if self.audio is not None:
                     self.audio.play_sfx("paper", volume=0.4)
                 self._stages_played += 1
@@ -114,7 +125,12 @@ class NoteOverlay:
         self._open = True
         self._stages_played = 3
 
+    def on_mouse_motion(self, x: float, y: float) -> None:
+        self.close_btn.on_mouse_motion(x, y)
+
     def on_mouse_press(self, x: float, y: float):
+        if self.close_btn.contains(x, y):
+            return "close"
         if not self._panel_texs:
             return True
         if self._open:
@@ -143,19 +159,18 @@ class NoteOverlay:
                 self._draw_rect(
                     ftex, self.screen_w / 2.0, self.screen_h / 2.0, size, size * ratio
                 )
+            self.close_btn.draw()
             return
         left, bottom, sheet_w, sheet_h = self._sheet_rect()
         pw, ph = self._panel_wh
         tl_cx, tl_cy = left + pw / 2.0, bottom + sheet_h - ph / 2.0
-        tr_cx, tr_cy = left + sheet_w - pw / 2.0, tl_cy
-        bl_cx, bl_cy = tl_cx, bottom + ph / 2.0
-        br_cx, br_cy = tr_cx, bl_cy
+        tr_cx = left + sheet_w - pw / 2.0
+        bl_cy = bottom + ph / 2.0
 
         arcade.draw_lrbt_rectangle_filled(
             left + 6, left + sheet_w + 6, bottom - 8, bottom + sheet_h - 8, (0, 0, 0, 110)
         )
 
-        total = _STAGE_TIME * 2
         if self._open:
             p_flap, p_bottom = 1.0, 1.0
         else:
@@ -172,6 +187,7 @@ class NoteOverlay:
             cy = tl_cy + (bl_cy - tl_cy) * p_bottom
             self._draw_rect(self._panel_texs[2], tl_cx, cy, pw, ph)
             self._draw_rect(self._panel_texs[3], tr_cx, cy, pw, ph)
+        self.close_btn.draw()
 
 
 def _build_note_image(text: str, font_dir: str):

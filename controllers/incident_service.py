@@ -6,6 +6,7 @@ from collections import defaultdict
 from controllers.clue_interrogation_service import ClueInterrogationService
 from core.entities import Character, GameState, StatementFact, WindowIncident
 from core.event_bus import EventBus
+from core.gender import gender_form
 from core.rules import clamp
 from core.rules.key_access import grant_key_if_trusted
 from data.dialogue_db import (
@@ -61,6 +62,7 @@ class IncidentService:
                 is_friend,
                 is_enemy,
                 victim_name,
+                speaker=ch,
             )
             return f"{reaction} {greeting}", "angry"
 
@@ -136,7 +138,10 @@ class IncidentService:
                     half=1,  # было half=2 (в тексте сказано «в сумерках»)
                     ray=1,
                     location_type="sighting",
-                    summary=f"[Заявление: {v.name}] Утверждает, что {subj.name} ходил с мешком на запад к просеке",
+                    summary=(
+                        f"[Заявление: {v.name}] Утверждает, что {subj.name} "
+                        f"{gender_form(subj, 'ходил', 'ходила')} с мешком на запад к просеке"
+                    ),
                     is_lie=(subj.layer2_faction != "cult"),
                 )
 
@@ -185,7 +190,10 @@ class IncidentService:
                 )
                 if not any(f.fact_id == fact.fact_id for f in self.state.facts):
                     self.state.facts.append(fact)
-                reply = "Ордер оформлен. Ночью загляните в его кладовую — посмотрите, что там припрятано."
+                reply = (
+                    f"Ордер оформлен. Ночью загляните в "
+                    f"{gender_form(subj, 'его', 'её')} кладовую — посмотрите, что там припрятано."
+                )
                 emo = "happy"
             else:
                 v.player_relation = clamp(v.player_relation - 5)
@@ -206,13 +214,20 @@ class IncidentService:
                     half=2,
                     ray=subj.house_ray,
                     location_type="specialist",  # было "errand" (жалоба про вещи в избе, а не прогулку ночью)
-                    summary=f"[Донос: {v.name}] Видел(а) у {subj.name} старые тетрадки 1934 года и восковые свечи в избе",
+                    summary=(
+                        f"[Донос: {v.name}] "
+                        f"{gender_form(v, 'Видел', 'Видела')} у {subj.name} старые "
+                        "тетрадки 1934 года и восковые свечи в избе"
+                    ),
                     is_lie=(subj.layer2_faction != "cult"),
                 )
 
                 if not any(f.fact_id == fact.fact_id for f in self.state.facts):
                     self.state.facts.append(fact)
-                reply = "Записал(а), товарищ. Проверим избу и тетрадки — ночью, тихо."
+                reply = (
+                    f"{gender_form(v, 'Записал', 'Записала')}, товарищ. "
+                    "Проверим избу и тетрадки — ночью, тихо."
+                )
                 emo = "happy"
             else:
                 v.player_relation = clamp(v.player_relation - 5)
@@ -277,11 +292,15 @@ class IncidentService:
                 if lead is not None:
                     reply = f"Спасибо на добром слове. Про «{lead.title}» теперь в деле — читайте журнал, товарищ."
                 else:
-                    reply = "Спасибо на добром слове. Записал(а) всё, что знал(а)."
+                    reply = (
+                        "Спасибо на добром слове. "
+                        f"{gender_form(v, 'Записал', 'Записала')} всё, что "
+                        f"{gender_form(v, 'знал', 'знала')}."
+                    )
                 emo = "happy"
             else:
                 v.player_relation = clamp(v.player_relation - 5)
-                reply = "Слухи так слухи. Только потом не спрашивайте, чего молчал(а)."
+                reply = "Слухи так слухи. Только потом не спрашивайте, почему молчали."
                 emo = "neutral"
 
         elif accept and subj:
@@ -296,12 +315,19 @@ class IncidentService:
                 half=1,
                 ray=subj.house_ray,
                 location_type="errand",
-                summary=f"[Жалоба: {v.name}] Заметил(а) {subj.name} возле сараев в 1-ю пол. ночи",
+                summary=(
+                    f"[Жалоба: {v.name}] "
+                    f"{gender_form(v, 'Заметил', 'Заметила')} {subj.name} "
+                    "возле сараев в 1-ю пол. ночи"
+                ),
                 is_lie=False,
             )
             if not any(f.fact_id == fact.fact_id for f in self.state.facts):
                 self.state.facts.append(fact)
-            reply = "Расписку поставил(а). Надеюсь, найдёте, куда добро из посёлка уплывает."
+            reply = (
+                f"{gender_form(v, 'Расписку поставил', 'Расписку поставила')}. "
+                "Надеюсь, найдёте, куда добро из посёлка уплывает."
+            )
             emo = "happy"
         else:
             v.player_relation = clamp(v.player_relation - 5)

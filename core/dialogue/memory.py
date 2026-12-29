@@ -207,8 +207,8 @@ def psycho_whisper(state: GameState, psycho: Character) -> str | None:
     shift_composure(psycho, -8)
     target = random.choice(cultists)
     return (
-        f"«{target.name}... От {g(target, 'него', 'неё')} воском, горелой мукой и сырой землёй тянет. "
-        f"Вы разве не чуете? Будто у печи всю ночь {g(target, 'стоял', 'стояла')}.»"
+        f"{target.name}... От {g(target, 'него', 'неё')} воском, горелой мукой и сырой землёй тянет. "
+        f"Вы разве не чуете? Будто у печи всю ночь {g(target, 'стоял', 'стояла')}."
     )
 
 

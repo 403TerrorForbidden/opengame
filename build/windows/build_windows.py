@@ -75,7 +75,6 @@ def build_args(*, onefile: bool, console: bool) -> list[str]:
         "--file-description=Первый хлеб",
         # Запись голоса с микрофона (sounddevice + нативная DLL PortAudio)
         "--include-package=sounddevice",
-        "--include-package-data=sounddevice",
         "--include-package=cffi",
     ]
     for pattern in ASSET_EXCLUDES:

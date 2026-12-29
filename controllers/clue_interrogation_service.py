@@ -434,7 +434,7 @@ class ClueInterrogationService:
             )
         # неумелый лжец может проколоться
         if biased and intel <= 4 and random.random() < 0.5:
-            msg += " (отвечает не глядя и путается в деталях — верится с трудом)"
+            msg += " (отвечает торопливо, избегая смотреть в глаза)"
         self.bus.publish("SHOW_DIALOGUE", text=msg, emotion="neutral" if verdict else "afraid")
 
     def _legend_peer(self, v: Character) -> Character | None:

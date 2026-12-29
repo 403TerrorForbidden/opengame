@@ -435,8 +435,9 @@ class DossierTabView:
         self.dossier_title.text = d_ch.name
         self.dossier_meta.text = (
             f"{d_ch.profession} · {d_ch.house_label} ({ray_str}){key_s}{alibi_s}{coerced_s}\n"
-            f"{d_ch.layer1_role} · «{arc_info.get('title', '—')}» ({arc_tag})"
+            f"{arc_info.get('title', '—')} ({arc_tag})"
         )
+
         self.trust_lbl.text = f"Доверие: {rel_txt} ({d_ch.player_relation:+d})"
         self.nerve_lbl.text = f"Нервы: {nerve_txt}"
 

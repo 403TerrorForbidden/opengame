@@ -104,7 +104,7 @@ STORY_LEADS: dict[str, dict] = {
 # 4-этапные личные арки для всех 11 жителей
 PERSONAL_ARCS: dict[str, dict] = {
     "chairman": {
-        "title": "Арка Председателя: «Хозяин мёртвого места»",
+        "title": "История Председателя: «Хозяин мёртвого места»",
         "min_act": 1,
         "lead_id": "lead_grain_ledger",
         "stages": {
@@ -144,7 +144,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "seller": {
-        "title": "Арка Зины: «Чёрная тетрадь сельпо»",
+        "title": "История Зины: «Чёрная тетрадь сельпо»",
         "min_act": 1,
         "lead_id": "lead_forged_waybill",
         "stages": {
@@ -184,7 +184,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "milkmaid": {
-        "title": "Арка Глаши: «За запертой дверью»",
+        "title": "История Глаши: «За запертой дверью»",
         "min_act": 1,
         "lead_id": "lead_milk_notes",
         "stages": {
@@ -223,7 +223,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "postman": {
-        "title": "Арка Егора: «Чужие конверты»",
+        "title": "История Егора: «Чужие конверты»",
         "min_act": 1,
         "lead_id": "lead_telegraph_tape",
         "stages": {
@@ -262,7 +262,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "groom": {
-        "title": "Арка Антона: «Закрытая яма»",
+        "title": "История Антона: «Закрытая яма»",
         "min_act": 1,
         "lead_id": "lead_cart_tracks",
         "stages": {
@@ -301,7 +301,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "geneticist": {
-        "title": "Арка Аркадия: «Холодный опыт»",
+        "title": "История Аркадия: «Холодный опыт»",
         "min_act": 2,
         "lead_id": "lead_ergot_sample",
         "stages": {
@@ -341,7 +341,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "ranger": {
-        "title": "Арка Игната: «Дальний кордон»",
+        "title": "История Игната: «Дальний кордон»",
         "min_act": 1,
         "lead_id": "lead_mill_stakes",
         "stages": {
@@ -380,7 +380,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "librarian": {
-        "title": "Арка Веры: «Память тридцать четвёртого»",
+        "title": "История Веры: «Память тридцать четвёртого»",
         "min_act": 2,
         "lead_id": "lead_notebooks_1934",
         "stages": {
@@ -419,7 +419,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "mushroomer": {
-        "title": "Арка Кузьмича: «Горькая настойка»",
+        "title": "История Кузьмича: «Горькая настойка»",
         "min_act": 2,
         "lead_id": "lead_herb_jar",
         "stages": {
@@ -457,7 +457,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "tractor": {
-        "title": "Арка Степана: «Глухое болото»",
+        "title": "История Степана: «Глухое болото»",
         "min_act": 2,
         "lead_id": "lead_tractor_log",
         "stages": {
@@ -495,7 +495,7 @@ PERSONAL_ARCS: dict[str, dict] = {
         },
     },
     "paramedic": {
-        "title": "Арка Павла: «Подменённая ампула»",
+        "title": "История Павла: «Подменённая ампула»",
         "min_act": 2,
         "lead_id": "lead_film_paramedic",
         "stages": {

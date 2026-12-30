@@ -205,13 +205,10 @@ class DetectiveGameWindow(arcade.Window):
     def open_main_menu(self) -> None:
         gc.collect()
         self.audio.stop_current()
-        status = check_playtest_status()
-        if status != "ok":
-            self.show_view(PlaytestLockView(status, self.open_main_menu))
-            return
         self.show_view(
             StartMenuView(self.flow_ctrl, self.db, self._on_session_ready, loader=self.loader)
         )
+
 
 
     def _on_session_ready(self, state: GameState) -> None:
